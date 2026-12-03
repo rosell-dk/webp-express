@@ -128,6 +128,20 @@ class PictureTags
         return $html;
     }
 
+    /**
+     * Get the attributes of the first <img> tag in the html.
+     *
+     * IMPORTANT: The returned attribute values are DECODED (ie "&quot;" is returned as '"' and "&amp;" as "&"),
+     * no matter which parser was used. This way, the rest of the code can work on the real values (ie checking
+     * the extension of an url, or passing it to replaceUrl()).
+     * The consequence is that the values are NOT safe for output. They must be encoded before being put
+     * into html, which is what createAttributes() does. Never concatenate them into html yourself.
+     *
+     * Attribute names are lowercase (both parsers).
+     *
+     * @param  string  $html  An <img> tag
+     * @return array  Associative array of attribute names and (decoded) values
+     */
     private static function getAttributes($html)
     {
         if (class_exists('\\DOMDocument')) {
@@ -159,7 +173,13 @@ class PictureTags
                 foreach ($elems as $index => $elem) {
                     $attributes = [];
                     foreach ($elem->getAllAttributes() as $attrName => $attrValue) {
-                        $attributes[strtolower($attrName)] = $attrValue;
+                        // Simple HTML DOM returns the raw attribute text. Decode it, so that we get the
+                        // same (decoded) values as with DOMDocument. createAttributes() encodes again.
+                        $attributes[strtolower($attrName)] = html_entity_decode(
+                            (string) $attrValue,
+                            ENT_QUOTES | ENT_HTML5,
+                            'UTF-8'
+                        );
                     }
                     return $attributes;
                 }
@@ -171,6 +191,9 @@ class PictureTags
     /**
      * Makes a string with all attributes.
      *
+     * The values are expected to be decoded (see getAttributes()), and are encoded here.
+     * Non-ascii characters are output as numeric entities.
+     *
      * @param  array $attribute_array
      * @return string
      */
@@ -178,7 +201,18 @@ class PictureTags
     {
         $attributes = '';
         foreach ($attribute_array as $attribute => $value) {
-            $attributes .= $attribute . '="' . $value . '" ';
+            // Attribute names are written as they were parsed. They are not entity-decoded by the parsers,
+            // so unlike the values, they cannot be turned into something else when we write them back.
+            // Attribute values: the values we get from DOMDocument are entity-decoded, so a quote in the
+            // value is a real quote. Escape at the output boundary, or the value can break out of the
+            // attribute and inject new ones (CVE-2026-139941)
+            $escapedValue = htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            // Characters outside ascii are output as numeric entities, as the page might not be UTF-8
+            // (see textToUTF8WithNonAsciiEncoded)
+            if (function_exists('mb_encode_numericentity')) {
+                $escapedValue = mb_encode_numericentity($escapedValue, array(0x7f, 0xffff, 0, 0xffff), 'UTF-8');
+            }
+            $attributes .= $attribute . '="' . $escapedValue . '" ';
         }
         if ($attributes == '') {
             return '';

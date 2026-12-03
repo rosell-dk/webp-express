@@ -209,17 +209,17 @@
         },
         {
             "name": "rosell-dk/dom-util-for-webp",
-            "version": "0.7.2",
-            "version_normalized": "0.7.2.0",
+            "version": "0.7.3",
+            "version_normalized": "0.7.3.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/rosell-dk/dom-util-for-webp.git",
-                "reference": "a69c667eb7a2449e402147586d3863d932f3f660"
+                "reference": "30d05caeb259ec3d651863625638a43bb9b20393"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/rosell-dk/dom-util-for-webp/zipball/a69c667eb7a2449e402147586d3863d932f3f660",
-                "reference": "a69c667eb7a2449e402147586d3863d932f3f660",
+                "url": "https://api.github.com/repos/rosell-dk/dom-util-for-webp/zipball/30d05caeb259ec3d651863625638a43bb9b20393",
+                "reference": "30d05caeb259ec3d651863625638a43bb9b20393",
                 "shasum": ""
             },
             "require": {
@@ -231,7 +231,8 @@
                 "phpunit/phpunit": "^9.3",
                 "squizlabs/php_codesniffer": "3.*"
             },
-            "time": "2026-10-18T08:43:30+00:00",
+            "time": "2026-12-03T10:56:55+00:00",
+            "published-time": "2026-12-03T11:12:28+00:00",
             "type": "library",
             "extra": {
                 "scripts-descriptions": {
@@ -269,7 +270,7 @@
             ],
             "support": {
                 "issues": "https://github.com/rosell-dk/dom-util-for-webp/issues",
-                "source": "https://github.com/rosell-dk/dom-util-for-webp/tree/0.7.2"
+                "source": "https://github.com/rosell-dk/dom-util-for-webp/tree/0.7.3"
             },
             "funding": [
                 {
