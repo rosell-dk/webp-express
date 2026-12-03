@@ -3,8 +3,8 @@ Contributors: rosell.dk
 Donate link: https://ko-fi.com/rosell
 Tags: webp, images, performance
 Requires at least: 4.0
-Tested up to: 6.9
-Stable tag: 0.25.16
+Tested up to: 7.1
+Stable tag: 0.25.17
 Requires PHP: 5.6
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -173,11 +173,12 @@ Bread on the table don't come for free, even though this plugin does, and always
 
 **Persons who recently contributed with [ko-fi](https://ko-fi.com/rosell) - Thanks!**
 
+* 27 Nov: Malte
+* 25 Nov: mica from sirup.org
 * 20 Sep: Greg
 * 5 Aug: Abilio Varjao
 * 23 Mar: hung minh dang
 * 5 Jan: Joel
-* 24 Dec 2025: Patrick Müller
 
 **Persons who recently contributed on [github sponsors](https://github.com/sponsors/rosell-dk) - Thanks!**
 * 16 Dec: kcrlost
@@ -825,6 +826,10 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 
 == Changelog ==
 
+= 0.25.17 =
+(released 3 Dec 2026)
+* Fixed vulnerability in webp-util-for-webp library that could be exploited by malicious authors crafting HTML attributes on images potentially resulting in cross site scripting. The vulnerability applied when Alter HTML was enabled, "Replace <img> tags with <picture> tags" was selected. Credit goes to Nicolas Markitanis from Wordfence for discovering the problem
+
 = 0.25.16 =
 (released 18 Oct 2026)
 * Fixed vulnerability in dom parser library used for altering html. Credit goes to Jakub Herman for discovering the problem. Also fixed a loophole that made it possible to use the web service (if activated) with carefully crafted inputs, even without an api key. Thanks to the third party that found and reported this to the Wordpress security team - and thanks to the security team for bringing the issue to my attention
@@ -900,6 +905,9 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 For older releases, check out changelog.txt
 
 == Upgrade Notice ==
+= 0.25.17 =
+* Fixed vulnerability in webp-util-for-webp library that could be exploited by malicious authors crafting HTML attributes on images potentially resulting in cross site scripting. The vulnerability applied when Alter HTML was enabled, "Replace <img> tags with <picture> tags" was selected. Credit goes to Nicolas Markitanis from Wordfence for discovering the problem
+
 = 0.25.16 =
 * Fixed vulnerability in dom parser library used for altering html. Credit goes to Jakub Herman for discovering the problem. Also fixed a loophole that made it possible to use the web service (if activated) with carefully crafted inputs, even without an api key. Thanks to the third party that found and reported this to the Wordpress security team - and thanks to the security team for bringing the issue to my attention
 

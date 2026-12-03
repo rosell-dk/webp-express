@@ -735,14 +735,12 @@ Bread on the table don't come for free, even though this plugin does, and always
 
 
 **Persons who recently contributed with [ko-fi](https://ko-fi.com/rosell) - Thanks!**
-
+* 27 Nov: Malte
+* 25 Nov: mica from sirup.org
+* 20 Sep: Greg
+* 5 Aug: Abilio Varjao
+* 23 Mar: hung minh dang
 * 5 Jan: Joel
-* 24 Dec: Patrick Müller
-* 16 Dec: Dragos
-* 9 Aug: Tanzi
-* 3 Jul: Jen
-* 26 Jun: Per
-
 
 **Persons who recently contributed on [github sponsors](https://github.com/sponsors/rosell-dk) - Thanks!**
 * 16 Dec: kcrlost
