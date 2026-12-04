@@ -22,12 +22,11 @@ define('WEBPEXPRESS_PLUGIN', __FILE__);
 define('WEBPEXPRESS_PLUGIN_DIR', __DIR__);
 
 // Autoload WebPExpress classes
-spl_autoload_register('webpexpress_autoload');
-function webpexpress_autoload($class) {
+spl_autoload_register(function ($class) {
     if (strpos($class, 'WebPExpress\\') === 0) {
         require_once WEBPEXPRESS_PLUGIN_DIR . '/lib/classes/' . substr($class, 12) . '.php';
     }
-}
+});
 
 if (is_admin()) {
     // Initialize admin hooks
@@ -38,18 +37,21 @@ if ( class_exists( 'WP_CLI' ) ) {
     \WP_CLI::add_command('webp-express', '\WebPExpress\CLI');
 }
 
-function webp_express_process_post() {
-    // strip query string
-    $requestUri = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '';
-    $requestUriNoQS = parse_url($requestUri, PHP_URL_PATH);
 
-    if (!is_string($requestUriNoQS)) {
-        $requestUriNoQS = '';
-    }
+if (!function_exists('webp_express_process_post')) {
+    function webp_express_process_post() {
+        // strip query string
+        $requestUri = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '';
+        $requestUriNoQS = parse_url($requestUri, PHP_URL_PATH);
 
-    if (preg_match('/webp-express-web-service$/', $requestUriNoQS)) {
-        include __DIR__ . '/web-service/wpc.php';
-        die();
+        if (!is_string($requestUriNoQS)) {
+            $requestUriNoQS = '';
+        }
+
+        if (preg_match('/webp-express-web-service$/', $requestUriNoQS)) {
+            include __DIR__ . '/web-service/wpc.php';
+            die();
+        }
     }
 }
 add_action( 'init', 'webp_express_process_post' );
