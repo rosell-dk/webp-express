@@ -16,7 +16,7 @@ Note: Perhaps create a plugin page on my website?, ie https://www.bitwise-it.dk/
 
 if (!defined('ABSPATH')) exit; // Exit if accessed directly
 
-if (defined('WEBPEXPRESS_PLUGIN')) exit;  // Prevent problems if plugin is included twice (#472)
+if (defined('WEBPEXPRESS_PLUGIN')) return;  // Prevent problems if plugin is included twice (#472)
 
 define('WEBPEXPRESS_PLUGIN', __FILE__);
 define('WEBPEXPRESS_PLUGIN_DIR', __DIR__);
