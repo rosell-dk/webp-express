@@ -62,7 +62,7 @@ And then:
 cd /var/www/we/svn
 svn up
 ```
-PS: On a new computer? - checkout first: `svn co http://plugins.svn.wordpress.org/webp-express/``
+PS: On a new computer? - checkout first: `svn co https://plugins.svn.wordpress.org/webp-express/`
 
 
 If you have deleted folders (check with rsync --dry-run), then do this:
@@ -73,25 +73,50 @@ svn ci -m 'deleted folder'
 ```
 (workflow cycle: http://svnbook.red-bean.com/en/1.7/svn.tour.cycle.html)
 
-Then time to rsync into trunk:
+Then time to rsync/robocopy into trunk:
 dry-run first:
-```
+```sh
 cd /var/www/we/svn
 rsync -avh --dry-run --exclude '.git' --exclude '.github' --exclude='composer.lock' --exclude='scripts' --exclude='vendor/rosell-dk/webp-convert/.git' --exclude='vendor/rosell-dk/webp-convert/.git' --exclude='.gitignore' ~/github/webp-express/ /var/www/we/svn/trunk/  --delete
 ```
+- and then WITHOUT "--dry-run" (remove "--dry-run" from above, and run)
+
+On Windows with robocopy, we need to convert line endings from CRLF to LF before robocopying:
+
+
+```powershell
+cd C:\code\webp-express
+mkdir C:\tmp\webp-express-export
+git -c core.autocrlf=false archive -o C:\tmp\webp-express.tar HEAD
+tar -xf C:\tmp\webp-express.tar -C C:\tmp\webp-express-export
+robocopy C:\tmp\webp-express-export C:\code\webp-express-svn-repo\webp-express\trunk /MIR /XD .svn .github /XF composer.lock .gitignore wrangler.jsonc
+```
+PS: add "\L" to the robocopy command for dry-run
+
+
+/MIR mirrors the folder, including deletions (like --delete).
+/XD .svn matters: it stops robocopy from purging SVN's metadata folder in the destination.
+Names in /XD and /XF match at any depth, like rsync excludes, so .git also covers vendor/rosell-dk/webp-convert/.git. 
+The same goes for scripts, which would also exclude a scripts folder inside vendor.
+Robocopy exit codes 0 to 7 mean success, so don't be alarmed by a nonzero code.
+
 
 **It should NOT contain a long list of files! (unless you have run phpreplace)**
 
-*- and then WITHOUT "--dry-run" (remove "--dry-run" from above, and run)*
 
 
-## TESTING
+## TESTING locally
+
+
+## TESTING zip
 
 1. Create a zip
-   - Select all the files in trunk (not the trunk dir itself)
-   - Save it to /var/www/we/pre-releases/version-number/webp-express.zip
-2. Upload the zip to the LiteSpeed test site and test
-   - Login to https://betasite.com.br/rosell/wp-admin/plugins.php
+   - Rename the "trunk" folder temporarily to "webp-express" and zip it
+   - Rename back to "trunk"
+   - Move the zip to:
+     Linux: /var/www/we/pre-releases/version-number/webp-express.zip
+     Windows: C:\code\webp-express-svn-repo\pre-releases\webp-express[version-number].zip
+2. Check the zip on local WebP Express docker projects
    - Go to Plugins | Add new and click the "Upload Plugin button"
 3. Upload the zip to other sites and test
    - https://lutzenmanagement.dk/wp-admin/plugin-install.php
