@@ -22,8 +22,7 @@ use WebPConvert\Loggers\EchoLogger;
 class WebPOnDemand extends WodConfigLoader
 {
     private static function getSourceDocRoot() {
-
-
+        
         //echo 't:' . $_GET['test'];exit;
         // Check if it is in an environment variable
         $source = self::getEnvPassedInRewriteRule('REQFN');
@@ -170,13 +169,25 @@ class WebPOnDemand extends WodConfigLoader
         // Check source (the image to be converted)
         // --------------------------------------------
         self::$checking = 'source';
+        $imageRoots = self::getImageRootsDef();
 
         // Decode URL in case file contains encoded symbols (#413)
         $source = urldecode(self::getSource());
 
+        // Check that source is located in one of the image roots, preventing outsiders access to images not meant to be accessible
+        self::$checking = 'source location';
+        $roots = [];
+        foreach ($imageRoots->getArray() as $imageRoot) {
+            try {
+                $roots[] = $imageRoot->getAbsPath();
+            } catch (\Exception $e) {
+                // skip this root; fail closed if nothing matches
+            }
+        }
+        SanityCheck::absFileInOneOfTheseRoots($source, $roots);
+        
         //self::exitWithError($source);
 
-        $imageRoots = self::getImageRootsDef();
 
         // Get upload dir
         $uploadDirAbs = $imageRoots->byId('uploads')->getAbsPath();
