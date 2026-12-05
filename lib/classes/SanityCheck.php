@@ -13,7 +13,9 @@ class SanityCheck
     {
         // sanitize input before calling error_log(), it might be sent to file, mail, syslog etc.
         //error_log($errorMsg . '. input:' . Sanitize::removeNUL($input) . 'backtrace: ' . print_r(debug_backtrace(), true));
-        error_log($errorMsg . '. input:' . Sanitize::removeNUL($input));
+        
+        $printable = is_string($input) ? Sanitize::removeNUL($input) : '(' . gettype($input) . ')';
+        error_log($errorMsg . '. input:' . $printable);
 
         //error_log(get_magic_quotes_gpc() ? 'on' :'off');
         throw new SanityException($errorMsg);   //  . '. Check debug.log for details (and make sure debugging is enabled)'
@@ -84,7 +86,7 @@ class SanityCheck
     {
         self::mustBeString($input);
         self::noControlChars($input);
-        if (preg_match('#\.\.\/#', $input)) {
+        if (preg_match('#\.\.[/\\\\]|[/\\\\]\.\.$|^\.\.$#', $input)) {
             self::fail($errorMsg, $input);
         }
         return $input;
@@ -96,8 +98,7 @@ class SanityCheck
         self::noControlChars($input);
 
         // Prevent stream wrappers ("phar://", "php://" and the like)
-        // https://www.php.net/manual/en/wrappers.phar.php
-        if (preg_match('#^\\w+://#', Sanitize::removeNUL($input))) {
+        if (Sanitize::removeStreamWrappers($input) !== $input) {
             self::fail($errorMsg, $input);
         }
         return $input;
@@ -153,7 +154,7 @@ class SanityCheck
     private static function absPathMicrosoftStyle($input, $errorMsg = 'Not an fully qualified Windows path')
     {
         // On microsoft we allow [drive letter]:\
-        if (!preg_match("#^[A-Z]:\\\\|/#", $input)) {
+        if (!preg_match('#^[A-Za-z]:[\\\\/]#', $input)) {
             self::fail($errorMsg, $input);
         }
         return $input;
@@ -409,4 +410,34 @@ class SanityCheck
         return $input;
     }
 
+    /**
+     * Test that $input is an existing regular file located inside one of $roots (absolute dirs).
+     * Fails closed. Roots that do not exist or are unreadable are skipped (they cannot contain the file).
+     */
+    public static function absFileInOneOfTheseRoots($input, $roots, $errorMsg = 'File is not inside any of the allowed roots')
+    {
+        // control chars, NUL, stream wrappers, "../", must be absolute
+        self::absPath($input);
+
+        if (!@is_file($input)) {
+            self::fail($errorMsg, $input);   // same message whether missing or outside
+        }
+
+        foreach ($roots as $root) {
+            if (!is_string($root)) {
+                continue;
+            }
+            $root = rtrim($root, '/');
+            if ($root === '') {
+                continue;    // "/" must never act as a root
+            }
+            if (!@is_dir($root)) {
+                continue;
+            }
+            if (PathHelper::isFilePathWithinDirPath($input, $root)) {
+                return $input;
+            }
+        }
+        self::fail($errorMsg, $input);
+    }
 }
