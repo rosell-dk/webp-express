@@ -913,6 +913,6 @@
             "install-path": "../rosell-dk/webp-convert-cloud-service"
         }
     ],
-    "dev": true,
+    "dev": false,
     "dev-package-names": []
 }

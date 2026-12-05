@@ -3,6 +3,11 @@
     "description": "WebP for the masses",
     "type": "wordpress-plugin",
     "license": "MIT",
+    "autoload-dev": {
+        "psr-4": {
+            "WebPExpress\\": "lib/classes/"
+        }
+    },
     "require": {
         "composer/installers": "^1.12.0",
         "rosell-dk/webp-convert": "^2.9.2",
@@ -12,12 +17,14 @@
         "rosell-dk/image-mime-type-guesser": "^1.1.1"
     },
     "require-dev": {
+        "phpunit/phpunit": "~9.6"
     },
     "scripts": {
         "ci": [
             "@composer validate --no-check-all --strict"
         ],
-        "copylocalwebpconvert": "rsync -varz /home/rosell/github/webp-convert/src/ /home/rosell/github/webp-express/vendor/rosell-dk/webp-convert/src/"
+        "test": "vendor-dev/bin/phpunit",
+        "copylocalwebpconvert": "rsync -varz /home/rosell/github/webp-convert/src/ /home/rosell/github/webp-express/vendor/rosell-dk/webp-convert/src/"        
     },
     "authors": [
       {

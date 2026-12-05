@@ -20,6 +20,28 @@ rmdir vendor/bin
 3. Commit on git
 
 
+## Switching between development / production
+The vendor folder is part of the repo.
+But we dont want dev packages to be
+
+The solution to this problem is to change the vendor dir to "vendor-dev" when developing:
+
+```powershell
+$env:COMPOSER_VENDOR_DIR = "vendor-dev"
+composer install
+Remove-Item Env:COMPOSER_VENDOR_DIR
+```
+
+And when switching back, do:
+```powershell
+composer install --no-dev --optimize-autoloader
+```
+
+## Running unit tests
+1. Switch to dev (see previous section)
+2. ```composer test```
+
+
 ## Copying WCFM
 I created the following script for building WCFM, copying it to webp-express, etc
 ```

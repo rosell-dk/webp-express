@@ -2,3 +2,6 @@ composer.lock
 composer.phar
 .vscode
 drafts/
+.phpunit.cache/
+phpunit.xml
+vendor-dev
