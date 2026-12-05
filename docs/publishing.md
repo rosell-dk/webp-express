@@ -120,7 +120,6 @@ Robocopy exit codes 0 to 7 mean success, so don't be alarmed by a nonzero code.
    - Go to Plugins | Add new and click the "Upload Plugin button"
 3. Upload the zip to other sites and test
    - https://lutzenmanagement.dk/wp-admin/plugin-install.php
-   - http://mystress.dk/wp-admin/plugin-install.php
    - fabeldyr.dk
    ... etc
 
@@ -135,15 +134,25 @@ svn status | grep '^!'        (to see if any files have been deleted)
 svn status | grep '^!' | awk '{print $2}' | xargs svn delete --force          (this will delete locally deleted files in the repository as well - see https://stackoverflow.com/questions/4608798/how-to-remove-all-deleted-files-from-repository/33139931)
 ```
 
+delete like this:
+svn delete trunk\vendor\rosell-dk\htaccess-capability-tester\.github
+
+Windows oneline for telling svn to commit the deletions
+```powershell
+svn status | Where-Object { $_ -match '^!' } | ForEach-Object { svn delete ($_ -replace '^!\s+','') }
+```
+
+svn stat should show "D" rather than "!" next to deleted folders and files
+
 Then add a new tag
 ```
-cd svn
-svn cp trunk tags/0.25.15       (this will copy trunk into a new tag)
+cd svn-repo (/webp-express)
+svn cp trunk tags/0.25.17       (this will copy trunk into a new tag)
 ```
 
 And commit!
 ```
-svn ci -m '0.25.15'
+svn ci -m '0.25.17'
 ```
 
 
