@@ -76,8 +76,7 @@ class WodConfigLoader
      *  Return false if the environment variable isn't found
      */
     protected static function getEnvPassedInRewriteRule($envName) {
-        // Envirenment variables passed through the REWRITE module have "REWRITE_" as a prefix (in Apache, not Litespeed, if I recall correctly)
-        //  Multiple iterations causes multiple REWRITE_ prefixes, and we get many environment variables set.
+        // Environment variables passed through the REWRITE module have "REWRITE_" as a prefix (in Apache, not Litespeed, if I recall correctly)
         // Multiple iterations causes multiple REWRITE_ prefixes, and we get many environment variables set.
         // We simply look for an environment variable that ends with what we are looking for.
         // (so make sure to make it unique)
