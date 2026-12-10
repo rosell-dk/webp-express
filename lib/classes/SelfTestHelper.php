@@ -197,15 +197,22 @@ class SelfTestHelper
            $args['sslverify'] = false;
         }
 
-        // Self-test host/port can now be overridden by setting two environment variables. Useful in certain setups
-        $host = getenv('WEBP_EXPRESS_SELF_TEST_HOST');
-        $port = getenv('WEBP_EXPRESS_SELF_TEST_PORT');
+        // Self-test host/port can now be overridden by setting an environment variable.
+        // Useful in certain setups.
+        $hostAndPort = getenv('WEBP_EXPRESS_SELF_TEST_HOST');
 
-        if (($host !== false && $host !== '') && ($port !== false && $port !== '')) {
-            $log[] = 'WEBP_EXPRESS_SELF_TEST_HOST and WEBP_EXPRESS_SELF_TEST_PORT environment variables was set, so using those:' . $host . '/' . $port;
-            $requestUrl = URLUtils::replaceHostAndPort($requestUrl, '127.0.0.1', 80);            
+        if ($hostAndPort !== false && $hostAndPort !== '') {
+            $log[] = 'WEBP_EXPRESS_SELF_TEST_HOST environment variable was set, so using that: ' . $hostAndPort;
+            $parsed = parse_url('http://' . $hostAndPort);
+
+            $host = $parsed['host'];
+            $port = isset($parsed['port']) ? $parsed['port'] : 80;
+            $log[] = 'host: ' . $host;
+            $log[] = 'port: ' . $port;
+
+            $requestUrl = URLUtils::replaceHostAndPort($requestUrl, $host, $port);
         } else {
-            $log[] = 'PS: You can override the host/port that is used for self-test by setting environment variables WEBP_EXPRESS_SELF_TEST_HOST and WEBP_EXPRESS_SELF_TEST_PORT';
+            $log[] = 'PS: You can override the host/port that is used for self-test by setting environment variable WEBP_EXPRESS_SELF_TEST_HOST (syntax: host:port, e.g. "127.0.0.1:80")';
         }
 
         $log[] = 'Request URL: ' . $requestUrl;
