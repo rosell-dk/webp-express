@@ -3,8 +3,8 @@ Contributors: rosell.dk
 Donate link: https://ko-fi.com/rosell
 Tags: webp, images, performance
 Requires at least: 4.0
-Tested up to: 7.1
-Stable tag: 0.25.17
+Tested up to: 7.2
+Stable tag: 0.25.18
 Requires PHP: 5.6
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -826,6 +826,10 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 
 == Changelog ==
 
+= 0.25.18 =
+(released 10 Dec 2026)
+* Fixed low severity vulnerability that enabled unathenticated access to images outside the Wordpress installation on nginx and litespeed (required knowledge of the images or brute-force guessing). Credit goes to Feldspar (Project Feldspar) for discovering and reporting this issue. Some flaws in sanitization of filenames was also patched
+
 = 0.25.17 =
 (released 3 Dec 2026)
 * Fixed vulnerability in webp-util-for-webp library that could be exploited by malicious authors crafting HTML attributes on images potentially resulting in cross site scripting. The vulnerability applied when Alter HTML was enabled, "Replace <img> tags with <picture> tags" was selected. Credit goes to Nicolas Markitanis from Wordfence for discovering the problem
@@ -905,6 +909,9 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 For older releases, check out changelog.txt
 
 == Upgrade Notice ==
+= 0.25.18 =
+* Fixed low severity vulnerability that enabled unathenticated access to images outside the Wordpress root on nginx and litespeed (required knowledge of the images or brute-force guessing). Credit goes to Feldspar (Project Feldspar) for discovering and reporting this issue. Some flaws in sanitization of filenames was also patched
+
 = 0.25.17 =
 * Fixed vulnerability in webp-util-for-webp library that could be exploited by malicious authors crafting HTML attributes on images potentially resulting in cross site scripting. The vulnerability applied when Alter HTML was enabled, "Replace <img> tags with <picture> tags" was selected. Credit goes to Nicolas Markitanis from Wordfence for discovering the problem
 

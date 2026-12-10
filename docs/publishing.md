@@ -29,11 +29,12 @@ WELL - DON'T PUBLISH THAT, without publishing a new release. Wordfence will comp
 
 
 before rsync, do this:
-
-- Run `composer update` in plugin root (and remove unneeded files. Check development.md !)
-  1. `composer update`
-  2. `composer dump-autoload -o`
-  3.  
+- 
+- Update composer if packages have been updated
+  1. `composer install --no-dev --optimize-autoloader` in order to NOT have dev packages
+  2. `composer update`
+  3. `composer dump-autoload -o`
+  4. Clean away some stuff
     rm -r vendor/rosell-dk/webp-convert/docs
     rm -r vendor/rosell-dk/webp-convert/src/Helpers/*.txt
     rm vendor/rosell-dk/dom-util-for-webp/phpstan.neon
@@ -82,7 +83,6 @@ rsync -avh --dry-run --exclude '.git' --exclude '.github' --exclude='composer.lo
 - and then WITHOUT "--dry-run" (remove "--dry-run" from above, and run)
 
 On Windows with robocopy, we need to convert line endings from CRLF to LF before robocopying:
-
 
 ```powershell
 cd C:\code\webp-express
