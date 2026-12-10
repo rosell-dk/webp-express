@@ -70,8 +70,6 @@ class SanitizeTest extends TestCase
         ];
     }
 
-    // Documents a weakness: only ONE wrapper is stripped, so nesting survives.
-    // Expected to FAIL until removeStreamWrappers is changed.
     public function testRemoveStreamWrappersHandlesNestedWrappers()
     {
         $this->assertSame('x', Sanitize::removeStreamWrappers('phar://phar://x'));
