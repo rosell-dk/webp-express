@@ -225,7 +225,12 @@ class WodConfigLoader
         // We expect only one match. But failed migrations / manual restores could perhaps cause there to be several
         // So therefore, lets make sure to pick the newest file, in case there are several
         usort($files, function ($a, $b) {
-            return filemtime($b) <=> filemtime($a);
+            $timeA = filemtime($a);
+            $timeB = filemtime($b);
+            if ($timeA == $timeB) {
+                return 0;
+            }
+            return ($timeA < $timeB) ? 1 : -1;
         });
 
         $configFilename = $files[0];
