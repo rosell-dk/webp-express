@@ -40,6 +40,24 @@ class HTAccessRules
         return 'could not be determined';
     }
 
+    /**
+     *  Escape a path for use as an argument in .htaccess directives.
+     *
+     *  Apache splits directive arguments on whitespace. A space in an absolute
+     *  path must therefore be escaped with a backslash, otherwise Apache treats
+     *  it as multiple arguments and fails with "bad flag delimiters" (500).
+     *
+     *  Only paths should be passed to this method. Apache variables and
+     *  backreferences (ie "%{DOCUMENT_ROOT}", "%1" and "$1") must be left alone.
+     *
+     *  @param  string  $path  The path to escape
+     *  @return string  The escaped path
+     */
+    public static function escapePathForHTAccess($path)
+    {
+        return str_replace(' ', '\\ ', $path);
+    }
+
     public static function arePathsUsedInHTAccessOutdated() {
         if (!Config::isConfigFileThere()) {
             // this properly means that rewrite rules have never been generated
@@ -334,7 +352,7 @@ class HTAccessRules
                     // Got these new rules here: https://www.digitalocean.com/community/tutorials/how-to-create-and-serve-webp-images-to-speed-up-your-website
                     // (but are they actually better than the ones we use for append?)
                     $rules .= "  RewriteCond %{REQUEST_URI} (?i)(.*)(" . self::$fileExtIncludingDot . ")$\n";
-                    $rules .= "  RewriteCond " . self::$docRootString . "%1\.webp -f\n";
+                    $rules .= "  RewriteCond " . self::escapePathForHTAccess(self::$docRootString) . "%1\.webp -f\n";
                     $rules .= "  RewriteRule (?i)(.*)(" . self::$fileExtIncludingDot . ")$ %1\.webp [T=image/webp,E=EXISTING:1," . (self::$setAddVaryEnvInRedirect ? 'E=ADDVARY:1,' : '') . "L]\n\n";
 
                     // Instead of using REQUEST_URI, I can use REQUEST_FILENAME and remove DOCUMENT_ROOT
@@ -375,8 +393,11 @@ class HTAccessRules
 
                 $rules .= "  RewriteCond %{REQUEST_FILENAME} -f\n";
                 $rules .= "  RewriteCond " .
-                    self::$docRootString .
-                    "/" . $cacheDirRel . "/" . self::$htaccessDirRelToDocRoot . "/$1.$2.webp -f\n";
+                    self::escapePathForHTAccess(
+                        self::$docRootString .
+                        "/" . $cacheDirRel . "/" . self::$htaccessDirRelToDocRoot
+                    ) .
+                    "/$1.$2.webp -f\n";
                 $rules .= "  RewriteRule ^/?(.+)\.(" . self::$fileExt . ")$ /" . $cacheDirRel . "/" . self::$htaccessDirRelToDocRoot .
                     "/$1.$2.webp [NC,T=image/webp,E=EXISTING:1," . (self::$setAddVaryEnvInRedirect ? 'E=ADDVARY:1,' : '') . "L]\n\n";
 
@@ -385,7 +406,7 @@ class HTAccessRules
                 $rules .= "  RewriteCond %{REQUEST_FILENAME} -f\n";
 
                 // Find relative path of source (accessible as %2%3)
-                $rules .= "  RewriteCond %{REQUEST_FILENAME} (?i)(" . self::$htaccessDirAbs . "/)(.*)(" . self::$fileExtIncludingDot . ")$\n";
+                $rules .= "  RewriteCond %{REQUEST_FILENAME} (?i)(" . self::escapePathForHTAccess(self::$htaccessDirAbs) . "/)(.*)(" . self::$fileExtIncludingDot . ")$\n";
 
                 // Make sure there is a webp in the cache-dir
                 $cacheDirForThisRoot = Paths::getCacheDirForImageRoot(
@@ -395,7 +416,7 @@ class HTAccessRules
                 );
                 $cacheDirForThisRoot = PathHelper::fixAbsPathToUseUnresolvedDocRoot($cacheDirForThisRoot);
                 $cacheDirForThisRoot = PathHelper::backslashesToForwardSlashes($cacheDirForThisRoot); #512
-                $rules .= "  RewriteCond " . $cacheDirForThisRoot . "/%2%3.webp -f\n";
+                $rules .= "  RewriteCond " . self::escapePathForHTAccess($cacheDirForThisRoot) . "/%2%3.webp -f\n";
                 //RewriteCond /var/www/webp-express-tests/we0/wp-content-moved/webp-express/webp-images/uploads/%2%3.webp -f
 
                 $urlPath = '/' . Paths::getContentUrlPath() . "/webp-express/webp-images/" . self::$htaccessDir . "/%2" . (self::$appendWebP ? "%3" : "") . "\.webp";
@@ -1089,15 +1110,17 @@ class HTAccessRules
                 $rules .= "  RewriteCond %{REQUEST_FILENAME} -f\n";
 
                 // Find relative path of source (accessible as %2%3)
-                $rules .= "  RewriteCond %{REQUEST_FILENAME} (?i)(" . self::$htaccessDirAbs . "/)(.*)(" .self::$fileExtIncludingDot . ")$\n";
+                $rules .= "  RewriteCond %{REQUEST_FILENAME} (?i)(" . self::escapePathForHTAccess(self::$htaccessDirAbs) . "/)(.*)(" .self::$fileExtIncludingDot . ")$\n";
 
                 // Check if dummy file exists
                 $cacheDirForThisRoot = PathHelper::fixAbsPathToUseUnresolvedDocRoot(
                     Paths::getBiggerThanSourceDirAbs() . '/' . self::$htaccessDir
                 );
                 $rules .= "  RewriteCond " .
-                    PathHelper::backslashesToForwardSlashes(
-                        self::replaceDocRootWithApacheTokenIfDocRootAvailable($cacheDirForThisRoot)
+                    self::escapePathForHTAccess(
+                        PathHelper::backslashesToForwardSlashes(
+                            self::replaceDocRootWithApacheTokenIfDocRootAvailable($cacheDirForThisRoot)
+                        )
                     ) .
                     "/%2%3.webp -f\n";
 
