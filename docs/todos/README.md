@@ -3,6 +3,11 @@
 One file per issue. **This index is the priority list** — reorder the table, not
 the file names. Keep closed issues as the record of why a decision was made.
 
+This folder is for internal engineering decisions. The external GitHub issue
+queue (bug reports, feature requests, support questions) is tracked separately in
+[`docs/triage/`](../triage/README.md); link a GitHub issue from a todo when the
+work needs a decision record.
+
 ## Conventions
 
 - **Priority**

@@ -67,6 +67,11 @@ resolve on Windows, call the entry point directly:
 php vendor-dev\phpunit\phpunit\phpunit
 ```
 
+The test framework is fairly new and coverage is intentionally being built up
+gradually. When changing code, consider adding or extending a unit test for the
+affected file when practical, especially when you are already working in that
+area. Prefer writing the failing test case first, then the code/fix.
+
 ### Update the committed runtime vendor
 
 This is a deliberate, committable change, not part of everyday coding:
@@ -80,6 +85,7 @@ review the `vendor/` diff before committing.
 
 ## Rules of the road
 
+- Never commit or push changes unless the user explicitly asks.
 - Match the existing PHP style: 4-space indentation, opening brace on its own
   line, `WebPExpress\*` namespace, no `declare(strict_types=1)`.
 - **PHP 5.6 is a hard requirement.** All runtime code (the plugin root, `lib/`,
@@ -111,7 +117,8 @@ review the `vendor/` diff before committing.
 | `docs/publishing-linux.md` | only when publishing from Linux; may be stale |
 | `docs/regex.md` | changing the URL/HTML regexes used for rewriting |
 | `docs/future.md` | packaging, CI and structure ideas; not yet implemented |
-| `docs/todos/README.md` | current issues, in priority order |
+| `docs/todos/README.md` | internal engineering decisions, in priority order |
+| `docs/triage/README.md` | the GitHub issue queue: priorities, clusters and dispositions |
 
 If a document and the code disagree, trust the code, and open a todo in
 `docs/todos/` rather than silently rewriting the document. Keep design rationale
