@@ -111,7 +111,7 @@ class SelfTest
             'result' => $result,
             'next' => self::$next
         ];
-        echo json_encode($response, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK | JSON_PRETTY_PRINT);
+        echo json_encode($response, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
         wp_die();
     }
 

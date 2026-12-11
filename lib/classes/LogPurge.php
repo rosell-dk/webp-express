@@ -93,7 +93,7 @@ class LogPurge
             wp_die();
         }
         $result = self::purge($config);
-        echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK | JSON_PRETTY_PRINT);
+        echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
         wp_die();
     }
 }

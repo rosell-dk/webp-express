@@ -311,7 +311,7 @@ class BulkConvert
 
         // We use "wp_json_encode" rather than "json_encode" because it handles problems if there is non UTF-8 characters
         // There should be none, as we have taken our measures, but no harm in taking extra precautions
-        $json = wp_json_encode($arr, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        $json = wp_json_encode($arr, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
         if ($json === false) {
             // TODO: error handling
         } else {

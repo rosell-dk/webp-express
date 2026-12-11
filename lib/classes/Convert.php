@@ -213,7 +213,7 @@ class Convert
                 'stop' => true
             ];
 
-            echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK | JSON_PRETTY_PRINT);
+            echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
             wp_die();
         }
 
@@ -316,7 +316,7 @@ class Convert
 
         $result = self::utf8ize($result);
 
-        echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK | JSON_PRETTY_PRINT);
+        echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
 
         wp_die();
     }

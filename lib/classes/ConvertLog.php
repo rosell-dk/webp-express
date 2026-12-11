@@ -18,7 +18,7 @@ class ConvertLog
         // - so disabling until I get the time...
 
         $msg = 'This feature is on the road map...';
-        echo json_encode($msg, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK | JSON_PRETTY_PRINT);
+        echo json_encode($msg, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
         /*
         $source = sanitize_text_field($_POST['source']);
         $logFile = ConvertHelperIndependent::getLogFilename($source, Paths::getLogDirAbs());
@@ -40,7 +40,7 @@ class ConvertLog
         //$log = $source;
         //file_get_contents
 
-        echo json_encode($msg, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK | JSON_PRETTY_PRINT);
+        echo json_encode($msg, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
         */
         wp_die();
     }

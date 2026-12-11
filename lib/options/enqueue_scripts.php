@@ -131,7 +131,7 @@ $javascriptVars = [
 ];
 webp_express_add_inline_script(
     'page',
-    'window.webpExpress = ' . json_encode($javascriptVars, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK),
+    'window.webpExpress = ' . json_encode($javascriptVars, JSON_UNESCAPED_SLASHES),
     'before'
 );
 wp_enqueue_script('page');
