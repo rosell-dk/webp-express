@@ -7,7 +7,7 @@ what has been deliberately deferred.
 - [`open-issues.md`](open-issues.md) — generated snapshot of every open issue and PR.
 - [`refresh.ps1`](refresh.ps1) — regenerates the snapshot from the GitHub API.
 
-Last reviewed: **2026-12-11** — 186 open issues, 4 open pull requests.
+Last reviewed: **2026-12-12** — 185 open issues, 4 open pull requests.
 
 ## How this works
 
@@ -40,10 +40,11 @@ Rules:
 
 | Issue | Problem | Status |
 | --- | --- | --- |
-| #620 | "Sanity check failed for destination path: String expected" breaks the Media Library and originals since 0.25.10. | Partly fixed in 0.25.11/0.25.12; confirm on 0.25.18 before closing. |
-| #628 | `JSON_NUMERIC_CHECK` turns hex nonces into floats, intermittently breaking admin AJAX. | Verified at `lib/options/enqueue_scripts.php:134`; one-line fix. |
-| #626 | JPEG uploads fail until the plugin is deactivated (Jan 2026). | Needs a reproduction; likely related to #620. |
-| #606 | Report of original PNGs being deleted from the server. | Verify that no code path deletes originals before dismissing. |
+| #635 | `webp-convert`'s `Wpc.php` uses PHP 7 syntax, so opening the File Manager is fatal on PHP 5.6. | Upstream fix needed; tracked in [todo 001](../todos/001-php-56-compatibility.md). |
+| #626 | JPEG uploads fail until the plugin is deactivated (Jan 2026). | Diagnostic steps sent 2026-12-12; likely upload-time conversion rather than #620. |
+| #606 | Report of original PNGs being deleted from the server. | Verified that no code path deletes originals; waiting for the reporter to reply to the findings. |
+
+Closed since the last review: #620 (sanity-check error; fixed across 0.25.11–0.25.13, closed 2026-12-12 as not reproducible on 0.25.18) and #628 (nonce corruption; fixed for 0.25.19).
 
 ## P1 — next up, by root cause
 

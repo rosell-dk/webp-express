@@ -1,8 +1,8 @@
 # Open issues - snapshot
 
-Generated 2026-12-11 from [rosell-dk/webp-express](https://github.com/rosell-dk/webp-express). **Do not edit by hand.**
+Generated 2026-12-12 from [rosell-dk/webp-express](https://github.com/rosell-dk/webp-express). **Do not edit by hand.**
 
-Open issues: **186** / open pull requests: **4**
+Open issues: **185** / open pull requests: **4**
 
 This is a raw snapshot for reference. Priorities and dispositions live in [README.md](README.md).
 
@@ -185,17 +185,16 @@ This is a raw snapshot for reference. Priorities and dispositions live in [READM
 | #601 | 2024-01-12 | 2024-01-12 | 0 |  | how to trigger bulk upload from server  |
 | #602 | 2024-03-13 | 2024-03-13 | 0 |  | Webp image "overwritten" when 2 images with the same name but different extensions exist |
 | #603 | 2024-03-16 | 2024-04-11 | 1 |  | low-memory flag is used by default when using wp cli |
-| #606 | 2024-04-23 | 2024-04-23 | 0 |  | Original images deleted |
+| #606 | 2024-04-23 | 2026-12-12 | 1 |  | Original images deleted |
 | #607 | 2024-06-18 | 2024-08-01 | 1 |  | Bulk convert makes PHP-FPM crash |
 | #608 | 2024-06-23 | 2024-06-23 | 0 |  | Custom Field thumbnail (empty featured image) |
 | #610 | 2024-08-27 | 2024-08-27 | 0 |  | Convert single File via CLI |
 | #612 | 2024-12-04 | 2024-12-05 | 1 |  | [Bug] Convert::getDestination returns incorrect destination in multisite |
 | #614 | 2025-01-15 | 2025-01-15 | 0 |  | NGINX WebPRealizer Sanity Check Failed with symlink for upload repository |
 | #615 | 2025-04-24 | 2025-04-24 | 0 |  | Alter HTML / No conversion mode only, problems and slow with s3 |
-| #620 | 2025-12-21 | 2026-01-05 | 30 |  | Original images in Media all wont load - Sanity check failed for destination path: String expected error |
-| #626 | 2026-01-11 | 2026-01-11 | 0 |  | Unable to load jpeg images to website since before |
-| #628 | 2026-04-15 | 2026-04-15 | 0 |  | JSON Numeric nonce causes problem |
+| #626 | 2026-01-11 | 2026-12-12 | 1 |  | Unable to load jpeg images to website since before |
 | #630 | 2026-11-02 | 2026-11-02 | 0 |  | Prefix global constants |
+| #635 | 2026-12-11 | 2026-12-11 | 0 |  | PHP 5.6 issue in webp-convert |
 
 ## Pull requests
 
