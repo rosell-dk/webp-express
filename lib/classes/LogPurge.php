@@ -6,17 +6,11 @@ class LogPurge
 {
 
     /**
-     *  - Removes cache dir
-     *  - Removes all files with ".webp" extension in upload dir (if set to mingled)
+     *  Removes all log files
      */
     public static function purge()
     {
         DismissableMessages::dismissMessage('0.14.0/suggest-wipe-because-lossless');
-
-        $filter = [
-            'only-png' => $onlyPng,
-            'only-with-corresponding-original' => false
-        ];
 
         $numDeleted = 0;
         $numFailed = 0;
@@ -92,7 +86,7 @@ class LogPurge
             wp_send_json_error('The security nonce has expired. You need to reload the settings page (press F5) and try again)');
             wp_die();
         }
-        $result = self::purge($config);
+        $result = self::purge();
         echo json_encode($result, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
         wp_die();
     }
