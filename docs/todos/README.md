@@ -33,6 +33,7 @@ work needs a decision record.
 | [008](008-opencode-config.md) | P2 | `opencode.jsonc` setup | open | config, docs |
 | [009](009-test-workflow-windows.md) | P2 | Test workflow on Windows | open | investigate, docs |
 | [010](010-test-vs-tests-naming.md) | P2 | `test/` vs `tests/` naming | decided | docs |
+| [011](011-own-simple-html-dom.md) | P2 | Own the `simple_html_dom` dependency (#531, #630) | open | code, investigate |
 
 ## Template
 
