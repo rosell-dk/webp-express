@@ -91,7 +91,7 @@ class BiggerThanSourceDummyFilesBulk
                             self::$settings['webExpressContentDirAbs'],
                             self::$settings['uploadDirAbs'],
                             self::$settings['useDocRootForStructuringCacheDir'],
-                            self::$settings['imageRoots'],
+                            self::$settings['imageRoots']
                             //$rootId
 
                         );
@@ -105,7 +105,7 @@ class BiggerThanSourceDummyFilesBulk
                             self::$settings['webExpressContentDirAbs'],
                             self::$settings['imageRoots'],
                             self::$settings['destination-folder'],
-                            self::$settings['ext'],
+                            self::$settings['ext']
                             // TODO: send rootId so the function doesn't need to try all
                             // $rootId,
                         );

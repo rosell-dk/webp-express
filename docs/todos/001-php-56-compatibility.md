@@ -13,8 +13,12 @@ runtime code must parse and run on 5.6.
 First-party violations:
 
 - A spaceship operator (`<=>`, PHP 7.0) in `lib/classes/WodConfigLoader.php`
-  was the only one found. A scan of the runtime paths (plugin root, `lib/`,
-  `wod/`, `wod2/`, `web-service/`) found no other PHP 7+ syntax.
+  was found and fixed.
+- Trailing commas in function calls (PHP 7.3) in
+  `lib/classes/BiggerThanSourceDummyFilesBulk.php`, introduced 2021 in 71d0eb4,
+  found 2026-12-14 by a real PHP 5.6 lint and fixed (#639). The original syntax
+  scan missed them: regex checks for PHP 7.0 operators/types do not catch
+  trailing commas.
 
 Committed dependency violation — **resolved**: fixed upstream in webp-convert
 2.9.7; the committed `vendor/` was updated 2026-12-14 (#635). Original problem:
