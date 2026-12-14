@@ -43,7 +43,8 @@ automated compatibility check so this cannot regress.
 - [ ] Fix `Wpc.php` upstream in `rosell-dk/webp-convert` and update the
       committed `vendor/` copy. Do not hand-edit `vendor/`.
 - [ ] Add PHPCompatibility (PHP_CodeSniffer) as a dev tool and run it in CI,
-      covering first-party runtime paths and the committed `vendor/`.
+      covering first-party runtime paths and the committed `vendor/`, but
+      excluding build-time-only tooling (see Notes).
 - [ ] Decide whether tests may use newer syntax (they run on dev PHP, not on
       WordPress hosts).
 
@@ -53,3 +54,13 @@ Committed `vendor/` packages also ship and run on the host. When updating
 dependencies, confirm the minimum host PHP version still works, and prefer an
 upstream fix over patching `vendor/`. `tests/` is development-only and may use
 newer PHP; the runtime tree may not.
+
+Exception — build-time-only tooling: `vendor/composer/installers` is a Composer
+plugin that only executes during `composer install/update` on the dev machine;
+it is never loaded on the host. Since 2.4.0 it requires PHP `^7.2` and uses
+PHP 7+ syntax, so the compatibility scan must exclude it. It was bumped from
+1.12.0 because of security advisory GHSA-cq4x-wmwc-7frq (#638). That bump also
+required `"platform-check": false` in `composer.json`, because Composer's
+generated platform check otherwise gates the runtime autoloader on PHP 7.2.
+When updating dependencies, check the generated `vendor/composer/` files for
+new host-side PHP requirements, not just the package code.
