@@ -86,7 +86,8 @@ Prerequisites and open questions:
   makes the committed copy redundant; that is a separate, larger decision.
 - Artifact verification: must contain `test/` and `vendor/autoload.php`; must not
   contain `tests/`, `docs/`, `.git*`, `opencode.jsonc`, `composer.lock`, or
-  `phpunit.xml.dist`.
+  `phpunit.xml.dist`. Bundled binaries must stay executable: git mode `100755`
+  and `svn:executable` in SVN (the sync script maps one to the other; issue #641).
 - A build manifest mapping each artifact back to a source commit SHA.
 - Credentials for the SVN deploy, and branch protection for the tag.
 

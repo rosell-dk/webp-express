@@ -17,7 +17,21 @@ rm composer.lock
 rmdir vendor/bin
 ```
 
-3. Commit on git
+4. Restore the executable bit on the bundled binaries (issue #641).
+   Composer extracts dist zips without unix permissions, and Windows has no
+   exec bit at all, so a vendor update done on Windows commits the binaries
+   as 100644. Both publishing channels depend on the git mode: GitHub release
+   zips are generated from git, and `scripts/sync-to-svn.ps1` maps it to
+   `svn:executable` for WordPress.org.
+
+```powershell
+git ls-files -- 'vendor/rosell-dk/webp-convert/src/Convert/Converters/Binaries/*' | ForEach-Object { git update-index --chmod=+x $_ }
+```
+
+   `composer test` guards this (BundledBinariesExecutableTest), and the sync
+   script refuses to publish if the bit is missing.
+
+5. Commit on git
 
 
 ## Switching between development / production

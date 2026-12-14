@@ -55,6 +55,9 @@ https://pippinsplugins.com/how-to-properly-format-and-enhance-your-plugins-readm
 - Update contributions sections in `README.txt` as well as `README.md`
 - Make sure you have pushed the latest commits to github
 - Make sure you have released the new version on github
+  (GitHub release zips are generated from git and honor file modes - the
+  bundled cwebp binaries must be 100755 in git, or they arrive non-executable
+  on Linux/macOS; `composer test` guards this, see issue #641)
 
 ## Syncing to SVN (automated)
 
@@ -71,7 +74,11 @@ The copy steps are automated by `scripts/sync-to-svn.ps1` (issue #640). It does:
 4. Removes excluded dirs that robocopy leaves behind in trunk (trunk/docs,
    trunk/assets, vendor leftovers)
 5. `svn add --force` for new files, `svn delete` for removed files
-6. Prints `svn status` for review
+6. Maps git file modes (`100755`) to `svn:executable` in trunk. Windows cannot
+   carry the exec bit, so without this the bundled cwebp binaries arrive
+   non-executable on Linux/macOS (issue #641). Git is the authority: upstream
+   webp-convert commits the binaries as 100755.
+7. Prints `svn status` for review
 
 It NEVER commits and NEVER tags. Dry-run by default:
 
@@ -109,6 +116,13 @@ Robocopy exit codes 0 to 7 mean success, so don't be alarmed by a nonzero code.
 
 
 ## TESTING zip
+
+PS: A zip created on Windows cannot carry unix permissions. The bundled cwebp
+binaries will be non-executable after installing such a zip on Linux, even
+though SVN has `svn:executable` set (issue #641). Either chmod the binaries on
+the test site after install, or build the test zip from a Linux SVN checkout
+(`svn co` restores the exec bit). The official WordPress.org download zip is
+generated server-side from SVN on Linux and honors `svn:executable`.
 
 1. Create a zip
    - Rename the "trunk" folder temporarily to "webp-express" and zip it

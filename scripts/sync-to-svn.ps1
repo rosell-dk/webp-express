@@ -9,7 +9,9 @@
       3. robocopy /MIR source/assets -> SVN root assets (artwork belongs next to trunk/tags)
       4. Prunes excluded dirs that robocopy leaves behind in trunk (docs, tests, vendor dev leftovers, ...)
       5. svn add --force for new files, svn delete for removed files
-      6. Prints svn status for review
+      6. Maps git file modes (100755) to svn:executable (Windows cannot carry
+         the exec bit; see issue #641)
+      7. Prints svn status for review
 
     It NEVER commits and NEVER tags. Review the status, then do the tag + commit
     yourself as described in docs/publishing-windows.md.
@@ -91,6 +93,26 @@ if ($stableTag -ne $version) {
     Write-Warning "README.txt Stable tag ($stableTag) differs from plugin version ($version). OK for a pre-release, otherwise fix it before committing."
 }
 
+# --- Executable bit guard (before anything is copied) --------------------------
+# The bundled cwebp binaries must be executable in git. Both publishing
+# channels depend on it: GitHub zips are generated from git modes, and the
+# svn:executable mapping below reads them. Composer dist installs and Windows
+# checkouts drop the bit (guarded by BundledBinariesExecutableTest too).
+$gitModes = & git -C $SourcePath ls-files -s
+$binPrefix = 'vendor/rosell-dk/webp-convert/src/Convert/Converters/Binaries/'
+$badModes = @()
+foreach ($line in $gitModes) {
+    if ($line -match '^(\d{6})\s+\w+\s+\d+\t(.*)$') {
+        if ($Matches[2].StartsWith($binPrefix) -and $Matches[1] -ne '100755') {
+            $badModes += $Matches[2]
+        }
+    }
+}
+if ($badModes) {
+    throw ("Bundled binaries are missing the exec bit in git (issue #641). Fix with:`n" +
+        "  git update-index --chmod=+x <file>`nOffenders:`n  " + ($badModes -join "`n  "))
+}
+
 if (-not $Apply) {
     Write-Host "`n=== DRY RUN (use -Apply to execute; nothing is modified) ===`n"
 }
@@ -144,6 +166,28 @@ if ($pruneDirs) {
     }
 }
 
+# --- Executable bits: git modes -> svn:executable ------------------------------
+# Windows cannot represent the exec bit: robocopy does not carry it, and svn add
+# on Windows does not set svn:executable. Git is the authority (upstream
+# webp-convert commits the cwebp binaries as 100755). Issue #641.
+$exeFiles = @()
+$exeLines = $gitModes | Where-Object { $_ -match '^100755\s' }
+foreach ($line in $exeLines) {
+    $rel = ($line -split "`t", 2)[1]
+    if (Test-Path (Join-Path $TrunkPath ($rel -replace '/', '\'))) {
+        $exeFiles += $rel
+    }
+}
+if ($exeFiles) {
+    Write-Host "`n=== Executable files (git 100755 -> svn:executable) ==="
+    foreach ($rel in $exeFiles) {
+        Write-Host "  $rel"
+    }
+    if (-not $Apply) {
+        Write-Host "  (would get svn:executable with -Apply)"
+    }
+}
+
 if (-not $Apply) {
     Write-Host "`n=== DRY RUN complete. Re-run with -Apply to sync. ==="
     exit 0
@@ -164,6 +208,18 @@ foreach ($line in $missing) {
     if ($LASTEXITCODE -ne 0) { throw "svn delete failed for $path" }
 }
 
+# Executable bits (after svn add, so new files are versioned and can take props).
+# The value '*' must come from a file (-F): this svn build expands a bare '*'
+# argument against the current directory (CRT wildcarding), which breaks propset.
+$exeValFile = Join-Path $env:TEMP 'svn-executable-value.txt'
+Set-Content -Path $exeValFile -Value '*' -NoNewline
+foreach ($rel in $exeFiles) {
+    $target = Join-Path $TrunkPath ($rel -replace '/', '\')
+    & svn propset svn:executable -F $exeValFile $target | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "svn propset svn:executable failed for $target" }
+}
+Remove-Item $exeValFile -Force
+
 # --- 6. Verify and report --------------------------------------------------------
 
 foreach ($required in @('webp-express.php', 'vendor\autoload.php', 'test')) {
@@ -174,6 +230,13 @@ foreach ($required in @('webp-express.php', 'vendor\autoload.php', 'test')) {
 foreach ($forbidden in @('tests', 'docs', 'assets', 'phpunit.xml.dist', 'composer.lock')) {
     if (Test-Path (Join-Path $TrunkPath $forbidden)) {
         throw "Post-sync check failed: trunk/$forbidden should not be there!"
+    }
+}
+foreach ($rel in $exeFiles) {
+    $target = Join-Path $TrunkPath ($rel -replace '/', '\')
+    $prop = & svn propget svn:executable $target
+    if ($prop -ne '*') {
+        throw "Post-sync check failed: svn:executable missing on $rel"
     }
 }
 
