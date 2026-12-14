@@ -167,7 +167,11 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
 - Do not publish `changelog.txt` without a version release; Wordfence flags it.
 - Maintain `docs/release-notes.md` with notes for the upcoming release only
   (headline `X.Y.Z (upcoming)`). Update it whenever an issue is closed — the
-  closing commit should add the entry.
+  closing commit should add the entry. When a bundled library (e.g.
+  webp-convert) is updated, summarize its upstream release notes in a
+  dedicated section; link the upstream release rather than copying it, and
+  never write upstream issue numbers as bare `#nnn` (they would link to this
+  repo's issues).
 - Keep documentation human-readable and split by topic. Prefer a new topic doc
   under `docs/` over growing this file indefinitely.
 
