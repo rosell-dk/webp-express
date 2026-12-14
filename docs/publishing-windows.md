@@ -56,48 +56,52 @@ https://pippinsplugins.com/how-to-properly-format-and-enhance-your-plugins-readm
 - Make sure you have pushed the latest commits to github
 - Make sure you have released the new version on github
 
-And then:
+## Syncing to SVN (automated)
 
+The copy steps are automated by `scripts/sync-to-svn.ps1` (issue #640). It does:
+
+1. `svn up`
+2. robocopy /MIR source → `trunk/`, with one explicit exclude list
+   (`.svn`, `.git`, `.github`, `.vscode`, `.phpunit.cache`, `vendor-dev`, `drafts`,
+   `docs`, `tests`, `scripts`, `assets`, plus dev config files). Names match at
+   any depth, so vendor dev leftovers (`docs/`, `tests/`, `.github/` inside
+   vendor packages) are excluded too. `test/` (runtime fixtures) is NOT excluded.
+3. robocopy /MIR `assets/` → the SVN **root** `assets/` (artwork belongs next to
+   `trunk/` and `tags/`, not inside trunk)
+4. Removes excluded dirs that robocopy leaves behind in trunk (trunk/docs,
+   trunk/assets, vendor leftovers)
+5. `svn add --force` for new files, `svn delete` for removed files
+6. Prints `svn status` for review
+
+It NEVER commits and NEVER tags. Dry-run by default:
+
+```powershell
+.\scripts\sync-to-svn.ps1            # dry-run: shows what would happen
+.\scripts\sync-to-svn.ps1 -Apply     # do the sync (still no commit)
 ```
-cd /var/www/we/svn
-svn up
-```
+
 PS: On a new computer? - checkout first: `svn co https://plugins.svn.wordpress.org/webp-express/`
+PS: The SVN path defaults to `C:\code\webp-express-svn-repo\webp-express`; override with `-SvnPath`.
 
-
-If you have deleted folders (check with rsync --dry-run), then do this:
-```
-cd trunk
-svn delete [folder]             (ie: svn delete lib/options/js/0.14.5). It is ok that the folder contains files
-svn ci -m 'deleted folder'
-```
-(workflow cycle: http://svnbook.red-bean.com/en/1.7/svn.tour.cycle.html)
-
-
-Then time to robocopy into trunk:
-```powershell
-robocopy C:\code\webp-express C:\code\webp-express-svn-repo\webp-express\trunk /MIR /XD .svn .github .git /XF composer.lock .gitignore wrangler.jsonc
-```
-PS: add "/L" to the robocopy command for dry-run
-
-Next delete some unwanted:
-```powershell
-Remove-Item -Recurse -Force .\trunk\tests
-Remove-Item -Force .\trunk\phpunit.xml.dist
-Remove-Item -Force opencode.jsonc
-```
-
-/MIR mirrors the folder, including deletions (like --delete).
-/XD .svn matters: it stops robocopy from purging SVN's metadata folder in the destination.
-Names in /XD and /XF match at any depth, like rsync excludes, so .git also covers vendor/rosell-dk/webp-convert/.git. 
-The same goes for scripts, which would also exclude a scripts folder inside vendor.
-Robocopy exit codes 0 to 7 mean success, so don't be alarmed by a nonzero code.
+After running with `-Apply`, review:
 
 ```
 svn status
 ```
 
-**It should NOT contain a long list of files! (unless you have run phpreplace)**
+**It should NOT contain a long list of files! (unless you have run phpreplace,
+or the source is ahead of the last release)**
+
+Manual fallback (the old robocopy flow), if the script is ever unavailable:
+```powershell
+robocopy C:\code\webp-express C:\code\webp-express-svn-repo\webp-express\trunk /MIR /XD .svn .github .git .vendor-dev docs tests scripts assets /XF composer.lock .gitignore wrangler.jsonc phpunit.xml.dist phpcs.xml.dist AGENTS.md
+```
+Then delete `trunk\tests`, `trunk\phpunit.xml.dist` etc. manually, and handle
+svn add/delete as described in the Committing section below.
+/MIR mirrors the folder, including deletions (like --delete).
+/XD .svn matters: it stops robocopy from purging SVN's metadata folder in the destination.
+Robocopy exit codes 0 to 7 mean success, so don't be alarmed by a nonzero code.
+(workflow cycle: http://svnbook.red-bean.com/en/1.7/svn.tour.cycle.html)
 
 
 
@@ -119,7 +123,8 @@ svn status
 
 
 ### Committing
-Add new and remove deleted (no need to do anything with the modified):
+`sync-to-svn.ps1 -Apply` already stages adds and deletions, so normally you can
+skip straight to tagging. Manual fallback (no need to do anything with the modified):
 ```
 cd svn
 svn stat                      (to see what has changed)

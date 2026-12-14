@@ -1,8 +1,10 @@
 # Future structure and packaging ideas
 
-Status: **nothing here is implemented.** This records options and decisions so
-they are not re-litigated from scratch. Update it when a direction is chosen or
-an item is done. Actionable items and their priority live in `docs/todos/`.
+Status: **partially implemented.** The SVN sync step of option A is done
+(`scripts/sync-to-svn.ps1`, issue #640); the rest is still options and decisions.
+This records them so they are not re-litigated from scratch. Update it when a
+direction is chosen or an item is done. Actionable items and their priority live
+in `docs/todos/`.
 
 ## Decisions so far
 
@@ -34,10 +36,12 @@ Must **not** exclude `test/`. Those images are runtime fixtures used by
 `TestRun`, `SelfTestHelper`, `HTAccess` debug links and
 `KeepEwwwSubscriptionAlive`.
 
-Open question: `assets/` is WordPress.org directory artwork. On SVN it belongs at
-the repository root, next to `trunk/` and `tags/`, not inside `trunk/`. The
-current copy-everything-into-trunk flow puts it in `trunk/assets/`. Verify where
-it actually lives before automating the deploy.
+Resolved: `assets/` is WordPress.org directory artwork and belongs at the SVN
+repository root, next to `trunk/` and `tags/` — it already lives there. The old
+copy-everything-into-trunk flow also created a duplicate `trunk/assets/`;
+`scripts/sync-to-svn.ps1` now syncs artwork to the root only and removes the
+trunk duplicate (issue #640). The same script stopped shipping `docs/` and
+vendor dev leftovers (`docs/`, `tests/`, `.github/` inside vendor packages).
 
 ## Packaging options
 
@@ -45,6 +49,12 @@ it actually lives before automating the deploy.
   include/exclude list, prunes `vendor/`, reads the version from the plugin
   header, writes a zip, and optionally verifies the contents. Replaces the
   per-OS copy steps and the duplicated exclude lists.
+  **First piece implemented:** `scripts/sync-to-svn.ps1` (PowerShell, Windows —
+  the canonical publishing environment). It mirrors the source into SVN trunk
+  with one exclude list, syncs `assets/` to the SVN root, stages svn add/delete,
+  verifies required/forbidden paths, and never commits. Dry-run by default.
+  Still missing from A: zip creation (the "TESTING zip" step is still manual)
+  and a cross-platform variant.
 - **B. `.distignore` + `wp dist-archive`.** WordPress ecosystem standard, one
   list, less custom code. Needs WP-CLI and the dist-archive package; vendor
   pruning may need a small wrapper.

@@ -29,6 +29,7 @@ compile or bundle step.
 | `web-service/`, `wod/`, `wod2/` | Standalone entry points for the cloud web service and on-demand conversion. | yes |
 | `test/` | Image fixtures used at **runtime** by self-tests and debug links. Do not delete. | yes |
 | `tests/` | PHPUnit unit tests. Development only. | no |
+| `scripts/` | Development-only publishing helpers (`sync-to-svn.ps1` mirrors the source into the WordPress.org SVN working copy; dry-run by default, never commits). | no |
 | `vendor/` | Committed runtime Composer packages. Do not hand-edit. | yes |
 | `docs/` | Developer documentation, including the topic docs listed below. | no |
 | `assets/` | WordPress.org directory artwork (banner, icon, screenshots). | not inside the plugin |
