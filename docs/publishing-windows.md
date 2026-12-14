@@ -25,15 +25,12 @@ WELL - DON'T PUBLISH THAT, without publishing a new release. Wordfence will comp
 -------------------
 
 
-
-
-
 before rsync, do this:
 - 
 - Update composer if packages have been updated
   (1. `composer install --no-dev --optimize-autoloader` in order to NOT have dev packages)
   2. `composer update --no-dev`
-  3. `composer dump-autoload -o`
+  3. `composer dump-autoload -o --no-dev`
   4. Clean away some stuff
   ```powershell
     rm -r vendor/rosell-dk/webp-convert/docs
