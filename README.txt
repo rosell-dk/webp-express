@@ -4,7 +4,7 @@ Donate link: https://ko-fi.com/rosell
 Tags: webp, images, performance
 Requires at least: 4.0
 Tested up to: 7.2
-Stable tag: 0.25.18
+Stable tag: 0.25.19
 Requires PHP: 5.6
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -826,6 +826,17 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 
 == Changelog ==
 
+= 0.25.19 =
+(released 14 Dec 2026)
+* Bugfix: Fixed several PHP 5.6 incompatibilities that could cause fatal errors: opening the File Manager, running the bulk "dummy files" task, and loading the on-demand configuration (PHP 7-only syntax had slipped in)
+* Bugfix: Unescaped spaces in the generated .htaccess rules could cause "bad flag delimiters" errors on systems where the Wordpress installation lives in a file path that contains spaces. Thanks to homepagehelden from Germany for the detailed report and suggested fix
+* Bugfix: Admin AJAX requests could fail due to corrupted nonces (caused by JSON_NUMERIC_CHECK). Thanks to noam8080 for reporting the issue
+* Bugfix: Undefined variables in the log purge functionality. Thanks to Daniele Scasciafratte (Mte90) from Italy for reporting the issue
+* Security: Updated a build-time dependency (composer/installers) due to a path-traversal advisory. Build-time tooling only - no runtime impact
+* WebP Express now warns when direct access to its converter scripts is blocked by a security plugin or server rule (eg "Disable PHP in Plugins"), with guidance on how to fix it. Thanks to Marcos Berghahn from Brazil for reporting and debugging the original conflict, and to mmmartin for reporting the Kadence Security variant
+* Updated the bundled webp-convert library to 2.9.7: All bundled cwebp binaries are replaced with 1.6.0 builds, which are not affected by CVE-2023-4863 and CVE-2023-1999. Thanks to wynot for reporting the flagged files on the Wordpress support forum
+* The "require public IP" option of the WPC converter is hardened against DNS-rebinding attacks, several race conditions in concurrent conversions are fixed, and the warning logger is now restored even when a conversion throws. Thanks to Dominik Shaim Ulrich from the Czech Republic, Vladimir Dusheyko from Kazakhstan and AlexeyKosov for those contributions to the webp-convert library
+
 = 0.25.18 =
 (released 10 Dec 2026)
 * Fixed low severity vulnerability that enabled unathenticated access to images outside the Wordpress installation on nginx and litespeed (required knowledge of the images or brute-force guessing). Credit goes to Feldspar (Project Feldspar) for discovering and reporting this issue. Some flaws in sanitization of filenames was also patched
@@ -909,6 +920,9 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 For older releases, check out changelog.txt
 
 == Upgrade Notice ==
+= 0.25.19 =
+* Fixes several fatal errors on PHP 5.6 (eg when opening the File Manager) and replaces all bundled cwebp binaries with builds not affected by CVE-2023-4863 and CVE-2023-1999. Also fixes "bad flag delimiters" .htaccess errors on some systems
+
 = 0.25.18 =
 * Fixed low severity vulnerability that enabled unathenticated access to images outside the Wordpress root on nginx and litespeed (required knowledge of the images or brute-force guessing). Credit goes to Feldspar (Project Feldspar) for discovering and reporting this issue. Some flaws in sanitization of filenames was also patched
 

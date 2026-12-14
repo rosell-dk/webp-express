@@ -173,6 +173,13 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
   dedicated section; link the upstream release rather than copying it, and
   never write upstream issue numbers as bare `#nnn` (they would link to this
   repo's issues).
+- Credit the people behind the release — contributors and issue reporters
+  alike, including reports from the WordPress.org support forum and
+  contributors to bundled libraries. Credits go in both `docs/release-notes.md`
+  and the `README.txt` changelog. In `README.txt` only, also write where the
+  credited person comes from, when it can be found (GitHub profile location,
+  forum profile, website). Never guess a country; omit it when unknown. Do not
+  add countries to `docs/release-notes.md`.
 - Keep documentation human-readable and split by topic. Prefer a new topic doc
   under `docs/` over growing this file indefinitely.
 

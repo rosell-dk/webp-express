@@ -3,7 +3,7 @@
         'name' => 'rosell-dk/webp-express',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => '3082b757be2327b43fd7c1bd367a6e293446ad93',
+        'reference' => 'e40516ad54748ad31654e9de272c2d686677a7e2',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -112,7 +112,7 @@
         'rosell-dk/webp-express' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => '3082b757be2327b43fd7c1bd367a6e293446ad93',
+            'reference' => 'e40516ad54748ad31654e9de272c2d686677a7e2',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
