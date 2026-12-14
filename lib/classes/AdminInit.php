@@ -51,6 +51,7 @@ class AdminInit
     {
 
         if (current_user_can('manage_options')) {
+            \WebPExpress\ScriptsBlockedHealthCheck::check();
 
             // Hooks related to conversion page (in media)
             //if (self::pageNowIs('upload.php')) {

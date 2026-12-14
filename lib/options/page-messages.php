@@ -251,26 +251,44 @@ if (Config::isConfigFileThere()) {
                     $turnedOn[] = '"Enable redirection to converter"';
                 }
                 if ($config['enable-redirection-to-webp-realizer']) {
-                    $turnedOn[] = '"Create webp files upon request?""';
+                    $turnedOn[] = '"Create webp files upon request?"';
                 }
-                Messenger::printMessage(
-                    'warning',
-                    '<p>You have turned on ' . implode(' and ', $turnedOn) .
-                    '. However, ' . (count($turnedOn) == 2 ? 'these features' : 'this feature') .
-                    ' does not work on your current server settings / wordpress setup, ' .
-                    ' because the PHP scripts in the plugin folder (in the "wod" and "wod2" subfolders) fails to run ' .
-                    ' when requested directly. You can try to fix the problem or simply turn ' .
-                    (count($turnedOn) == 2 ? 'them' : 'it') .
-                    ' off and rely on "Convert on upload" and "Bulk Convert" to get the images converted.</p>' .
-                    '<p>If you are going to try to solve the problem, you need at least one of the following pages ' .
-                    'to display "pong": ' .
-                    '<a href="' . Paths::getWebPExpressPluginUrl() . '/wod/ping.php" target="_blank">wod-test</a>' .
-                    ' or <a href="' . Paths::getWebPExpressPluginUrl() . '/wod2/ping.php" target="_blank">wod2-test</a>' .
-                    '. The problem will typically be found in the server configuration or a security plugin. ' .
-                    'If one of the links results in a 403 Permission denied, look out for "deny" and "denied" in ' .
-                    'httpd.conf, /etc/apache/sites-enabled/your-site.conf and in parent .htaccess files.' .
-                    '</p>.'
-                );
+
+                $blockedByKadence = \WebPExpress\ScriptsBlockedHealthCheck::isBlockedByKadenceSecurity();
+                if ($blockedByKadence) {
+                    Messenger::printMessage(
+                        'error',
+                        '<p><b>Kadence Security is blocking the ' . implode(' and ', $turnedOn) . ' features</b></p>' .
+                        '<p>' .
+                        'Kadence Security (formerly iThemes/Solid Security) has <b>"Disable PHP in Plugins"</b> enabled. ' .
+                        'This blocks direct requests to PHP files inside the plugins folder, so WebP Express\'s "redirection to converter" (<code>webp-on-demand.php</code>) <b>will not work</b>. ' .
+                        'Images may fail to be converted/served as WebP (for example thumbnails in the Media Library).</p>' .
+                        '<p><b>How to fix it:</b> In Kadence Security, go to <i>Security &gt; Settings &gt; Advanced &gt; System Tweaks &gt; PHP Execution</i> and turn off <b>"Disable PHP in Plugins"</b>. ' .
+                        'Then click "Save settings and force new .htaccess rules" below.</p>' .
+                        '<p>Alternatively, turn off ' . implode(' and ', $turnedOn) . ' and rely on "Convert on upload" and "Bulk Convert" instead (these do not need direct PHP access).</p>'
+                    );
+                } else {
+                    Messenger::printMessage(
+                        'warning',
+                        '<p>You have turned on ' . implode(' and ', $turnedOn) .
+                        '. However, ' . (count($turnedOn) == 2 ? 'these features' : 'this feature') .
+                        ' does not work on your current server settings / wordpress setup, ' .
+                        ' because the PHP scripts in the plugin folder (in the "wod" and "wod2" subfolders) fails to run ' .
+                        ' when requested directly. You can try to fix the problem or simply turn ' .
+                        (count($turnedOn) == 2 ? 'them' : 'it') .
+                        ' off and rely on "Convert on upload" and "Bulk Convert" to get the images converted.</p>' .
+                        '<p>If you are going to try to solve the problem, you need at least one of the following pages ' .
+                        'to display "pong": ' .
+                        '<a href="' . Paths::getWebPExpressPluginUrl() . '/wod/ping.php" target="_blank">wod-test</a>' .
+                        ' or <a href="' . Paths::getWebPExpressPluginUrl() . '/wod2/ping.php" target="_blank">wod2-test</a>' .
+                        '. The problem will typically be found in the server configuration or a security plugin. ' .
+                        'A common cause is a security plugin option that blocks direct PHP execution in the plugins folder ' .
+                        '(for example Kadence/iThemes/Solid Security\'s "Disable PHP in Plugins"). ' .
+                        'If one of the links results in a 403 Permission denied, also look out for "deny" and "denied" in ' .
+                        'httpd.conf, /etc/apache/sites-enabled/your-site.conf and in parent .htaccess files.' .
+                        '</p>'
+                    );
+                }
             }
             // We currently allow the "canRunTestScriptInWOD" test not to be stored,
             // If it is not stored, it means .htaccess files are pointing to "wod"
