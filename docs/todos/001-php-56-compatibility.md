@@ -16,7 +16,8 @@ First-party violations:
   was the only one found. A scan of the runtime paths (plugin root, `lib/`,
   `wod/`, `wod2/`, `web-service/`) found no other PHP 7+ syntax.
 
-Committed dependency violation:
+Committed dependency violation — **resolved**: fixed upstream in webp-convert
+2.9.7; the committed `vendor/` was updated 2026-12-14 (#635). Original problem:
 
 - `vendor/rosell-dk/webp-convert/src/Convert/Converters/Wpc.php` uses scalar
   parameter and return type declarations (`string $ip`, `: bool`, `: array`),
@@ -40,8 +41,9 @@ automated compatibility check so this cannot regress.
 
 - [x] Replace `<=>` with a 5.6-compatible descending comparison.
 - [x] State the 5.6 requirement in `AGENTS.md`.
-- [ ] Fix `Wpc.php` upstream in `rosell-dk/webp-convert` and update the
-      committed `vendor/` copy. Do not hand-edit `vendor/`.
+- [x] Fix `Wpc.php` upstream in `rosell-dk/webp-convert` and update the
+      committed `vendor/` copy. Done: released in webp-convert 2.9.7, vendor
+      updated 2026-12-14 (#635). Verified with a real PHP 5.6 lint.
 - [ ] Add PHPCompatibility (PHP_CodeSniffer) as a dev tool and run it in CI,
       covering first-party runtime paths and the committed `vendor/`, but
       excluding build-time-only tooling (see Notes).

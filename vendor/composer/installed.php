@@ -92,9 +92,9 @@
             'dev_requirement' => false,
         ),
         'rosell-dk/webp-convert' => array(
-            'pretty_version' => '2.9.6',
-            'version' => '2.9.6.0',
-            'reference' => 'e4e7b58d6e25e6b98b6b97f4890cd2ebcdeb5a4e',
+            'pretty_version' => '2.9.7',
+            'version' => '2.9.7.0',
+            'reference' => 'b0e0bd45981d1d58f0d9a8da578f05bd6497faaf',
             'type' => 'library',
             'install_path' => __DIR__ . '/../rosell-dk/webp-convert',
             'aliases' => array(),

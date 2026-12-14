@@ -28,6 +28,64 @@ class Wpc extends AbstractConverter
     use CurlTrait;
     use EncodingAutoTrait;
 
+    /**
+     * IPs that the api url resolved to, back when it was validated in ::checkOperationality()
+     *
+     * Only used when the "require-public-ip" option is enabled.
+     *
+     * @var string[]
+     */
+    private $publicIpsOfApiUrl = [];
+
+    /**
+     * IPv4 ranges that are not globally routable
+     *
+     * This is not the same as "private or reserved according to PHP". For example, CGNAT
+     * (100.64.0.0/10) and the benchmarking range (198.18.0.0/15) are accepted by
+     * FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE.
+     *
+     * @var array
+     */
+    private static $nonPublicIpv4Ranges = [
+        ['0.0.0.0', 8],
+        ['10.0.0.0', 8],
+        ['100.64.0.0', 10],
+        ['127.0.0.0', 8],
+        ['169.254.0.0', 16],
+        ['172.16.0.0', 12],
+        ['192.0.0.0', 24],
+        ['192.0.2.0', 24],
+        ['192.88.99.0', 24],
+        ['192.168.0.0', 16],
+        ['198.18.0.0', 15],
+        ['198.51.100.0', 24],
+        ['203.0.113.0', 24],
+        ['224.0.0.0', 4],
+        ['240.0.0.0', 4],
+    ];
+
+    /**
+     * IPv6 ranges that are not globally routable
+     *
+     * @var array
+     */
+    private static $nonPublicIpv6Ranges = [
+        ['::', 128],
+        ['::1', 128],
+        ['::ffff:0:0', 96],
+        ['64:ff9b::', 96],
+        ['64:ff9b:1::', 48],
+        ['100::', 64],
+        ['2001::', 23],
+        ['2001:db8::', 32],
+        ['2002::', 16],
+        ['3fff::', 20],
+        ['fc00::', 7],
+        ['fe80::', 10],
+        ['fec0::', 10],
+        ['ff00::', 8],
+    ];
+
     protected function getUnsupportedDefaultOptions()
     {
         return [];
@@ -190,20 +248,127 @@ class Wpc extends AbstractConverter
         return '';
     }
 
-    private static function isPublicIp(string $ip): bool
+    /**
+     * Check if an IP is globally routable
+     *
+     * filter_var() with FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE is not enough for
+     * an option named "require-public-ip": it accepts for example CGNAT (100.64.0.0/10), the
+     * benchmarking range (198.18.0.0/15) and the 6to4 and NAT64 IPv6 ranges.
+     *
+     * @param string $ip
+     * @return bool
+     */
+    private static function isPublicIp($ip)
     {
-        return filter_var(
-            $ip,
-            FILTER_VALIDATE_IP,
-            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
-        ) !== false;
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            $ranges = self::$nonPublicIpv4Ranges;
+        } elseif (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
+            $ranges = self::$nonPublicIpv6Ranges;
+        } else {
+            return false;
+        }
+
+        foreach ($ranges as $range) {
+            if (self::isIpInRange($ip, $range[0], $range[1])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
-    private static function urlToIps(string $url): array
+    /**
+     * Check if an IP is inside a CIDR range
+     *
+     * The comparison is done on the binary form, so it also works on 32 bit PHP and does not
+     * depend on ip2long()'s sign handling.
+     *
+     * @param string $ip
+     * @param string $range
+     * @param int    $prefixLength
+     * @return bool
+     */
+    private static function isIpInRange($ip, $range, $prefixLength)
+    {
+        $ipBinary = inet_pton($ip);
+        $rangeBinary = inet_pton($range);
+
+        if ($ipBinary === false || $rangeBinary === false || strlen($ipBinary) !== strlen($rangeBinary)) {
+            return false;
+        }
+
+        $wholeBytes = (int) floor($prefixLength / 8);
+        $remainingBits = $prefixLength % 8;
+
+        if ($wholeBytes > 0 && substr($ipBinary, 0, $wholeBytes) !== substr($rangeBinary, 0, $wholeBytes)) {
+            return false;
+        }
+
+        if ($remainingBits === 0) {
+            return true;
+        }
+
+        $mask = (0xff << (8 - $remainingBits)) & 0xff;
+
+        return (ord($ipBinary[$wholeBytes]) & $mask) === (ord($rangeBinary[$wholeBytes]) & $mask);
+    }
+
+    /**
+     * Remove the brackets that parse_url() keeps around IPv6 literals
+     *
+     * @param string $host
+     * @return string
+     */
+    private static function normalizeHost($host)
+    {
+        if (substr($host, 0, 1) === '[' && substr($host, -1) === ']') {
+            return substr($host, 1, -1);
+        }
+
+        return $host;
+    }
+
+    /**
+     * Get the host of an url, without the brackets around IPv6 literals
+     *
+     * @param string $url
+     * @return string|null
+     */
+    private static function getHostOfUrl($url)
     {
         $host = parse_url($url, PHP_URL_HOST);
 
-        if (!$host) {
+        if ($host === false || $host === null || $host === '') {
+            return null;
+        }
+
+        return self::normalizeHost($host);
+    }
+
+    /**
+     * Check if an url needs a DNS lookup (ie it does not hold an IP)
+     *
+     * @param string $url
+     * @return bool
+     */
+    private static function urlNeedsLookup($url)
+    {
+        $host = self::getHostOfUrl($url);
+
+        return ($host !== null) && (filter_var($host, FILTER_VALIDATE_IP) === false);
+    }
+
+    /**
+     * Resolve a URL to its IP addresses
+     *
+     * @param string $url
+     * @return array
+     */
+    private static function urlToIps($url)
+    {
+        $host = self::getHostOfUrl($url);
+
+        if ($host === null) {
             return [];
         }
 
@@ -233,31 +398,123 @@ class Wpc extends AbstractConverter
         return array_unique($ips);
     }
 
-    private static function checkIfUrlIsPublicIp(string $url): bool
+    /**
+     * Get the IPs that an url resolves to - but only if they are all public.
+     *
+     * @param  string  $url
+     *
+     * @return string[]  the IPs of the url, or an empty array, if the url does not
+     *                   exclusively resolve to public IPs
+     */
+    private static function getPublicIpsOfUrl($url)
     {
-        $host = parse_url($url, PHP_URL_HOST);
+        $host = self::getHostOfUrl($url);
 
-        if ($host === false || $host === null) {
-            return false;
+        if ($host === null) {
+            return [];
         }
 
         if (strcasecmp($host, 'localhost') === 0) {
-            return false;
+            return [];
         }
 
         $ips = self::urlToIps($url);
 
         if (empty($ips)) {
-            return false;
+            return [];
         }
 
         foreach ($ips as $ip) {
             if (!self::isPublicIp($ip)) {
-                return false;
+                return [];
             }
         }
 
-        return true;
+        return $ips;
+    }
+
+    /**
+     * Create a CURLOPT_RESOLVE option, which pins the host of an url to a set of IPs.
+     *
+     * @param  string    $url  the url that the IPs were looked up from
+     * @param  string[]  $ips  the IPs to pin the host of the url to
+     *
+     * @return string[]  value for CURLOPT_RESOLVE - or an empty array, when there is nothing
+     *                   to pin (no IPs supplied, or an url that needs no lookup)
+     */
+    private static function createResolveOption($url, $ips)
+    {
+        if (empty($ips)) {
+            return [];
+        }
+
+        $parts = parse_url($url);
+
+        if (!isset($parts['scheme']) || !isset($parts['host'])) {
+            return [];
+        }
+
+        $host = self::normalizeHost($parts['host']);
+
+        // An url that already holds an IP is not looked up, so there is nothing to pin
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return [];
+        }
+
+        if (isset($parts['port'])) {
+            $port = $parts['port'];
+        } else {
+            $port = (strtolower($parts['scheme']) === 'https' ? 443 : 80);
+        }
+
+        // IPv6 addresses are written bare, not within [brackets]. libcurl accepts both, but the
+        // brackets are only accepted from 7.57.0, and an entry it cannot parse is skipped, which
+        // would leave the request unpinned on the older versions that we do support here.
+        return [$host . ':' . $port . ':' . implode(',', $ips)];
+    }
+
+    /**
+     * Get the checked IPs that the current libcurl can pin
+     *
+     * libcurl builds without IPv6 support ignore addresses containing ":". An entry with an
+     * unparsable address is skipped (and on libcurl below 7.59.0, the whole entry is), which
+     * would leave the request unpinned. Such addresses are therefore left out, and the caller
+     * refuses to send the request if nothing usable remains.
+     *
+     * @param  string[]  $ips          the IPs that were validated
+     * @param  array     $curlVersion  result of curl_version()
+     *
+     * @return string[]  the IPs to pin, or an empty array if none can be pinned
+     */
+    private static function getIpsToPin($ips, $curlVersion)
+    {
+        $supportsIpv6 = isset($curlVersion['features']) &&
+            ($curlVersion['features'] & CURL_VERSION_IPV6);
+
+        $usableIps = [];
+
+        foreach ($ips as $ip) {
+            if (!$supportsIpv6 && (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false)) {
+                continue;
+            }
+
+            $usableIps[] = $ip;
+        }
+
+        // Pinning several IPs in one CURLOPT_RESOLVE entry requires libcurl 7.59.0. Older
+        // versions cannot parse such an entry and silently skip it, so pin one IP only.
+        if (!isset($curlVersion['version']) || version_compare($curlVersion['version'], '7.59.0', '<')) {
+            // Prefer IPv4. dns_get_record() is not guaranteed to return A before AAAA.
+            foreach ($usableIps as $ip) {
+                if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+                    return [$ip];
+                }
+            }
+
+            return empty($usableIps) ? [] : [$usableIps[0]];
+        }
+
+        return $usableIps;
     }
 
     /**
@@ -291,9 +548,35 @@ class Wpc extends AbstractConverter
         }
 
         if ($options['require-public-ip']) {
-            if (!self::checkIfUrlIsPublicIp($this->getApiUrl())) {
+            // The curl checks used to run at the end of this method. Run them first, so a missing
+            // curl extension is reported as such, rather than as a missing CURLOPT_RESOLVE.
+            $this->checkOperationalityForCurlTrait();
+
+            if (!defined('CURLOPT_RESOLVE')) {
                 throw new ConverterNotOperationalException(
-                    'API URL must be public IP (as WPC has been configured to disallow private IPs)'
+                    'Configured to require a public IP. ' .
+                    'That requires pinning the connection to the checked IP, ' .
+                    'which is not available on your current setup (it needs libcurl 7.21.3).'
+                );
+            }
+
+            $this->publicIpsOfApiUrl = self::getPublicIpsOfUrl($this->getApiUrl());
+
+            if (empty($this->publicIpsOfApiUrl)) {
+                throw new ConverterNotOperationalException(
+                    'API URL must resolve to a globally routable IP ' .
+                    '(as WPC has been configured to require a public IP)'
+                );
+            }
+
+            // Fail closed if none of the validated IPs can be pinned on this setup. For example,
+            // a host with only AAAA records cannot be pinned by a libcurl built without IPv6.
+            if (self::urlNeedsLookup($this->getApiUrl()) &&
+                empty(self::getIpsToPin($this->publicIpsOfApiUrl, curl_version()))) {
+                throw new ConverterNotOperationalException(
+                    'Configured to require a public IP, but the API URL resolves to addresses ' .
+                    'that cannot be pinned on your current setup. The request would not be sent ' .
+                    'to a checked IP.'
                 );
             }
         }
@@ -419,6 +702,36 @@ class Wpc extends AbstractConverter
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
         curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+
+        if ($this->options['require-public-ip']) {
+            // A proxy resolves the host itself and connects on our behalf, so the request would
+            // not go to a checked IP at all, and the pinning below would have no effect. libcurl
+            // takes a proxy from the environment (http_proxy and friends) unless it is told not
+            // to, and an empty string is how it is told not to.
+            curl_setopt($ch, CURLOPT_PROXY, '');
+
+            $apiUrl = $this->getApiUrl();
+
+            // An url that holds an IP is not looked up, so there is nothing to pin.
+            if (self::urlNeedsLookup($apiUrl)) {
+                $ips = self::getIpsToPin($this->publicIpsOfApiUrl, curl_version());
+
+                // Connect to the IPs that ::checkOperationality() validated, rather than looking
+                // the host up again. A second lookup can return a private IP, even though the
+                // first did not (dns rebinding). The url is passed on unchanged, so the Host
+                // header and the TLS SNI are unaffected.
+                $resolve = self::createResolveOption($apiUrl, $ips);
+
+                // Fail closed: if the connection cannot be pinned, do not send the request.
+                if (empty($resolve) || !curl_setopt($ch, CURLOPT_RESOLVE, $resolve)) {
+                    self::closeCurl($ch);
+                    throw new ConverterNotOperationalException(
+                        'Configured to require a public IP, but the connection could not be ' .
+                        'pinned to the checked IP. The request was not sent.'
+                    );
+                }
+            }
+        }
 
         //$this->logLn('api url: ' . $this->getApiUrl());
 

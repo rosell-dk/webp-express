@@ -40,7 +40,7 @@ Rules:
 
 | Issue | Problem | Status |
 | --- | --- | --- |
-| #635 | `webp-convert`'s `Wpc.php` uses PHP 7 syntax, so opening the File Manager is fatal on PHP 5.6. | Upstream fix needed; tracked in [todo 001](../todos/001-php-56-compatibility.md). |
+| #635 | `webp-convert`'s `Wpc.php` uses PHP 7 syntax, so opening the File Manager is fatal on PHP 5.6. | Fixed upstream in 2.9.7; vendor update prepared 2026-12-14, closes on push. See [todo 001](../todos/001-php-56-compatibility.md). |
 | #626 | JPEG uploads fail until the plugin is deactivated (Jan 2026). | Diagnostic steps sent 2026-12-12; likely upload-time conversion rather than #620. |
 | #606 | Report of original PNGs being deleted from the server. | Verified that no code path deletes originals; waiting for the reporter to reply to the findings. |
 
