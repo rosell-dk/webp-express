@@ -176,7 +176,45 @@ class SelfTestHelper
     }
 
     /**
-     *  Perform HTTP request.
+     *  Rewrite a URL to use the WEBP_EXPRESS_SELF_TEST_HOST override when configured.
+     *
+     *  Self-tests contact the local site over HTTP. In some setups (notably Docker)
+     *  the public host is not reachable from inside the container, so the host/port
+     *  can be overridden via the WEBP_EXPRESS_SELF_TEST_HOST environment variable.
+     *
+     *  @param  string  $requestUrl  URL to rewrite
+     *  @param  array   $log         Log messages are appended here (optional)
+     *  @return string  The (possibly rewritten) URL
+     */
+    public static function rewriteUrlForSelfTest($requestUrl, &$log = null)
+    {
+        $hostAndPort = getenv('WEBP_EXPRESS_SELF_TEST_HOST');
+
+        if ($hostAndPort !== false && $hostAndPort !== '') {
+            if (is_array($log)) {
+                $log[] = 'WEBP_EXPRESS_SELF_TEST_HOST environment variable was set, so using that: ' . $hostAndPort;
+            }
+            $parsed = parse_url('http://' . $hostAndPort);
+
+            $host = $parsed['host'];
+            $port = isset($parsed['port']) ? $parsed['port'] : 80;
+            if (is_array($log)) {
+                $log[] = 'host: ' . $host;
+                $log[] = 'port: ' . $port;
+            }
+
+            $requestUrl = URLUtils::replaceHostAndPort($requestUrl, $host, $port);
+        } else {
+            if (is_array($log)) {
+                $log[] = 'PS: You can override the host/port that is used for self-test by setting environment variable WEBP_EXPRESS_SELF_TEST_HOST (syntax: host:port, e.g. "127.0.0.1:80")';
+            }
+        }
+
+        return $requestUrl;
+    }
+
+    /**
+     *  Perform HTTP request to this same site (used by self-tests).
      *
      *  @param  string  $requestUrl    URL
      *  @param  array   $args          Args to pass to wp_remote_get. Note however that "redirection" is set to 0
@@ -187,7 +225,7 @@ class SelfTestHelper
      *                  $results          :  Array of results from wp_remote_get. If no redirection occured, it will only contain one item.
      *
      */
-    public static function remoteGet($requestUrl, $args = [], $maxRedirects = 2)
+    public static function remoteGetSelf($requestUrl, $args = [], $maxRedirects = 2)
     {
         $log = [];
         $args['redirection'] = 0;
@@ -197,23 +235,7 @@ class SelfTestHelper
            $args['sslverify'] = false;
         }
 
-        // Self-test host/port can now be overridden by setting an environment variable.
-        // Useful in certain setups.
-        $hostAndPort = getenv('WEBP_EXPRESS_SELF_TEST_HOST');
-
-        if ($hostAndPort !== false && $hostAndPort !== '') {
-            $log[] = 'WEBP_EXPRESS_SELF_TEST_HOST environment variable was set, so using that: ' . $hostAndPort;
-            $parsed = parse_url('http://' . $hostAndPort);
-
-            $host = $parsed['host'];
-            $port = isset($parsed['port']) ? $parsed['port'] : 80;
-            $log[] = 'host: ' . $host;
-            $log[] = 'port: ' . $port;
-
-            $requestUrl = URLUtils::replaceHostAndPort($requestUrl, $host, $port);
-        } else {
-            $log[] = 'PS: You can override the host/port that is used for self-test by setting environment variable WEBP_EXPRESS_SELF_TEST_HOST (syntax: host:port, e.g. "127.0.0.1:80")';
-        }
+        $requestUrl = self::rewriteUrlForSelfTest($requestUrl, $log);
 
         $log[] = 'Request URL: ' . $requestUrl;
         $results = [];
@@ -251,7 +273,7 @@ class SelfTestHelper
                     }
                     $log[] = 'Following that redirect';
 
-                    list($success, $newLog, $newResult) = self::remoteGet($url, $args, $maxRedirects - 1);
+                    list($success, $newLog, $newResult) = self::remoteGetSelf($url, $args, $maxRedirects - 1);
                     $log = array_merge($log, $newLog);
                     $results = array_merge($results, $newResult);
 
@@ -680,10 +702,10 @@ class SelfTestHelper
         $canRunTestScriptInWod2 = HTAccessCapabilityTestRunner::canRunTestScriptInWOD2();
         $canRunInAnyWod = ($canRunTestScriptInWod || $canRunTestScriptInWod2);
 
-        $responsePingPhp = wp_remote_get(Paths::getPluginsUrl() . '/webp-express/wod/ping.php', ['timeout' => 7]);
+        $responsePingPhp = wp_remote_get(self::rewriteUrlForSelfTest(Paths::getPluginsUrl() . '/webp-express/wod/ping.php'), ['timeout' => 7]);
         $pingPhpResponseCode = wp_remote_retrieve_response_code($responsePingPhp);
 
-        $responsePingText = wp_remote_get(Paths::getPluginsUrl() . '/webp-express/wod/ping.txt', ['timeout' => 7]);
+        $responsePingText = wp_remote_get(self::rewriteUrlForSelfTest(Paths::getPluginsUrl() . '/webp-express/wod/ping.txt'), ['timeout' => 7]);
         $pingTextResponseCode = wp_remote_retrieve_response_code($responsePingText);
 
         if ($responseCode == 500) {
@@ -747,11 +769,20 @@ class SelfTestHelper
 
                     return $log;
                 }
+
+                if (!$canRunTestScriptInWod2 && ($responseCode == 403)) {
+                    $log[] = 'The converter scripts in both "wod" and "wod2" return 403 Forbidden when requested directly. ' .
+                        'A common cause is a security plugin or a server rule that blocks direct execution of PHP files inside the plugins folder. ' .
+                        'For example, Kadence/iThemes/Solid Security has a "Disable PHP in Plugins" option which does exactly that. ' .
+                        'If you use such a plugin, allow direct PHP execution for WebP Express (or disable that option) and re-save settings. ' .
+                        'Alternatively, turn off the redirection options and rely on "Convert on upload" and "Bulk Convert".';
+                    return $log;
+                }
             }
         }
 
         $log[] = 'Requesting simple test script "wod2/ping.php". Result: ' . ($canRunTestScriptInWod2 ? 'ok' : 'failed');
-        $responsePingText2 = wp_remote_get(Paths::getPluginsUrl() . '/webp-express/wod2/ping.txt', ['timeout' => 7]);
+        $responsePingText2 = wp_remote_get(self::rewriteUrlForSelfTest(Paths::getPluginsUrl() . '/webp-express/wod2/ping.txt'), ['timeout' => 7]);
         $pingTextResponseCode2 = wp_remote_retrieve_response_code($responsePingText2);
         $log[] = 'Requesting simple test file "wod2/ping.txt". ' .
             'Result: ' . ($pingTextResponseCode == '200' ? 'ok' : 'failed (response code: ' . $pingTextResponseCode2 . ')');

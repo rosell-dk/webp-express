@@ -75,7 +75,7 @@ class SelfTestRedirectToWebPRealizer extends SelfTestRedirectAbstract
                 'ACCEPT' => 'image/webp'
             ]
         ];
-        list($success, $remoteGetLog, $results) = SelfTestHelper::remoteGet($requestUrl, $requestArgs);
+        list($success, $remoteGetLog, $results) = SelfTestHelper::remoteGetSelf($requestUrl, $requestArgs);
         $headers = $results[count($results)-1]['headers'];
         $log = array_merge($log, $remoteGetLog);
 

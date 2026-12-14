@@ -46,7 +46,7 @@ class SelfTestRedirectToConverter extends SelfTestRedirectAbstract
                 'ACCEPT' => 'image/webp'
             ],
         ];
-        list($success, $remoteGetLog, $results) = SelfTestHelper::remoteGet($requestUrl, $requestArgs);
+        list($success, $remoteGetLog, $results) = SelfTestHelper::remoteGetSelf($requestUrl, $requestArgs);
         $headers = $results[count($results)-1]['headers'];
         $log = array_merge($log, $remoteGetLog);
 
@@ -144,7 +144,7 @@ class SelfTestRedirectToConverter extends SelfTestRedirectAbstract
         // -----------------------------------
         $log[] = '### Now lets check that browsers *not* supporting webp gets the ' . strtoupper($imageType);
         $log[] = 'Making a HTTP request for the test image (without setting the "Accept" header)';
-        list($success, $remoteGetLog, $results) = SelfTestHelper::remoteGet($requestUrl);
+        list($success, $remoteGetLog, $results) = SelfTestHelper::remoteGetSelf($requestUrl);
         $headers = $results[count($results)-1]['headers'];
         $log = array_merge($log, $remoteGetLog);
 

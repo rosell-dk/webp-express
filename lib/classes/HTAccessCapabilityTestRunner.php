@@ -25,15 +25,14 @@ class HTAccessCapabilityTestRunner
      */
     private static function canRunPingPongTestScript($url)
     {
-        $response = wp_remote_get($url, ['timeout' => 10]);
-        //echo '<pre>' . print_r($response, true) . '</pre>';
-        if (is_wp_error($response)) {
+        list($success, $log, $results) = SelfTestHelper::remoteGetSelf($url, ['timeout' => 10]);
+        if (empty($results)) {
             return null;
         }
-        if (wp_remote_retrieve_response_code($response) != '200') {
+        if (!$success) {
             return false;
         }
-        $body = wp_remote_retrieve_body($response);
+        $body = wp_remote_retrieve_body($results[count($results) - 1]);
         return ($body == 'pong');
     }
 
