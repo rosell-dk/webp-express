@@ -72,6 +72,11 @@ gradually. When changing code, consider adding or extending a unit test for the
 affected file when practical, especially when you are already working in that
 area. Prefer writing the failing test case first, then the code/fix.
 
+The suite includes `Php56CompatibilityTest`, a source guard keeping the runtime
+tree PHP 5.6-compatible (todo 001). `composer phpcompat` runs a deeper PHPCS +
+PHPCompatibility scan; `docs/development.md` also documents a real PHP 5.6
+Docker lint.
+
 ### Update the committed runtime vendor
 
 This is a deliberate, committable change, not part of everyday coding:
@@ -83,9 +88,64 @@ composer install --no-dev --optimize-autoloader
 Then prune package docs and tests as described in `docs/development.md`, and
 review the `vendor/` diff before committing.
 
+## Working on issues
+
+Work is issue-driven for changes that matter to users and belong in a release
+message; minor internal changes do not need an issue. If there is no GitHub
+issue for such a change, create one first — it gives people a place to comment
+and makes the change easy to link from release notes. Changes to the committed
+`vendor/` ship to users, so treat dependency updates as user-facing too.
+
+Use this workflow for bug reports and compatibility issues. Only do one step at
+a time:
+
+1. **Analyse first.** Read the issue and any linked issues or todos. Locate the
+   failing code, check when it was introduced (`git log` / `git blame`), and
+   reproduce the problem. Determine the blast radius.
+2. **Comment the findings on the issue.** Post a concise analysis covering the
+   root cause, relevant files and lines, verification performed, user-facing
+   impact, and proposed fix direction.
+3. **Add or update a regression test first if appropriate.** Run it and confirm
+   it fails for the right reason (red) before fixing. Tests live in `tests/`
+   and run on dev PHP; if the bug cannot be reproduced there (for example a
+   PHP 5.6 parse error while tests run on PHP 8), a source-level compatibility
+   guard is needed instead (see todo 001).
+4. **Fix the code.** Make the smallest change that addresses the root cause,
+   preserve existing behaviour, keep runtime code PHP 5.6-compatible, and
+   follow the surrounding style.
+5. **Verify.** Run `composer test`, at minimum the focused test file. For
+   `vendor/` updates follow `docs/development.md` and review the diff.
+6. **Stage and propose the commit.** Stage only the relevant files, then suggest
+   the commit together with its compact message, so the user can approve with a
+   single word. Do not create the commit unless explicitly asked; on approval,
+   commit exactly as suggested. A multi-commit plan is fine, but stage one
+   commit at a time: show the staged changes and the message, wait for
+   approval, commit, then stage the next.
+
+Priorities come from `docs/triage/README.md` (P0 before P1; P2 only when those
+are clear). If the fix needs an engineering decision rather than just a code
+change, open a todo in `docs/todos/` and link the GitHub issue from both sides.
+
+Commit messages are deliberately compact: a short imperative subject and a
+brief body only when it adds context. Every commit references an issue: use
+`Closes #123` when the commit closes an issue, otherwise `Refs #123`. When a
+commit touches only Markdown files, `[no-ci]` may be added to the message.
+
+Useful commands:
+
+```powershell
+# Create an issue when none exists, and comment findings on it (requires auth)
+gh issue create --repo rosell-dk/webp-express --title "..." --body-file <file>
+gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
+```
+
 ## Rules of the road
 
-- Never commit or push changes unless the user explicitly asks.
+- Never commit or push changes unless the user explicitly asks. When work is
+  ready, suggest the commit and its message so approval can be a single word.
+  For a series of commits, stage and approve one commit at a time.
+- Issue-first for user-facing changes: create or find a GitHub issue before
+  starting work (see "Working on issues").
 - Match the existing PHP style: 4-space indentation, opening brace on its own
   line, `WebPExpress\*` namespace, no `declare(strict_types=1)`.
 - **PHP 5.6 is a hard requirement.** All runtime code (the plugin root, `lib/`,
@@ -105,6 +165,9 @@ review the `vendor/` diff before committing.
   `docs/publishing-linux.md` is a fallback kept from a previous OS and is
   allowed to drift. Do **not** "sync" the two unless asked.
 - Do not publish `changelog.txt` without a version release; Wordfence flags it.
+- Maintain `docs/release-notes.md` with notes for the upcoming release only
+  (headline `X.Y.Z (upcoming)`). Update it whenever an issue is closed — the
+  closing commit should add the entry.
 - Keep documentation human-readable and split by topic. Prefer a new topic doc
   under `docs/` over growing this file indefinitely.
 
@@ -133,9 +196,6 @@ These are tracked in `docs/todos/` and explained in `docs/future.md`:
   unrelated `$ver = '3'` cache-buster, not the plugin version.
 - `composer.json` says MIT, the plugin header says GPL2, and `LICENSE` is GPLv3
   (todo 005).
-- `vendor/rosell-dk/webp-convert` ships a PHP 7-only file (`Wpc.php`) while the
-  package declares PHP 5.6 support. Fix it upstream; do not patch `vendor/` by
-  hand (todo 001).
 - `tests/` (development) versus `test/` (runtime fixtures) (todo 010).
 
 ## For AI agents
