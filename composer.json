@@ -17,13 +17,19 @@
         "rosell-dk/image-mime-type-guesser": "^1.1.1"
     },
     "require-dev": {
-        "phpunit/phpunit": "~9.6"
+        "phpunit/phpunit": "~9.6",
+        "phpcompatibility/php-compatibility": "^9.3.5",
+        "squizlabs/php_codesniffer": "^3.13",
+        "dealerdirect/phpcodesniffer-composer-installer": "^1.1"
     },
     "scripts": {
         "ci": [
-            "@composer validate --no-check-all --strict"
+            "@composer validate --no-check-all --strict",
+            "@test",
+            "@phpcompat"
         ],
         "test": "vendor-dev/bin/phpunit",
+        "phpcompat": "vendor-dev/bin/phpcs",
         "copylocalwebpconvert": "rsync -varz /home/rosell/github/webp-convert/src/ /home/rosell/github/webp-express/vendor/rosell-dk/webp-convert/src/"        
     },
     "authors": [
@@ -36,7 +42,8 @@
     "config": {
         "platform-check": false,
         "allow-plugins": {
-            "composer/installers": true
+            "composer/installers": true,
+            "dealerdirect/phpcodesniffer-composer-installer": true
         }
     }
 }

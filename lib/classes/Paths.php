@@ -439,6 +439,7 @@ class Paths
         if (!$hash) {
             // Generate a cryptographically secure random hash
             if (function_exists('random_bytes')) {
+                // phpcs:ignore PHPCompatibility.FunctionUse.NewFunctions.random_bytesFound -- guarded by function_exists() above, with a PHP 5.6 fallback below
                 $hash = bin2hex(random_bytes(16));
             } else {
                 // Fallback for older PHP versions

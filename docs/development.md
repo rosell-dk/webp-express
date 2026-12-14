@@ -41,6 +41,26 @@ composer install --no-dev --optimize-autoloader
 1. Switch to dev (see previous section)
 2. ```composer test```
 
+## PHP 5.6 compatibility checks
+
+The runtime tree (plugin root, `lib/`, `wod/`, `wod2/`, `web-service/` and the
+committed `vendor/`) must parse and run on PHP 5.6 (todo 001). Three layers
+(`composer ci` runs the first two plus `composer validate`):
+
+1. `composer test` includes `tests/unit/Php56CompatibilityTest.php`, a
+   source-token guard against PHP 7+ syntax (ported from webp-convert).
+2. `composer phpcompat` runs PHPCS + PHPCompatibility (`phpcs.xml.dist`,
+   testVersion 5.6) over the same tree. Deeper: also catches new functions,
+   constants and trailing commas in function calls. Build-time-only
+   `vendor/composer/installers` is excluded (never loaded on the host).
+3. Authoritative check: lint with a real PHP 5.6 (requires Docker Desktop
+   running). Only errors are printed; `LINT-DONE` with nothing above it means
+   the tree is clean:
+
+```powershell
+docker run --rm -v "${PWD}:/app" -w /app php:5.6-cli sh -c 'find webp-express.php lib wod wod2 web-service vendor -name \"*.php\" -not -path \"*/composer/installers/*\" -exec php -l {} \; 2>&1 | grep -v \"No syntax errors detected\"; echo LINT-DONE'
+```
+
 
 ## Copying WCFM
 I created the following script for building WCFM, copying it to webp-express, etc

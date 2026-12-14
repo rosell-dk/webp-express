@@ -48,9 +48,13 @@ automated compatibility check so this cannot regress.
 - [x] Fix `Wpc.php` upstream in `rosell-dk/webp-convert` and update the
       committed `vendor/` copy. Done: released in webp-convert 2.9.7, vendor
       updated 2026-12-14 (#635). Verified with a real PHP 5.6 lint.
-- [ ] Add PHPCompatibility (PHP_CodeSniffer) as a dev tool and run it in CI,
-      covering first-party runtime paths and the committed `vendor/`, but
-      excluding build-time-only tooling (see Notes).
+- [x] Add PHPCompatibility (PHP_CodeSniffer) as a dev tool, covering
+      first-party runtime paths and the committed `vendor/`, but excluding
+      build-time-only tooling (see Notes). Done 2026-12-14: `composer phpcompat`
+      (`phpcs.xml.dist`) plus a PHPUnit source guard
+      `tests/unit/Php56CompatibilityTest.php` that runs with `composer test`.
+- [ ] Wire `composer ci` (validate + tests + phpcompat) into hosted CI (no CI
+      in this repo yet; see `docs/future.md`).
 - [ ] Decide whether tests may use newer syntax (they run on dev PHP, not on
       WordPress hosts).
 
@@ -70,3 +74,13 @@ required `"platform-check": false` in `composer.json`, because Composer's
 generated platform check otherwise gates the runtime autoloader on PHP 7.2.
 When updating dependencies, check the generated `vendor/composer/` files for
 new host-side PHP requirements, not just the package code.
+
+Compatibility guards (added 2026-12-14): the PHPUnit guard is the fast everyday
+check; PHPCS (`composer phpcompat`) is the deeper one and also catches trailing
+commas in calls (#639), which the PHPUnit patterns miss. Verified false
+positives are handled narrowly: `random_bytes()` in `Paths.php` is guarded by
+`function_exists()` with a 5.6 fallback (inline `phpcs:ignore`), and the
+intentional legacy `ini_get('safe_mode')` check in committed
+`vendor/rosell-dk/exec-with-fallback` is excluded in the ruleset (do not
+hand-edit vendor). See `docs/development.md` for the commands, including the
+authoritative real-PHP-5.6 Docker lint.
