@@ -244,11 +244,11 @@ class BulkConvert
                                         $path = mb_convert_encoding($path, "UTF-8", "Windows-1252");
                                     } elseif (function_exists('iconv')) {
                                         $path = iconv("CP1252", "UTF-8", $path);
-                                    } elseif (function_exists('utf8_encode')) {
-                                        // utf8_encode converts from ISO-8859-1 to UTF-8
-                                        $path = utf8_encode($path);
                                     } else {
-                                        $path = '[cannot encode this filename to UTF-8]';
+                                        // No mbstring or iconv: convert from ISO-8859-1
+                                        // (extension-free replacement for the deprecated
+                                        // utf8_encode(), see #642)
+                                        $path = Utf8Util::utf8Encode($path);
                                     }
 
                                 }

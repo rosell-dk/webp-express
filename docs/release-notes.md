@@ -6,6 +6,7 @@
 * Bugfix: Undefined variables in LogPurge (#579). Thanks to Mte90 (Daniele Scasciafratte) for reporting
 * Bugfix: Opening the File Manager was fatal on PHP 5.6 — fixed by the bundled webp-convert 2.9.7 update (see section below) (#635)
 * Bugfix: The bulk dummy-files task could fatal on PHP 5.6 (PHP 7.3 trailing commas in function calls) (#639)
+* Bugfix: Deprecated utf8_encode() logged a warning on every AJAX convert request on PHP 8.2+, and non-ASCII UTF-8 strings in conversion results were double-encoded (mojibake). Replaced with the extension-free, PHP 5.6-safe Utf8Util (#642)
 * Security: Updated composer/installers to 2.4.0 due to a path-traversal advisory (GHSA-cq4x-wmwc-7frq). Build-time tooling only — no runtime impact (#638)
 * Improvement: Warn admins when direct access to the plugin's converter scripts is blocked by a security plugin/server rule (e.g. Kadence/Solid Security "Disable PHP in Plugins"), with guidance on how to fix it (#421). Thanks to Marcos Berghahn (marcosberghahn) for the original report and investigation, and to mmmartin for reporting the Kadence Security variant
 

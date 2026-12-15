@@ -832,6 +832,7 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 * Bugfix: Unescaped spaces in the generated .htaccess rules could cause "bad flag delimiters" errors on systems where the Wordpress installation lives in a file path that contains spaces. Thanks to homepagehelden from Germany for the detailed report and suggested fix
 * Bugfix: Admin AJAX requests could fail due to corrupted nonces (caused by JSON_NUMERIC_CHECK). Thanks to noam8080 for reporting the issue
 * Bugfix: Undefined variables in the log purge functionality. Thanks to Daniele Scasciafratte (Mte90) from Italy for reporting the issue
+* Bugfix: Removed a deprecation warning that was logged on every AJAX conversion on PHP 8.2+, and fixed special characters in conversion results being displayed incorrectly (they were double-encoded)
 * Security: Updated a build-time dependency (composer/installers) due to a path-traversal advisory. Build-time tooling only - no runtime impact
 * WebP Express now warns when direct access to its converter scripts is blocked by a security plugin or server rule (eg "Disable PHP in Plugins"), with guidance on how to fix it. Thanks to Marcos Berghahn from Brazil for reporting and debugging the original conflict, and to mmmartin for reporting the Kadence Security variant
 * Updated the bundled webp-convert library to 2.9.7: All bundled cwebp binaries are replaced with 1.6.0 builds, which are not affected by CVE-2023-4863 and CVE-2023-1999. Thanks to wynot for reporting the flagged files on the Wordpress support forum

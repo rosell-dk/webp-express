@@ -10,6 +10,7 @@ use \WebPExpress\ConvertersHelper;
 use \WebPExpress\ImageRoots;
 use \WebPExpress\SanityCheck;
 use \WebPExpress\SanityException;
+use \WebPExpress\Utf8Util;
 use \WebPExpress\Validate;
 use \WebPExpress\ValidateException;
 
@@ -321,13 +322,39 @@ class Convert
         wp_die();
     }
 
-    private static function utf8ize($d) {
+    /**
+     * Make a result structure safe for json_encode(), which returns false
+     * when any string is not valid UTF-8.
+     *
+     * Strings that are already valid UTF-8 are left untouched. Only invalid
+     * strings (eg filenames or error messages in the filesystem encoding)
+     * are converted, assuming Windows-1252 — a superset of ISO-8859-1 and
+     * the most common such encoding. The fallback chain mirrors the one in
+     * BulkConvert and ends in Utf8Util::utf8Encode(), which needs no
+     * extensions. See #642.
+     *
+     * @param  mixed  $d  The result structure (arrays are recursed into).
+     * @return mixed  The structure with all strings valid UTF-8.
+     */
+    private static function utf8ize($d)
+    {
         if (is_array($d)) {
             foreach ($d as $k => $v) {
                 $d[$k] = self::utf8ize($v);
             }
-        } else if (is_string ($d)) {
-            return utf8_encode($d);
+        } elseif (is_string($d)) {
+            if (!Utf8Util::isValidUtf8($d)) {
+                if (function_exists('mb_convert_encoding')) {
+                    $d = mb_convert_encoding($d, 'UTF-8', 'Windows-1252');
+                } elseif (function_exists('iconv')) {
+                    // iconv fails on bytes undefined in CP1252 (eg 0x81);
+                    // fall back to the ISO-8859-1 mapping in that case
+                    $converted = @iconv('CP1252', 'UTF-8', $d);
+                    $d = ($converted !== false) ? $converted : Utf8Util::utf8Encode($d);
+                } else {
+                    $d = Utf8Util::utf8Encode($d);
+                }
+            }
         }
         return $d;
     }
