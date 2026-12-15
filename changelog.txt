@@ -1,3 +1,51 @@
+= 0.25.19 =
+(released 14 Dec 2026)
+* Bugfix: Fixed PHP 5.6 incompatibilities that could cause fatal errors: opening the File Manager, running the bulk "dummy files" task, and loading the on-demand configuration (PHP 7-only syntax had slipped in)
+* Bugfix: Unescaped spaces in the generated .htaccess rules could cause "bad flag delimiters" errors on systems where the Wordpress installation lives in a file path that contains spaces. Thanks to homepagehelden from Germany for the detailed report and suggested fix
+* Bugfix: Admin AJAX requests could fail due to corrupted nonces (caused by JSON_NUMERIC_CHECK). Thanks to noam8080 for reporting the issue
+* Bugfix: Undefined variables in the log purge functionality. Thanks to Daniele Scasciafratte (Mte90) from Italy for reporting the issue
+* Bugfix: Deprecated utf8_encode() logged a warning on every AJAX convert request on PHP 8.2+, and non-ASCII UTF-8 strings in conversion results were double-encoded (mojibake). Replaced with the extension-free, PHP 5.6-safe Utf8Util
+* Security: Updated a build-time dependency (composer/installers) due to a path-traversal advisory. Build-time tooling only - no runtime impact
+* WebP Express now warns when direct access to its converter scripts is blocked by a security plugin or server rule (eg "Disable PHP in Plugins"), with guidance on how to fix it. Thanks to Marcos Berghahn from Brazil for reporting and debugging the original conflict, and to mmmartin for reporting the Kadence Security variant
+* Updated the bundled webp-convert library to 2.9.7: All bundled cwebp binaries are replaced with 1.6.0 builds, which are not affected by CVE-2023-4863 and CVE-2023-1999. Thanks to wynot for reporting the flagged files on the Wordpress support forum
+* The "require public IP" option of the WPC converter is hardened against DNS-rebinding attacks, several race conditions in concurrent conversions are fixed, and the warning logger is now restored even when a conversion throws. Thanks to Dominik Shaim Ulrich from the Czech Republic, Vladimir Dusheyko from Kazakhstan and AlexeyKosov for those contributions to the webp-convert library
+
+= 0.25.18 =
+(released 10 Dec 2026)
+* Fixed low severity vulnerability that enabled unathenticated access to images outside the Wordpress installation on nginx and litespeed (required knowledge of the images or brute-force guessing). Credit goes to Feldspar (Project Feldspar) for discovering and reporting this issue. Some flaws in sanitization of filenames was also patched
+
+= 0.25.17 =
+(released 3 Dec 2026)
+* Fixed vulnerability in webp-util-for-webp library that could be exploited by malicious authors crafting HTML attributes on images potentially resulting in cross site scripting. The vulnerability applied when Alter HTML was enabled, "Replace <img> tags with <picture> tags" was selected. Credit goes to Nicolas Markitanis from Wordfence for discovering the problem
+
+= 0.25.16 =
+(released 18 Oct 2026)
+* Fixed vulnerability in dom parser library used for altering html. Credit goes to Jakub Herman for discovering the problem. Also fixed a loophole that made it possible to use the web service (if activated) with carefully crafted inputs, even without an api key. Thanks to the third party that found and reported this to the Wordpress security team - and thanks to the security team for bringing the issue to my attention
+
+= 0.25.15 =
+(released 19 May 2026)
+* Fixed medium security problem with the WPC converter and got rid of some deprecated warnings on newer PHP versions (thanks to hostep from Belgium, dmitryuk from Kazakhstan and AH72KING from Pakistan for those contributions to the webp-convert library)
+
+= 0.25.14 =
+(released 25 December 2025)
+* Fixed issue that the delete images feature also deleted webp-images that was uploaded as such, when webp-express was configured to store converted images in same folder as originals (not the default option). Also fixed conversion triggered by redirection, which broke on a few systems in a recent update, causing images in the media library not to appear. It may however still be a problem on a very few systems. In that case: Simply disable "Enable redirection to converter" and "Create webp files upon request" and submit an issue.
+
+= 0.25.13 =
+(released 25 December 2025)
+* It is no longer a requirement on Nginx to modify redirection rules by adding a "hash" parameter. This was briefly required in 0.25.10-12. Btw, thanks Patrick Müller, for an extraordinary large donation on Christmas Eve - on top of the recent security fix that he originated. When I see engagement like that, it makes it meaningful for me to prioritize this project
+
+= 0.25.12 =
+(released 22 December 2025)
+* Added notification for users on Nginx which uses redirect rules to change their rewrite rules manually. They must now pass a "hash" parameter in the querystring to the WebP conversion script. Thanks to Luka Paunović for bringing the issue to my attention and updating the README.
+
+= 0.25.11 =
+(released 22 December 2025)
+* Fixes .htaccess rules for redirecting to converter. The bug was introduced in 0.25.10. It caused the conversion not to work on some systems. Thanks to Jon Wallace for reporting the issue on github and assisting in the debugging.
+
+= 0.25.10 =
+(released 15 December 2025)
+* Security fix: Config file was exposed on systems running on NGINX. Herr Patrick Müller from Switzerland for creating a patch as well as Rune Philosof from Denmark for improving it. Some credit also goes to myself for perfecting the patch. Sorry for slacking on the maintenance. There are good reasons for this, but I can and will do better in the future
+
 = 0.25.9 =
 (released 7 April 2024)
 * Bugfix: Fixed ewww conversion method after ewww API change

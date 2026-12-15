@@ -133,6 +133,7 @@ paths over the server's document root.
 ### Workflow
 
 - **#238** exclude images and folders
+- **#637** ignore images in `node_modules` (concrete case of #238; the shared bulk scanner has no folder exclusions — analysis posted 2026-12-14)
 - **#219** choose the scope (uploads / themes / all of `wp-content`)
 - **#308** / **#475** / **#580** background conversion and larger batches
 - **#517** / **#573** delete originals (risky; document or wontfix)

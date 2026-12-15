@@ -1,4 +1,4 @@
-# 0.25.19 (upcoming)
+# 0.25.19
 
 * Bugfix: PHP 5.6 compatibility — removed a spaceship operator (PHP 7.0 syntax) in WodConfigLoader (#633)
 * Bugfix: Unescaped spaces in .htaccess files could cause "bad flag delimiters" errors (#634). Thanks to homepagehelden for the detailed report on the WordPress.org support forum
@@ -10,10 +10,10 @@
 * Security: Updated composer/installers to 2.4.0 due to a path-traversal advisory (GHSA-cq4x-wmwc-7frq). Build-time tooling only — no runtime impact (#638)
 * Improvement: Warn admins when direct access to the plugin's converter scripts is blocked by a security plugin/server rule (e.g. Kadence/Solid Security "Disable PHP in Plugins"), with guidance on how to fix it (#421). Thanks to Marcos Berghahn (marcosberghahn) for the original report and investigation, and to mmmartin for reporting the Kadence Security variant
 
-## Bundled webp-convert updated to 2.9.7
+## Bundled webp-convert updated to 2.9.8
 
 webp-convert is bundled in `vendor/`, so its changes ship with this release.
-Highlights from the [upstream release notes](https://github.com/rosell-dk/webp-convert/releases/tag/2.9.7):
+Highlights from the [2.9.7 upstream release notes](https://github.com/rosell-dk/webp-convert/releases/tag/2.9.7):
 
 * Security: Replaced all bundled cwebp binaries with 1.6.0 builds, removing builds affected by CVE-2023-4863 and CVE-2023-1999. New binaries: Windows x64, Linux x86-64 (statically linked — no GLIBC_2.29 dependency), macOS x86-64 and macOS arm64. Note: the old 0.6–1.2 fallbacks and the FreeBSD/Solaris binaries were removed and are not replaced; on those platforms the converter falls back to a system cwebp. Thanks to wynot for reporting the flagged files on the WebP Express support forum
 * Security: Hardened the WPC converter's `require-public-ip` option — the connection is pinned to the checked IP (DNS-rebinding protection), the public-IP check rejects more non-routable ranges, and it fails closed when pinning is not possible. Thanks to ShaiMagal (Dominik Shaim Ulrich)
@@ -21,3 +21,7 @@ Highlights from the [upstream release notes](https://github.com/rosell-dk/webp-c
 * Bugfix: Race condition in destination-folder creation — concurrent requests creating the same folder no longer fail. Thanks to AlexeyKosov
 * Bugfix: Encoding-auto temp file race — concurrent conversions of the same destination no longer interfere. Removes the reported `filesize()`/`rename()` warnings and the failed conversions that followed them.
 * Bugfix: The warning logger is now restored even when a conversion throws. Thanks to GityaMan (Vladimir Dusheyko)
+
+Highlights from the [2.9.8 upstream release notes](https://github.com/rosell-dk/webp-convert/releases/tag/2.9.8):
+
+* Self-heal non-executable bundled binaries. Before executing a supplied cwebp binary, the converter now checks is_executable() and, if the exec bit was lost (Composer zip extraction, copies made on Windows, FTP uploads), repairs it with a best-effort chmod to 0755
