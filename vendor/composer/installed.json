@@ -743,17 +743,17 @@
         },
         {
             "name": "rosell-dk/webp-convert",
-            "version": "2.9.8",
-            "version_normalized": "2.9.8.0",
+            "version": "dev-master",
+            "version_normalized": "dev-master",
             "source": {
                 "type": "git",
                 "url": "https://github.com/rosell-dk/webp-convert.git",
-                "reference": "fba1c584a7d107c0c5897f0d2de8dec6d3803937"
+                "reference": "ce7dbc2fa445b99abb4be2efa4de79b6af36f7c8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/rosell-dk/webp-convert/zipball/fba1c584a7d107c0c5897f0d2de8dec6d3803937",
-                "reference": "fba1c584a7d107c0c5897f0d2de8dec6d3803937",
+                "url": "https://api.github.com/repos/rosell-dk/webp-convert/zipball/ce7dbc2fa445b99abb4be2efa4de79b6af36f7c8",
+                "reference": "ce7dbc2fa445b99abb4be2efa4de79b6af36f7c8",
                 "shasum": ""
             },
             "require": {
@@ -770,11 +770,12 @@
             },
             "suggest": {
                 "ext-gd": "to use GD extension for converting. Note: Gd must be compiled with webp support",
-                "ext-imagick": "to use Imagick extension for converting. Note: Gd must be compiled with webp support",
+                "ext-imagick": "to use Imagick extension for converting. Note: imagick must be compiled with webp support",
                 "ext-vips": "to use Vips extension for converting."
             },
-            "time": "2026-12-14T17:41:17+00:00",
-            "published-time": "2026-12-14T17:48:01+00:00",
+            "time": "2026-12-18T09:13:55+00:00",
+            "published-time": "2026-12-18T09:14:00+00:00",
+            "default-branch": true,
             "type": "library",
             "extra": {
                 "scripts-descriptions": {
@@ -799,13 +800,8 @@
             "authors": [
                 {
                     "name": "Bjørn Rosell",
-                    "homepage": "https://www.bitwise-it.dk/contact",
+                    "homepage": "https://ko-fi.com/rosell",
                     "role": "Project Author"
-                },
-                {
-                    "name": "Martin Folkers",
-                    "homepage": "https://twobrain.io",
-                    "role": "Collaborator"
                 }
             ],
             "description": "Convert JPEG & PNG to WebP with PHP",
@@ -823,7 +819,7 @@
             ],
             "support": {
                 "issues": "https://github.com/rosell-dk/webp-convert/issues",
-                "source": "https://github.com/rosell-dk/webp-convert/tree/2.9.8"
+                "source": "https://github.com/rosell-dk/webp-convert/tree/master"
             },
             "funding": [
                 {
