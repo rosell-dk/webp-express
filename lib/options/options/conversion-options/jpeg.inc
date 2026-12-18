@@ -103,6 +103,22 @@ png
                     'the quality of the jpeg or the limit entered here. Recommended value: Somewhere between 50-85'
                 );?>
                 <label style="display:inline-block; margin-left:10px">
+                    Headroom:
+                </label>
+                <input type="text" size=3 id="auto_limit_headroom" name="jpeg-auto-limit-headroom" value="<?php echo esc_attr(isset($config['jpeg-auto-limit-headroom']) ? $config['jpeg-auto-limit-headroom'] : "30"); ?>" style="text-align:right; padding-left:0px; padding-right:4px; width:34px">
+                <?php echo helpIcon(
+                    'An extra knob that softens the "Same as jpeg" option. ' .
+                    'It determines how much to lean towards the detected quality vs the limit. '.
+                    'Lower numbers leans to detected quality. ' .
+                    'Must be a number between 0-100. <br><br>' .
+                    'Example: ' . 
+                    'Lets say that limit is set to 80 and the source JPEG is detected as quality 40. ' .
+                    'Now, do we really want to convert with quality of just 40 in that case? Or maybe add a little cushion?' .
+                    'If you want to go all the way down to the detected quality, set this value to 0. ' .
+                    'If you want it perfectly in the middle, set it to 50.' .
+                    'Recommended value: Somewhere between 0-40'
+                );?>
+                <label style="display:inline-block; margin-left:10px">
                     Fallback:
                 </label>
                 <input type="text" size=3 name="quality-fallback" value="<?php echo esc_attr($config['quality-specific']) ?>" style="text-align:right; padding-left:0px; padding-right:4px; width:34px">
