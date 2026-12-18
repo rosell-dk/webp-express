@@ -87,84 +87,59 @@ docker run --rm -v "${PWD}:/app" -w /app php:5.6-cli sh -c 'find webp-express.ph
 
 
 ## Copying WCFM
-I created the following script for building WCFM, copying it to webp-express, etc
+
+The File Manager front end lives in the separate
+[webp-convert-filemanager](https://github.com/rosell-dk/webp-convert-filemanager)
+repository and is embedded from `lib/wcfm/`. `scripts/copy-wcfm.ps1` copies a
+Vite build into the plugin and updates the hashed references in
+`lib/classes/WCFMPage.php`.
+
+Prerequisites: a built file manager (`pnpm build`; Vite writes to `dist/`) and
+PowerShell. By default the script looks for a sibling checkout at
+`..\webp-convert-filemanager\dist`.
+
+```powershell
+# Dry run: show what would be copied, removed and updated
+.\scripts\copy-wcfm.ps1
+
+# Copy the current build and update WCFMPage.php
+.\scripts\copy-wcfm.ps1 -Apply
+
+# Build first (pnpm build), then copy
+.\scripts\copy-wcfm.ps1 -Build -Apply
+
+# Use another checkout or output folder
+.\scripts\copy-wcfm.ps1 -BuildPath C:\code\webp-convert-filemanager\dist -Apply
 ```
-#!/bin/bash
 
-WCFM_PATH=/home/rosell/github/webp-convert-filemanager
-WE_PATH=/home/rosell/github/webp-express
-WE_PATH_WCFM=$WE_PATH/lib/wcfm
-WCFMPage_PATH=/home/rosell/github/webp-express/lib/classes/WCFMPage.php
-WC_PATH=/home/rosell/github/webp-convert
+What the script does:
 
-copyassets() {
-  # remove assets in WebP Express
-  rm -f $WE_PATH_WCFM/index*.css
-  rm -f $WE_PATH_WCFM/index*.js
-  rm -f $WE_PATH_WCFM/vendor*.js
+- copies `index*.js`, `index*.css` and, when present, `vendor*.js` from
+  `<BuildPath>\assets` into `lib/wcfm/`;
+- removes stale hashed bundles, but keeps the hand-written `wcfm-options.js`;
+- rewrites the `index*.js` / `index*.css` references in `WCFMPage.php`;
+- aborts when the build folder is missing, when there is not exactly one index
+  JS/CSS, or when a bundle imports a chunk that would not be copied.
 
-  # copy assets from WCFM
-  cp $WCFM_PATH/dist/assets/index*.css $WE_PATH_WCFM/
-  cp $WCFM_PATH/dist/assets/index*.js $WE_PATH_WCFM/
-  cp $WCFM_PATH/dist/assets/vendor*.js $WE_PATH_WCFM/
+`dist/index.html` and the favicon are not copied: WebP Express enqueues the
+bundles directly from `WCFMPage.php`. Review and commit the result together:
 
-
-  #CSS_FILE = $(ls /home/rosell/github/webp-express/lib/wcfm | grep 'index.*css' | tr '\n' ' ' | sed 's/\s//')
-  CSS_FILE=$(ls $WE_PATH_WCFM | grep 'index.*css' | tr '\n' ' ' | sed 's/\s//')
-  JS_FILE=$(ls $WE_PATH_WCFM | grep 'index.*js' | tr '\n' ' ' | sed 's/\s//')
-
-
-  if [ ! $CSS_FILE ]; then
-    echo "No CSS file! - aborting"
-    exit
-  fi
-  if [ ! $JS_FILE ]; then
-    echo "No JS file! - aborting"
-    exit
-  fi
-
-  echo "CSS file: $CSS_FILE"
-  echo "JS file: $JS_FILE"
-
-  # Update WCFMPage.PHP references
-  sed -i "s/index\..*\.css/$CSS_FILE/g" $WCFMPage_PATH
-  sed -i "s/index\..*\.js/$JS_FILE/g" $WCFMPage_PATH
-}
-
-if [ ! $1 ]; then
-  echo "Missing argument. Must be buildfm, copyfm, build-copyfm or rsync-wc"
-  exit
-fi
-
-buildwcfm() {
-  npm run build --prefix $WCFM_PATH
-}
-
-if [ $1 = "copyfm" ]; then
-  echo "copyfm"
-  copyassets
-fi
-
-if [ $1 = "buildfm" ]; then
-  echo "buildfm"
-  buildwcfm
-fi
-
-if [ $1 = "build-copyfm" ]; then
-  echo "build-copyfm"
-  buildwcfm
-  copyassets
-fi
-
-rsyncwc() {
-  rsync -avh --size-only --exclude '.git' --exclude '.github' --exclude='composer.lock' --exclude='scripts' --exclude='vendor/rosell-dk/webp-convert/.git' --exclude='vendor/rosell-dk/webp-convert/.git' --exclude='.gitignore' "$WC_PATH/src/" "$WE_PATH/vendor/rosell-dk/webp-convert/src"  --delete
-}
-
-if [ $1 = "rsync-wc" ]; then
-  echo "rsync-wc"
-  rsyncwc
-fi
+```powershell
+git status --short -- lib/wcfm lib/classes/WCFMPage.php
+git diff -- lib/classes/WCFMPage.php
 ```
+
+### Legacy: syncing webp-convert source into vendor
+
+The old Linux helper also had a `rsync-wc` mode for mirroring a webp-convert
+checkout into `vendor/`. That is unrelated to WCFM and still Linux-only:
+
+```bash
+rsync -avh --size-only --exclude '.git' --exclude '.github' --exclude='composer.lock' --exclude='scripts' --exclude='vendor/rosell-dk/webp-convert/.git' --exclude='.gitignore' "$WC_PATH/src/" "$WE_PATH/vendor/rosell-dk/webp-convert/src" --delete
+```
+
+Restore the committed vendor folder afterwards (`git checkout -- vendor/`) if it
+was only used for testing.
 
 # Instruction for installing development version, for non-developers :)
 
