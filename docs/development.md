@@ -51,6 +51,16 @@ And when switching back, do:
 composer install --no-dev --optimize-autoloader
 ```
 
+## Getting the master branch of webp-convert (ie part of testing a webp-convert before webp-convert release)
+
+```
+composer require "rosell-dk/webp-convert:dev-master as 2.9.9" -W
+composer update
+git checkout composer.json
+```
+
+The last line reverts the changed composer.json immediately, in order not to accidently commit a require that is only intended for testing
+
 ## Running unit tests
 1. Switch to dev (see previous section)
 2. ```composer test```
