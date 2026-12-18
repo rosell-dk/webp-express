@@ -176,24 +176,6 @@ Bread on the table don't come for free, even though this plugin does, and always
 * 27 Nov: Malte
 * 25 Nov: mica from sirup.org
 * 20 Sep: Greg
-* 5 Aug: Abilio Varjao
-* 23 Mar: hung minh dang
-* 5 Jan: Joel
-
-**Persons who recently contributed on [github sponsors](https://github.com/sponsors/rosell-dk) - Thanks!**
-* 16 Dec: kcrlost
-* 16 Dec: Yakovos Frountas (Greece)
-
-**Persons who contributed with extra generously amounts of coffee / lifetime backing (>80$) - thanks!:**
-
-* Patrick Müller ($250)
-* Max Kreminsky ($115)
-* Justin - BigScoots ($105)
-* Bill Vallance ($102)
-* Joel ($100)
-* Label Vier ($100)
-* Sebastian ($99)
-* Tammy Lee ($90)
 
 == Frequently Asked Questions ==
 
