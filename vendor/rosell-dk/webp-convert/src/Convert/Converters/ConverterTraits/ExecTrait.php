@@ -3,7 +3,6 @@
 namespace WebPConvert\Convert\Converters\ConverterTraits;
 
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
-use WebPConvert\Convert\Helpers\ItxtWarning;
 use ExecWithFallback\ExecWithFallback;
 
 /**
@@ -88,10 +87,6 @@ trait ExecTrait
                 $this->logLn(print_r($line, true));
             }
             $this->logLn('');
-            $text = implode("\n", $output);
-            if (ItxtWarning::isHarmless($text)) {
-                $this->logLn(ItxtWarning::getHarmlessExplanation());
-            }
         }
     }
 

@@ -154,19 +154,15 @@ trait AutoQualityTrait
                         'Quality of jpeg: ' . $q . '. '
                     );
                     if ($q < $options['quality']) {
-                        $headroom = $options['auto-limit-headroom'];
                         $this->logLn(
-                            'Headroom: ' . $headroom . '. '
-                        );
-                        $q = (int) ($q + round(($options['quality'] - $q) * $headroom / 100));
-                        $q = min($q, $options['quality']);
-                        $this->logLn(
-                            'Auto-limit result: ' . $q . ' '
+                            'Auto-limit result: ' . $q . ' ' .
+                            '(limiting applied).'
                         );
                     } else {
                         $q = $options['quality'];
                         $this->logLn(
-                            'Auto-limit result: ' . $q . ' '
+                            'Auto-limit result: ' . $q . ' ' .
+                            '(no limiting needed this time).'
                         );
                     }
                 }

@@ -159,12 +159,12 @@ svn stat should show "D" rather than "!" next to deleted folders and files
 Then add a new tag
 ```
 cd svn-repo (/webp-express)
-svn cp trunk tags/0.25.19       (this will copy trunk into a new tag)
+svn cp trunk tags/0.25.18       (this will copy trunk into a new tag)
 ```
 
 And commit!
 ```
-svn ci -m '0.25.19'
+svn ci -m '0.25.18'
 ```
 
 

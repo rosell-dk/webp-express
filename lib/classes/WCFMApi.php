@@ -161,7 +161,6 @@ class WCFMApi
       $config = Config::loadConfigAndFix();
       $defaults = [
           'auto-limit' => (isset($config['quality-auto']) && $config['quality-auto']),
-          'auto-limit-headroom' => ($config['jpeg-auto-limit-headroom'] ? $config['jpeg-auto-limit-headroom'] : 0),
           'alpha-quality' => $config['alpha-quality'],
           'quality' => $config['max-quality'],
           'encoding' => $config['jpeg-encoding'],

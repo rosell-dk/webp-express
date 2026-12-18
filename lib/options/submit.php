@@ -414,7 +414,6 @@ $sanitized = [
         'auto_off'
     ]),
     'max-quality' => webpexpress_getSanitizedQuality('max-quality', 80),
-    'jpeg-auto-limit-headroom' => webpexpress_getSanitizedQuality('jpeg-auto-limit-headroom', 30),
     'jpeg-near-lossless' => webpexpress_getSanitizedQuality('jpeg-near-lossless', 60),
     'quality-specific' => webpexpress_getSanitizedQuality('quality-specific', 70),
     'quality-fallback' => webpexpress_getSanitizedQuality('quality-fallback', 70),
@@ -552,7 +551,6 @@ if ($sanitized['operation-mode'] != 'no-conversion') {
     if ($auto) {
         $config['max-quality'] = $sanitized['max-quality'];
         $config['quality-specific'] = $sanitized['quality-fallback'];
-        $config['jpeg-auto-limit-headroom'] = $sanitized['jpeg-auto-limit-headroom'];
     } else {
         $config['max-quality'] = 80;
         $config['quality-specific'] = $sanitized['quality-specific'];

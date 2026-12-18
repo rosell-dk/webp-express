@@ -138,7 +138,6 @@ class Config
             'jpeg-near-lossless' => 60,
             'quality-auto' => $qualityAuto,
             'max-quality' => 80,
-            'jpeg-auto-limit-headroom' => 30,
             'quality-specific' => 70,
 
             'png-encoding' => 'auto',
@@ -625,8 +624,6 @@ class Config
         if ($auto) {
             $wc['jpeg']['default-quality'] = $config['quality-specific'];
             $wc['jpeg']['max-quality'] = $config['max-quality'];
-            $wc['jpeg']['auto-limit-headroom'] = $config['jpeg-auto-limit-headroom'];
-            
         }
         if ($config['jpeg-encoding'] != 'lossy') {
             if ($config['jpeg-enable-near-lossless']) {
