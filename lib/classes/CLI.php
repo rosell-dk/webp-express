@@ -10,6 +10,55 @@ class CLI extends \WP_CLI_Command
     }
 
     /**
+     *  Translate command line options into config overrides.
+     */
+    private static function getOverride($assoc_args)
+    {
+        $override = [];
+
+        if (isset($assoc_args['quality'])) {
+            $override['max-quality'] = intval($assoc_args['quality']);
+            $override['png-quality'] = intval($assoc_args['quality']);
+        }
+        if (isset($assoc_args['near-lossless'])) {
+            $override['png-near-lossless'] = intval($assoc_args['near-lossless']);
+            $override['jpeg-near-lossless'] = intval($assoc_args['near-lossless']);
+        }
+        if (isset($assoc_args['alpha-quality'])) {
+            $override['alpha-quality'] = intval($assoc_args['alpha-quality']);
+        }
+        if (isset($assoc_args['auto-limit-headroom'])) {
+            $headroom = $assoc_args['auto-limit-headroom'];
+            if (
+                !is_numeric($headroom) ||
+                ((int) $headroom) != $headroom ||
+                $headroom < 0 ||
+                $headroom > 100
+            ) {
+                \WP_CLI::error('auto-limit-headroom must be a number between 0 and 100');
+            }
+            $override['jpeg-auto-limit-headroom'] = (int) $headroom;
+        }
+        if (isset($assoc_args['encoding'])) {
+            if (!in_array($assoc_args['encoding'], ['auto', 'lossy', 'lossless'])) {
+                \WP_CLI::error('encoding must be auto, lossy or lossless');
+            }
+            $override['png-encoding'] = $assoc_args['encoding'];
+            $override['jpeg-encoding'] = $assoc_args['encoding'];
+        }
+        if (isset($assoc_args['converter'])) {
+            if (!in_array($assoc_args['converter'], ConvertersHelper::getDefaultConverterNames())) {
+                \WP_CLI::error(
+                  '"' . $assoc_args['converter'] . '" is not a valid converter id. ' .
+                  'Valid converters are: ' . implode(', ', ConvertersHelper::getDefaultConverterNames())
+                );
+            }
+        }
+
+        return $override;
+    }
+
+    /**
      * Convert images to webp
      *
      * ## OPTIONS
@@ -35,6 +84,9 @@ class CLI extends \WP_CLI_Command
      * [--alpha-quality]
      * : Override alpha-quality quality with specified (0-100)
      *
+     * [--auto-limit-headroom]
+     * : Override auto-limit headroom with specified (0-100). Only applies to jpeg when auto quality is enabled
+     *
      * [--encoding]
      * : Override encoding quality with specified ("auto", "lossy" or "lossless")
      *
@@ -44,34 +96,7 @@ class CLI extends \WP_CLI_Command
     public function convert($args, $assoc_args)
     {
         $config = Config::loadConfigAndFix();
-        $override = [];
-
-        if (isset($assoc_args['quality'])) {
-            $override['max-quality'] = intval($assoc_args['quality']);
-            $override['png-quality'] = intval($assoc_args['quality']);
-        }
-        if (isset($assoc_args['near-lossless'])) {
-            $override['png-near-lossless'] = intval($assoc_args['near-lossless']);
-            $override['jpeg-near-lossless'] = intval($assoc_args['near-lossless']);
-        }
-        if (isset($assoc_args['alpha-quality'])) {
-            $override['alpha-quality'] = intval($assoc_args['alpha-quality']);
-        }
-        if (isset($assoc_args['encoding'])) {
-            if (!in_array($assoc_args['encoding'], ['auto', 'lossy', 'lossless'])) {
-                \WP_CLI::error('encoding must be auto, lossy or lossless');
-            }
-            $override['png-encoding'] = $assoc_args['encoding'];
-            $override['jpeg-encoding'] = $assoc_args['encoding'];
-        }
-        if (isset($assoc_args['converter'])) {
-            if (!in_array($assoc_args['converter'], ConvertersHelper::getDefaultConverterNames())) {
-                \WP_CLI::error(
-                  '"' . $assoc_args['converter'] . '" is not a valid converter id. ' .
-                  'Valid converters are: ' . implode(', ', ConvertersHelper::getDefaultConverterNames())
-                );
-            }
-        }
+        $override = self::getOverride($assoc_args);
 
         $config = array_merge($config, $override);
 
@@ -84,6 +109,10 @@ class CLI extends \WP_CLI_Command
         );
         \WP_CLI::log('- Alpha quality: ' . $config['alpha-quality']);
         \WP_CLI::log('- Encoding: ' . $config['png-encoding'] . ' for PNG, ' . $config['jpeg-encoding'] . " for jpeg");
+        \WP_CLI::log(
+            '- Auto-limit headroom: ' . $config['jpeg-auto-limit-headroom'] .
+            ($config['quality-auto'] ? '' : ' (not used, as auto quality is disabled)')
+        );
 
         if (count($override) == 0) {
             \WP_CLI::log('Note that you can override these with --quality=<quality>, etc');
