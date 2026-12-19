@@ -30,6 +30,7 @@ compile or bundle step.
 | `test/` | Image fixtures used at **runtime** by self-tests and debug links. Do not delete. | yes |
 | `tests/` | PHPUnit unit tests. Development only. | no |
 | `scripts/` | Development-only helpers: `sync-to-svn.ps1` mirrors the source into the WordPress.org SVN working copy, `copy-wcfm.ps1` copies a webp-convert-filemanager build into `lib/wcfm/`. Both are dry-run by default and never commit. | no |
+| `docker/` | Development-only Docker environments (Apache/PHP 8.3 dev, Apache prerelease, nginx/PHP-FPM dev) with an on-demand WP-CLI service. See `docker/README.md`. | no |
 | `vendor/` | Committed runtime Composer packages. Do not hand-edit. | yes |
 | `docs/` | Developer documentation, including the topic docs listed below. | no |
 | `assets/` | WordPress.org directory artwork (banner, icon, screenshots). | not inside the plugin |
@@ -188,6 +189,7 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
 | Read this | When |
 | --- | --- |
 | `docs/development.md` | setting up, tests, updating `vendor/`, copying WCFM assets |
+| `docker/README.md` | starting a local WordPress (Apache or nginx) with the plugin mounted, and running WP-CLI against it |
 | `docs/publishing-windows.md` | preparing and publishing a release (canonical) |
 | `docs/publishing-linux.md` | only when publishing from Linux; may be stale |
 | `docs/regex.md` | changing the URL/HTML regexes used for rewriting |

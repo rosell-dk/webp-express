@@ -16,6 +16,11 @@ in `docs/todos/`.
 - **Keep the no-build-step property.** A clone stays directly installable.
 - **Keep `vendor/` committed** for now. This is a deliberate trade: the plugin
   works on hosts without Composer, at the cost of larger diffs.
+- **Dev-only tooling may live in the repo.** The source repo already contains
+  `tests/`, `docs/` and `scripts/`; Docker test environments are no different.
+  The installable-plugin property is protected by the packaging exclude list,
+  not by keeping development files elsewhere. They live in `docker/` and are
+  excluded from the release artifact.
 - **Packaging is manual today.** The next structural change should be an explicit
   release boundary, not a build-required layout.
 
@@ -28,9 +33,9 @@ Ship:
 
 Exclude:
 
-`.git*`, `.github/`, `tests/`, `docs/`, `phpunit.xml.dist`, `composer.lock`,
-`opencode.jsonc`, `drafts/`, `vendor-dev/`, `.vscode/`, and editor/CI config.
-`composer.json` is optional; it is harmless to keep.
+`.git*`, `.github/`, `tests/`, `docs/`, `docker/`, `phpunit.xml.dist`,
+`composer.lock`, `opencode.jsonc`, `drafts/`, `vendor-dev/`, `.vscode/`, and
+editor/CI config. `composer.json` is optional; it is harmless to keep.
 
 Must **not** exclude `test/`. Those images are runtime fixtures used by
 `TestRun`, `SelfTestHelper`, `HTAccess` debug links and

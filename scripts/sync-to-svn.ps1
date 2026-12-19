@@ -48,7 +48,7 @@ $AssetsPath = Join-Path $SvnPath 'assets'
 # Names match at any depth (like rsync excludes), so these also cover
 # vendor/rosell-dk/*/.github, vendor/.../docs, vendor/.../tests etc.
 # IMPORTANT: 'test' (runtime fixtures) is NOT excluded, only 'tests' (PHPUnit).
-$ExcludeDirs = @('.svn', '.git', '.github', '.vscode', '.phpunit.cache', 'vendor-dev', 'drafts', 'docs', 'tests', 'scripts', 'assets')
+$ExcludeDirs = @('.svn', '.git', '.github', '.vscode', '.phpunit.cache', 'vendor-dev', 'drafts', 'docs', 'tests', 'scripts', 'assets', 'docker')
 $ExcludeFiles = @('composer.lock', 'composer.phar', '.gitignore', '.gitattributes', 'phpunit.xml.dist', 'phpunit.xml', 'phpcs.xml.dist', 'opencode.jsonc', 'wrangler.jsonc', 'AGENTS.md')
 
 function Invoke-Robocopy($From, $To, [switch]$ListOnly)
