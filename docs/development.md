@@ -74,6 +74,19 @@ docker compose run --rm cli wp webp-express convert --help
 See [../docker/README.md](../docker/README.md) for details, ports and reset
 commands.
 
+The CLI itself can be integration-tested against the Apache dev environment
+(it must be running, with WordPress installed):
+
+```powershell
+php tests/integration/cli-test.php
+```
+
+That runs `tests/integration/cli-test.php`, which exercises the real
+`wp webp-express` commands (command registration, help, option parsing, the
+error path for invalid values, a conversion in a throwaway uploads folder and
+`flushwebp`). The flush deletes the dev installation's generated webp files;
+they are regenerated on demand.
+
 ## Getting the master branch of webp-convert (ie part of testing a webp-convert before webp-convert release)
 
 ```
