@@ -103,7 +103,8 @@ a time:
 
 1. **Analyse first.** Read the issue and any linked issues or todos. Locate the
    failing code, check when it was introduced (`git log` / `git blame`), and
-   reproduce the problem. Determine the blast radius.
+   reproduce the problem with the relevant PHP version. Determine the blast
+   radius.
 2. **Comment the findings on the issue.** Post a concise analysis covering the
    root cause, relevant files and lines, verification performed, user-facing
    impact, and proposed fix direction.
@@ -117,21 +118,44 @@ a time:
    follow the surrounding style.
 5. **Verify.** Run `composer test`, at minimum the focused test file. For
    `vendor/` updates follow `docs/development.md` and review the diff.
-6. **Stage and propose the commit.** Stage only the relevant files, then suggest
-   the commit together with its compact message, so the user can approve with a
-   single word. Do not create the commit unless explicitly asked; on approval,
-   commit exactly as suggested. A multi-commit plan is fine, but stage one
-   commit at a time: show the staged changes and the message, wait for
-   approval, commit, then stage the next.
+6. **Record user-facing changes in the release notes.** Add an entry under the
+   upcoming release heading in `docs/release-notes.md` and to the `README.txt`
+   changelog, in the style of previous entries: issue reference, a
+   plain-language explanation of the bug and the fix, and credit to the
+   reporter. These entries become the next release's notes. Minor internal
+   changes (tests, CI, docs, refactors) do not need an entry.
+7. **Stage, do not commit.** Stage only the relevant files and propose a
+   compact commit message. Do not create the commit unless explicitly asked;
+   on approval, commit exactly as proposed. A multi-commit plan is fine, but
+   stage one commit at a time: show the staged changes and the message, wait
+   for approval, commit, then stage the next. Exception: minor documentation
+   and maintenance changes (to `AGENTS.md`, release notes, triage docs and
+   similar) may be committed right away without approval.
+8. **Comment the result on the issue when it is closed.** When the fix is
+   committed with a `Closes #N` reference and pushed (GitHub then closes the
+   issue), post a comment describing what was made: the fix in plain language,
+   the regression tests, the verification performed, and a workaround to use
+   until the fix is released. This complements the analysis comment from
+   step 2 and gives the reporter a closure summary that is easy to link from
+   release notes.
 
 Priorities come from `docs/triage/README.md` (P0 before P1; P2 only when those
 are clear). If the fix needs an engineering decision rather than just a code
 change, open a todo in `docs/todos/` and link the GitHub issue from both sides.
 
+When writing in forums or on GitHub (issue comments, PR descriptions,
+discussions, release notes, etc.), end the message with a brief disclosure that
+it was written with AI and name the model used. Normally place this as the last
+line of the message. Example:
+
+`_Written with AI assistance (model: SubQ Savant 1.4 Free, provider: opencode)._`
+
 Commit messages are deliberately compact: a short imperative subject and a
 brief body only when it adds context. Every commit references an issue: use
 `Closes #123` when the commit closes an issue, otherwise `Refs #123`. When a
 commit touches only Markdown files, `[no-ci]` may be added to the message.
+Also end commit messages by stating that it was written with AI assistance and
+the model used.
 
 Useful commands:
 
@@ -143,9 +167,11 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
 
 ## Rules of the road
 
-- Never commit or push changes unless the user explicitly asks. When work is
-  ready, suggest the commit and its message so approval can be a single word.
-  For a series of commits, stage and approve one commit at a time.
+- Never commit or push changes unless the user explicitly asks, apart from
+  the minor documentation/maintenance exception in the issue workflow. When
+  work is ready, suggest the commit and its message so approval can be a
+  single word. For a series of commits, stage and approve one commit at a
+  time.
 - Issue-first for user-facing changes: create or find a GitHub issue before
   starting work (see "Working on issues").
 - Match the existing PHP style: 4-space indentation, opening brace on its own
