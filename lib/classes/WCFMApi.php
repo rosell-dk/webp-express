@@ -481,7 +481,7 @@ class WCFMApi
 
         $listOptions['filter']['only-unconverted'] = false;
         $listOptions['flattenList'] = false;
-        $listOptions['max-depth'] = 0;
+        $listOptions['filter']['max-depth'] = 0;
 
         //throw new \Exception('Invalid rootId' . print_r($listOptions));
 

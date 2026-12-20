@@ -75,6 +75,73 @@ class BulkConvert
     }
 
     /**
+     * Decide whether a source file belongs in a list, and where its destination is.
+     *
+     * This is the single implementation of the extension filter, the destination
+     * calculation and the "already converted" rule. It is shared by the
+     * recursive lister (File Manager, WP-CLI) and the paginated scanner behind
+     * Bulk Convert, so the two cannot drift apart.
+     *
+     * @param  string  $source       Absolute path of the source image
+     * @param  array   $listOptions  Listing options. The compiled filter regex is cached in $listOptions['filter'].
+     * @return array   ['include' => bool, 'destination' => string|null, 'destinationExists' => bool]
+     */
+    public static function evaluateFile($source, &$listOptions)
+    {
+        $filter = &$listOptions['filter'];
+
+        if (!isset($filter['_regexPattern'])) {
+            $imageTypes = isset($filter['image-types']) ? $filter['image-types'] : 3;
+            $fileExtensions = [];
+            if ($imageTypes & 1) {
+                $fileExtensions[] = 'jpe?g';
+            }
+            if ($imageTypes & 2) {
+                $fileExtensions[] = 'png';
+            }
+            // The "i" modifier matters: Photo.JPG is an image too.
+            $filter['_regexPattern'] = '#\.(' . implode('|', $fileExtensions) . ')$#i';
+        }
+
+        if (!preg_match($filter['_regexPattern'], PathHelper::basename($source))) {
+            return [
+                'include' => false,
+                'destination' => null,
+                'destinationExists' => false,
+            ];
+        }
+
+        $destination = ConvertHelperIndependent::getDestination(
+            $source,
+            $listOptions['destination-folder'],
+            $listOptions['ext'],
+            $listOptions['webExpressContentDirAbs'],
+            $listOptions['uploadDirAbs'],
+            $listOptions['useDocRootForStructuringCacheDir'],
+            $listOptions['imageRoots']
+        );
+        $destinationExists = @file_exists($destination);
+
+        $include = true;
+        $onlyConverted = !empty($filter['only-converted']);
+        $onlyUnconverted = !empty($filter['only-unconverted']);
+        if ($onlyConverted || $onlyUnconverted) {
+            if (!$destinationExists && $onlyConverted) {
+                $include = false;
+            }
+            if ($destinationExists && $onlyUnconverted) {
+                $include = false;
+            }
+        }
+
+        return [
+            'include' => $include,
+            'destination' => $destination,
+            'destinationExists' => $destinationExists,
+        ];
+    }
+
+    /**
      * $filter: all | converted | not-converted. "not-converted" for example returns paths to images that has not been converted
      */
     public static function getListRecursively($relDir, &$listOptions, $depth = 0)
@@ -92,6 +159,9 @@ class BulkConvert
 
         $results = [];
         $filter = &$listOptions['filter'];
+        $maxDepth = isset($listOptions['filter']['max-depth']) ?
+            $listOptions['filter']['max-depth'] :
+            (isset($listOptions['max-depth']) ? $listOptions['max-depth'] : 100);
 
         while ($fileIterator->valid()) {
             $filename = $fileIterator->getFilename();
@@ -106,13 +176,13 @@ class BulkConvert
                             'name' => $filename,
                             'isDir' => true,
                         ];
-                        if ($depth > $listOptions['max-depth']) {
+                        if ($depth > $maxDepth) {
                             return $r;  // one item is enough to determine that it is not empty
                         }
-                        if ($depth < $listOptions['max-depth']) {
+                        if ($depth < $maxDepth) {
                             $r['children'] = self::getListRecursively($relDir . "/" . $filename, $listOptions, $depth+1);
                             $r['isEmpty'] = (count($r['children']) == 0);
-                        } else if ($depth == $listOptions['max-depth']) {
+                        } else if ($depth == $maxDepth) {
                             $c = self::getListRecursively($relDir . "/" . $filename, $listOptions, $depth+1);
                             $r['isEmpty'] = (count($c) == 0);
                             //$r['isEmpty'] = !(new \FilesystemIterator($dir))->valid();
@@ -122,56 +192,11 @@ class BulkConvert
                 } else {
                     // its a file - check if its a jpeg or png
 
-                    if (!isset($filter['_regexPattern'])) {
-                        $imageTypes = $filter['image-types'];
-                        $fileExtensions = [];
-                        if ($imageTypes & 1) {
-                          $fileExtensions[] = 'jpe?g';
-                        }
-                        if ($imageTypes & 2) {
-                          $fileExtensions[] = 'png';
-                        }
-                        $filter['_regexPattern'] = '#\.(' . implode('|', $fileExtensions) . ')$#';
-                    }
+                    $evaluation = self::evaluateFile($dir . "/" . $filename, $listOptions);
 
-                    if (preg_match($filter['_regexPattern'], $filename)) {
-                        $addThis = true;
-
-                        $destination = ConvertHelperIndependent::getDestination(
-                            $dir . "/" . $filename,
-                            $listOptions['destination-folder'],
-                            $listOptions['ext'],
-                            $listOptions['webExpressContentDirAbs'],
-                            $listOptions['uploadDirAbs'],
-                            $listOptions['useDocRootForStructuringCacheDir'],
-                            $listOptions['imageRoots']
-                        );
-                        $webpExists = @file_exists($destination);
-
-                        if (($filter['only-converted']) || ($filter['only-unconverted'])) {
-                            //$cacheDir = $listOptions['image-root'] . '/' . $relDir;
-
-                            // Check if corresponding webp exists
-                            /*
-                            if ($listOptions['ext'] == 'append') {
-                                $webpExists = @file_exists($cacheDir . "/" . $filename . '.webp');
-                            } else {
-                                $webpExists = @file_exists(preg_replace("/\.(jpe?g|png)\.webp$/", '.webp', $filename));
-                            }*/
-
-                            if (!$webpExists && ($filter['only-converted'])) {
-                                $addThis = false;
-                            }
-                            if ($webpExists && ($filter['only-unconverted'])) {
-                                $addThis = false;
-                            }
-                        } else {
-                            $addThis = true;
-                        }
-
-                        if ($addThis) {
-
-                            $path = substr($relDir . "/", 2) . $filename;   // (we cut the leading "./" off with substr)
+                    if ($evaluation['include']) {
+                        $webpExists = $evaluation['destinationExists'];
+                        $path = substr($relDir . "/", 2) . $filename;   // (we cut the leading "./" off with substr)
 
                             // Check if the string can be encoded to json (if not: change it to a string that can)
                             if (json_encode($path, JSON_UNESCAPED_UNICODE) === false) {
@@ -261,13 +286,12 @@ class BulkConvert
                                 'name' => basename($path),
                                 'isConverted' => $webpExists
                               ];
-                              if ($depth > $listOptions['max-depth']) {
+                              if ($depth > $maxDepth) {
                                   return $results;  // one item is enough to determine that it is not empty
                               }
 
                             }
                         }
-                    }
                 }
             }
             $fileIterator->next();

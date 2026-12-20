@@ -220,8 +220,8 @@ class BulkConvertListTest extends TestCase
 
         $options = $this->listOptions([
             'flattenList' => false,
-            'max-depth' => 1,
         ]);
+        $options['filter']['max-depth'] = 1;
         $tree = BulkConvert::getListRecursively('.', $options);
 
         $this->assertCount(1, $tree);
@@ -242,8 +242,8 @@ class BulkConvertListTest extends TestCase
 
         $options = $this->listOptions([
             'flattenList' => false,
-            'max-depth' => 1,
         ]);
+        $options['filter']['max-depth'] = 1;
         $tree = BulkConvert::getListRecursively('.', $options);
 
         $empty = null;
