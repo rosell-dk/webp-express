@@ -657,6 +657,11 @@ class Config
         $wc['metadata'] = $config['metadata'];
         $wc['log-call-arguments'] = true; // $config['log-call-arguments'];
 
+        // WebP Express does not expose the "allow-lossy-fallback" option.
+        // Keep the fallback enabled: when a converter cannot encode losslessly,
+        // there may be no other converter to pick up the conversion.
+        $wc['allow-lossy-fallback'] = true;
+
         // Serve options
         // -------------
         $serve = [

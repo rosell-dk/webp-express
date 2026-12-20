@@ -39,18 +39,27 @@ png
                 ]);
                 ?>
             </select>
-            <?php echo helpIcon(
-                '<p>The WebP format supports two types of encoding: lossy and lossless.</p>' .
-                '<p>If you select "Auto", WebP Express will try converting to both encodings ' .
-                'and select one that resulted in the smallest file.</p>' .
-                '<p>Note that Gd and Ewww does not support the "Auto" feature. ' .
-                'Gd can only produce lossy, and will simply do that. ' .
-                'Ewww can not be configured to use a certain encoding, but automatically chooses lossless encoding for PNGs and lossy for JPEGs.' .
-                '</p>' .
-                //'<p>Also note that Remote WebP Express (if the WebP Express you are ' .
-                //'connecting to are using one of these, and you are using version 0.14+)' .
-                '<p>You can read more about the option <a target="_blank" href="https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#auto-selecting-between-losslesslossy-encoding">here</a></p>'
-            );?>
+            <?php
+                $gdLosslessHelp = '';
+                if (in_array('gd', \WebPExpress\ConvertersHelper::getWorkingAndActiveConverterIds($config))) {
+                    $gdLosslessHelp = '<p>PS: Gd ' .
+                        (\WebPExpress\ConvertersHelper::gdSupportsLossless() ? 'supports' : 'does not support') .
+                        ' lossless encoding on your system.</p>';
+                }
+                echo helpIcon(
+                    '<p>The WebP format supports two types of encoding: lossy and lossless.</p>' .
+                    '<p>If you select "Auto", WebP Express will try converting to both encodings ' .
+                    'and select one that resulted in the smallest file.</p>' .
+                    '<p>Note that Gd only supports the "Auto" feature on PHP 8.1+ when the GD build has lossless WebP support ' .
+                    '(on older systems it falls back to lossy). ' .
+                    'Ewww can not be configured to use a certain encoding, but automatically chooses lossless encoding for PNGs and lossy for JPEGs.' .
+                    '</p>' .
+                    //'<p>Also note that Remote WebP Express (if the WebP Express you are ' .
+                    //'connecting to are using one of these, and you are using version 0.14+)' .
+                    $gdLosslessHelp .
+                    '<p>You can read more about the option <a target="_blank" href="https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#auto-selecting-between-losslesslossy-encoding">here</a></p>'
+                );
+            ?>
         </div>
         <div>
             <label>

@@ -24,8 +24,11 @@ class AdminInit
 
     public static function runMigrationIfNeeded()
     {
-        // When an update requires a migration, the number should be increased
-        define('WEBPEXPRESS_MIGRATION_VERSION', '17');
+        // When an update requires a migration, the number should be increased.
+        // Note: the migration feature is also used for queuing one-time global
+        // admin messages that we want to show when a new release introduces
+        // something relevant (see lib/migrate/migrate18.php for an example).
+        define('WEBPEXPRESS_MIGRATION_VERSION', '18');
 
         if (WEBPEXPRESS_MIGRATION_VERSION != Option::getOption('webp-express-migration-version', 0)) {
             // run migration logic

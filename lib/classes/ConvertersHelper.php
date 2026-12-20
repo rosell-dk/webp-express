@@ -36,6 +36,18 @@ class ConvertersHelper
         ]],
     ];
 
+    /**
+     * Whether Gd can encode lossless WebP on this system.
+     *
+     * Same check as \WebPConvert\Convert\Converters\Gd::supportsLossless()
+     *
+     * @return boolean
+     */
+    public static function gdSupportsLossless()
+    {
+        return function_exists('imagewebp') && defined('IMG_WEBP_LOSSLESS');
+    }
+
     public static function getDefaultConverterNames()
     {
         $availableConverterIDs = [];

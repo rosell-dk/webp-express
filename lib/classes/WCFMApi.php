@@ -168,6 +168,7 @@ class WCFMApi
           'near-lossless' => ($config['jpeg-enable-near-lossless'] ? $config['jpeg-near-lossless'] : 100),
           'metadata' => $config['metadata'],
           'stack-converters' => ConvertersHelper::getActiveConverterIds($config),
+          'allow-lossy-fallback' => true
 
           // 'method' (I could copy from cwebp...)
           // 'sharp-yuv' (n/a)

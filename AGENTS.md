@@ -26,6 +26,7 @@ compile or bundle step.
 | `lib/options/` | Admin settings UI fragments, CSS, images and JS. | yes |
 | `js/` | Hand-written admin/front-end JS. Versioned folders such as `js/0.16.0/` are cache-busting. | yes |
 | `lib/wcfm/` | WebP Convert File Manager UI. `index.*` and `vendor.*` are **generated**; `wcfm-options.js` is hand-written. | yes |
+| `lib/migrate/` | One-time migrations, run from `AdminInit::runMigrationIfNeeded()` when `WEBPEXPRESS_MIGRATION_VERSION` is bumped. Also used to queue one-time global admin messages that come with a new release. | yes |
 | `web-service/`, `wod/`, `wod2/` | Standalone entry points for the cloud web service and on-demand conversion. | yes |
 | `test/` | Image fixtures used at **runtime** by self-tests and debug links. Do not delete. | yes |
 | `tests/` | PHPUnit unit tests. Development only. | no |

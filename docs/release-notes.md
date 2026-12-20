@@ -1,3 +1,8 @@
+# 0.26.0 (upcoming)
+* Added new "auto-limit-headroom" option for a less aggressive auto-limitter. If you want to keep previous behaviour, set auto-limit-headroom to 0
+* Gd converter now supports lossless encoding on PHP 8.1+ (and falls back to lossy, with a warning, instead of failing when lossless is not supported)
+* New notification after updating: when Gd can encode lossless WebP on your system, WebP Express suggests enabling PNG conversion (if you only convert JPEGs) or reconverting existing PNGs (if Gd is first in the converter stack). The notification can be dismissed
+
 # 0.25.19
 
 * Bugfix: PHP 5.6 compatibility — removed a spaceship operator (PHP 7.0 syntax) in WodConfigLoader (#633)
