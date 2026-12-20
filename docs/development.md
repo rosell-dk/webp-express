@@ -90,8 +90,8 @@ they are regenerated on demand.
 ## Getting the master branch of webp-convert (ie part of testing a webp-convert before webp-convert release)
 
 ```
-composer require "rosell-dk/webp-convert:dev-master as 2.9.9" -W
-composer update
+composer require "rosell-dk/webp-convert:dev-master as 2.10.1" -W
+composer update --no-dev
 git checkout composer.json
 ```
 

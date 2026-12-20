@@ -470,19 +470,23 @@ class Gd extends AbstractConverter
      */
     protected function tryConverting($image)
     {
-        // Danger zone!
-        //    Using output buffering to generate image.
-        //    In this zone, Do NOT do anything that might produce unwanted output
-        //    Do NOT call $this->logLn
-        // --------------------------------- (start of danger zone)
-
         $options = $this->getOptions();
         $useLossless = ($options['encoding'] == 'lossless');
         if ($useLossless && !$this->supportsLossless()) {
-            throw new ConversionFailedException(
-                'Gd cannot encode lossless WebP on this system (IMG_WEBP_LOSSLESS is not available). ' .
-                'Lossless WebP encoding requires PHP 8.1+ and a GD build with libwebp lossless support.'
-            );
+            $msg = 'Gd cannot encode lossless WebP on this system (IMG_WEBP_LOSSLESS is not available). ' .
+                'Lossless WebP encoding requires PHP 8.1+ and a GD build with libwebp lossless support.';
+            if (!empty($options['allow-lossy-fallback'])) {
+                $this->logLn(
+                    'Warning: ' . $msg . ' Falling back to lossy encoding. ' .
+                    'If you would rather have it fail, set allow-lossy-fallback to false'
+                );
+                $useLossless = false;
+            } else {
+                throw new ConversionFailedException(
+                    $msg . '. If you would prefer falling back to lossy instead, ' .
+                    'set the allow-lossy-fallback to true'
+                );
+            }
         }
 
         $addedZeroPadding = false;
@@ -494,6 +498,12 @@ class Gd extends AbstractConverter
             // This line may trigger log, so we need to do it BEFORE ob_start() !
             $q = $this->getCalculatedQuality();
         }
+
+        // Danger zone!
+        //    Using output buffering to generate image.
+        //    In this zone, Do NOT do anything that might produce unwanted output
+        //    Do NOT call $this->logLn
+        // --------------------------------- (start of danger zone)
 
         ob_start();
 

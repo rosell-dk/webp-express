@@ -743,17 +743,17 @@
         },
         {
             "name": "rosell-dk/webp-convert",
-            "version": "dev-master",
-            "version_normalized": "dev-master",
+            "version": "2.10.1",
+            "version_normalized": "2.10.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/rosell-dk/webp-convert.git",
-                "reference": "ce7dbc2fa445b99abb4be2efa4de79b6af36f7c8"
+                "reference": "1cb66e5eef61360f17950f818d5ea0af9eb0aa01"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/rosell-dk/webp-convert/zipball/ce7dbc2fa445b99abb4be2efa4de79b6af36f7c8",
-                "reference": "ce7dbc2fa445b99abb4be2efa4de79b6af36f7c8",
+                "url": "https://api.github.com/repos/rosell-dk/webp-convert/zipball/1cb66e5eef61360f17950f818d5ea0af9eb0aa01",
+                "reference": "1cb66e5eef61360f17950f818d5ea0af9eb0aa01",
                 "shasum": ""
             },
             "require": {
@@ -773,9 +773,8 @@
                 "ext-imagick": "to use Imagick extension for converting. Note: imagick must be compiled with webp support",
                 "ext-vips": "to use Vips extension for converting."
             },
-            "time": "2026-12-18T09:13:55+00:00",
-            "published-time": "2026-12-18T09:14:00+00:00",
-            "default-branch": true,
+            "time": "2026-12-20T08:18:55+00:00",
+            "published-time": "2026-12-20T12:00:12+00:00",
             "type": "library",
             "extra": {
                 "scripts-descriptions": {
@@ -819,7 +818,7 @@
             ],
             "support": {
                 "issues": "https://github.com/rosell-dk/webp-convert/issues",
-                "source": "https://github.com/rosell-dk/webp-convert/tree/master"
+                "source": "https://github.com/rosell-dk/webp-convert/tree/2.10.1"
             },
             "funding": [
                 {

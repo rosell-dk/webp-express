@@ -3,7 +3,7 @@
         'name' => 'rosell-dk/webp-express',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => '161405682ef1a9b6cb7bb5cc06afb9d3034f06a0',
+        'reference' => 'fb7883007f3f4f4b01a53df3c35c41d2b809851e',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -92,15 +92,12 @@
             'dev_requirement' => false,
         ),
         'rosell-dk/webp-convert' => array(
-            'pretty_version' => 'dev-master',
-            'version' => 'dev-master',
-            'reference' => 'ce7dbc2fa445b99abb4be2efa4de79b6af36f7c8',
+            'pretty_version' => '2.10.1',
+            'version' => '2.10.1.0',
+            'reference' => '1cb66e5eef61360f17950f818d5ea0af9eb0aa01',
             'type' => 'library',
             'install_path' => __DIR__ . '/../rosell-dk/webp-convert',
-            'aliases' => array(
-                0 => '2.10.0',
-                1 => '9999999-dev',
-            ),
+            'aliases' => array(),
             'dev_requirement' => false,
         ),
         'rosell-dk/webp-convert-cloud-service' => array(
@@ -115,7 +112,7 @@
         'rosell-dk/webp-express' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => '161405682ef1a9b6cb7bb5cc06afb9d3034f06a0',
+            'reference' => 'fb7883007f3f4f4b01a53df3c35c41d2b809851e',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
