@@ -95,6 +95,8 @@ paths over the server's document root.
 
 ### Bulk Convert robustness
 
+Grouped analysis of the GitHub and WordPress.org reports: [bulk-convert.md](bulk-convert.md).
+
 - **#316** stuck on large files
 - **#576** timeout on large libraries
 - **#592** maximum execution time exceeded
