@@ -29,6 +29,7 @@
             "@phpcompat"
         ],
         "test": "vendor-dev/bin/phpunit",
+        "test-js": "node --test \"tests/js/*.test.js\"",
         "phpcompat": "vendor-dev/bin/phpcs",
         "copylocalwebpconvert": "rsync -varz /home/rosell/github/webp-convert/src/ /home/rosell/github/webp-express/vendor/rosell-dk/webp-convert/src/"        
     },

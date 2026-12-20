@@ -101,6 +101,19 @@ The last line reverts the changed composer.json immediately, in order not to acc
 1. Switch to dev (see previous section)
 2. ```composer test```
 
+### JavaScript unit tests
+
+The Bulk Convert response handling lives in
+`lib/options/js/bulk-convert-response.js`, a plain browser script that is also
+`require()`-able from Node. Its tests use Node's built-in test runner, so there
+is nothing to install and no build step (Node 18+):
+
+```powershell
+composer test-js
+# or directly:
+node --test "tests/js/*.test.js"
+```
+
 ## PHP 5.6 compatibility checks
 
 The runtime tree (plugin root, `lib/`, `wod/`, `wod2/`, `web-service/` and the

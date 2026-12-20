@@ -809,6 +809,7 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 == Changelog ==
 
 = 0.26.0 =
+* Bugfix: Bulk Convert no longer stops permanently when a single conversion request fails (server error, timeout or a non-JSON response). It retries a few times, then skips the file and continues, showing the server error. An expired security nonce now stops the run with a clear message instead of hanging silently (#651)
 * Added new "auto-limit-headroom" option for a less aggressive auto-limitter. If you want to keep previous behaviour, set auto-limit-headroom to 0
 * Gd converter now supports lossless encoding on PHP 8.1+ (and falls back to lossy, with a warning, instead of failing when lossless is not supported)
 * New notification after updating: when Gd can encode lossless WebP on your system, WebP Express suggests enabling PNG conversion (if you only convert JPEGs) or reconverting existing PNGs (if Gd is first in the converter stack). The notification can be dismissed

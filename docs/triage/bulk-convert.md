@@ -1,7 +1,8 @@
 # Bulk Convert: report overview
 
 **Last reviewed:** 2026-12-20
-**Status:** analysis only. No GitHub issues created, no product code changed.
+**Status:** analysis. Issues are created per root cause as work starts: BC-2 is
+[#651](https://github.com/rosell-dk/webp-express/issues/651).
 **Sources:**
 
 - Open GitHub issues: `docs/triage/open-issues.md` snapshot plus live `gh issue view`
@@ -133,6 +134,7 @@ with BC-3/BC-5 so a huge library is a server-side job.
 ## BC-2 — One failed request stops the run forever
 
 **Priority: P0**
+**Issue:** [#651](https://github.com/rosell-dk/webp-express/issues/651)
 **Symptoms:** conversion stops on one image and never continues; random stops;
 `Uncaught SyntaxError: Unexpected token o in JSON at position 1`;
 `[object Object] is not valid JSON`; only Pause/Resume or reopening helps (and
@@ -460,7 +462,7 @@ home and the old reports stay as evidence.
 >
 > Forum evidence: <links from BC-1>
 
-### 2. `[Bulk Convert] One failed AJAX request stops the whole run permanently`
+### 2. `[Bulk Convert] One failed AJAX request stops the whole run permanently` (created as #651)
 
 > When a conversion request fails (500, timeout, non-JSON body), the JS
 > `responseCallback` parses the error object a second time and throws
