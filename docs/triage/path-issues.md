@@ -88,7 +88,17 @@ flip, not a silent drift:
   `SanityCheckFilesInRootsTest.php` — rule generation, destination
   agreement, the roots check, the multisite `sites/<id>` convention (#612).
 
-### Phase 1 — anchor the conversion-time checks at image roots
+### Phase 1 — anchor the conversion-time checks at image roots (done)
+
+Landed 2026-12-21. `ConvertHelperIndependent::convert()`, `getLogFilename()`
+and `serveConverted()` take an optional `$allowedRoots` argument
+(`buildAllowedRoots()`); the WP-side callers pass it. `findSourceMingled()`
+and `WebPRealizer::getDestinationDocRoot()` are anchored at the uploads /
+cache roots unconditionally. `SanityCheck::filePathWithinOneOfTheseRoots()`
+became usable for non-existing paths and roots. Callers that do not pass
+roots keep the old document-root behaviour (the fallback default), and the
+doc-root structure keeps its inherent document-root dependency. The log
+layout decision is recorded above (#657).
 
 Replace the doc-root membership checks that add nothing:
 
@@ -106,18 +116,18 @@ Replace the doc-root membership checks that add nothing:
   anchored at the cache root - keep.
 - `findSourceSeparate` doc-root variant: keep (inherent to the structure).
 
-Decision needed before starting: the log file layout
-(`log/conversions/doc-root/<source-rel>.md`). Keep the `doc-root/` folder for
-existing sites (compatibility) and relax only the check, or switch to a
-root-id layout with a migration. The log layout is cosmetic; the
-conservative choice is to keep it and derive the rel-path from the matched
-image root instead of the doc root (files stay unique per source either way).
+Decision made (2026-12-21): keep the `doc-root/` log folder for
+compatibility - sources beneath the document root keep their exact current
+log filenames, and the rel-path for sources outside it is derived from the
+matched image root instead, under a parallel `image-roots/<root-id>/`
+folder. Unifying the layout (and migrating existing log files) is deferred
+to #657.
 
-Expected outcome: #344, #584 and the #614 realizer case stop failing;
-#299's request is satisfied without a bypass constant; #585 (`Alias`)
-becomes fully workable in image-roots mode. Write the failing caller-level
-tests first (red), then flip; the pinned `SanityCheckTest` cases keep passing
-since they test the method, not the callers.
+Outcome: #344, #584 and the #614 realizer case no longer fail; #299's
+request is satisfied without a bypass constant; #585 (`Alias`) is fully
+workable in image-roots mode. The caller-level tests were written red first
+(`tests/unit/ConvertRootsAnchoringTest.php`), and the pinned `SanityCheckTest`
+cases kept passing, as they test the method, not the callers.
 
 ### Phase 2 — make abs-path the canonical image-root definition
 
@@ -154,13 +164,13 @@ quirks are pinned.
 
 | Issue | Phase | Note |
 | --- | --- | --- |
-| #344 destination outside doc root | 1 | the pinned reject case |
-| #584 doc root does not match install | 1 | same failure, reported twice |
-| #614 symlinked release dir (realizer) | 1 | nginx + published README rules; realizer anchors at cache root |
-| #299 bypass request | 1 | satisfied by relaxation, no constant needed |
-| #585 Apache `Alias` | 1 | works in image-roots mode afterwards |
+| #344 destination outside doc root | 1 (closed) | the pinned reject case |
+| #584 doc root does not match install | 1 (closed) | same failure, reported twice |
+| #614 symlinked release dir (realizer) | 1 (closed) | nginx + published README rules; realizer anchors at cache root |
+| #299 bypass request | 1 (closed) | satisfied by relaxation, no constant needed |
+| #585 Apache `Alias` | 1 (closed) | works in image-roots mode |
+| #305 WP in subfolder | none (closed) | already worked, pinned by test |
 | #335 symlinked wp-content, physical path | 2 | abs-path definitions |
-| #305 WP in subfolder | none | already works, pinned |
 | #612 multisite destination | 3 | convention decision |
 | #557 Windows separators | 4 | review with the join fix |
 

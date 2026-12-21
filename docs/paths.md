@@ -171,26 +171,34 @@ Two layers:
 - **Lexical** (always on, everywhere): `noNUL`, `noControlChars`,
   `noStreamWrappers`, `noDirectoryTraversal`, `absPath`. These are the actual
   security boundary and are not up for relaxation.
-- **Membership**, two anchors in use:
-  - `absFileInOneOfTheseRoots($file, $roots)` - anchored at the **image
-    roots**. Used for the source in `WebPOnDemand` ("preventing outsiders
-    access to images not meant to be accessible"). This is the shape
-    everything should converge on.
-  - `absPathIsInDocRoot($path)` - anchored at the **document root**. Used by
-    `WebPRealizer` (destination from the rules), `Convert::findSource` and
-    the `doc-root` variants of `findSourceSeparate`, plus the conversion-time
-    checks in `ConvertHelperIndependent::convert()` (source, destination,
-    log dir). This is the anchor behind the #344/#584/#614 reports.
+- **Membership**, anchored at roots since the #656 re-anchoring:
+  - `absFileInOneOfTheseRoots($file, $roots)` - for files that must exist
+    (the source). Used by `WebPOnDemand` and, since the re-anchoring, by the
+    conversion pipeline (`ConvertHelperIndependent::convert()`,
+    `findSourceMingled`, `getLogFilename()`).
+  - `filePathWithinOneOfTheseRoots($path, $roots)` - for paths that need not
+    exist (destinations, log dirs). Used for the conversion-time destination
+    and log-dir checks and by `WebPRealizer` (destination from the rules,
+    including the nginx full-path variant).
+  - The roots are built with
+    `ConvertHelperIndependent::buildAllowedRoots($imageRoots, $webExpressContentDirAbs)`:
+    image roots for sources, cache root + uploads root for destinations,
+    the content dir for log dirs. Callers that do not pass roots fall back
+    to the old document-root checks (`absPathIsInDocRoot`), so the method
+    signatures stay backward compatible.
 
-`absPathIsInDocRoot` is deliberately forgiving: it *skips* (passes) when the
-doc root is unset, empty, non-existing or unresolvable, and it accepts both
-symlink spellings of a path under a symlinked doc root. It only rejects a
-path that truly is not below the resolved doc root - which is exactly the
-case on servers where `DOCUMENT_ROOT` does not match the install.
+`absPathIsInDocRoot` is still the right check where the **doc-root structure
+itself** is involved: `findSourceSeparate`'s doc-root variant and the
+structure-conditional gate in `Convert::findSource` - a
+`webp-images/doc-root/...` destination cannot be mapped back to a source
+without the doc root. Everywhere else it would only add failure modes on
+hosts where the document root does not match the install (#344/#584/#585/#614).
 
-The log file layout mirrors the doc-root structure
-(`log/conversions/doc-root/<source-rel>.md`), so the doc root is baked into
-logging, not just checked.
+The log file layout still mirrors the doc-root structure for sources beneath
+the document root (`log/conversions/doc-root/<source-rel>.md`, unchanged for
+compatibility); sources outside it are named after their image root
+(`log/conversions/image-roots/<root-id>/<rel>.md`). Unifying the layouts is
+tracked in #657.
 
 ## Platform quirks
 
@@ -238,7 +246,8 @@ Each of these is pinned by a test; change it deliberately and flip the pin.
 | `tests/unit/PathHelperTest.php` | the doc-root substitution join: trailing slash, symlinked doc root, filesystem root, exact match |
 | `tests/unit/PathHelperDocRootTest.php` | the environment matrix: missing/empty/unresolvable doc root, trailing/double slashes, subfolder installs, rel-path failures, `ImageRoot::getAbsPath()`, the sibling-prefix and Windows quirks |
 | `tests/unit/SanityCheckTest.php` | the lexical checks + the `absPathIsInDocRoot` matrix (accepts, skips, rejects - the #344/#584/#614 behaviour) |
-| `tests/unit/SanityCheckFilesInRootsTest.php` | `absFileInOneOfTheseRoots`, including symlink spellings and traversal |
+| `tests/unit/SanityCheckFilesInRootsTest.php` | `absFileInOneOfTheseRoots` and `filePathWithinOneOfTheseRoots`, including symlink spellings and traversal |
+| `tests/unit/ConvertRootsAnchoringTest.php` | the #656 re-anchoring end to end: converting, log naming and the realizer all accept paths beneath the image roots / cache root when the document root does not match the install - and still reject paths outside them |
 | `tests/unit/HTAccessRulesTest.php` | which rules embed absolute paths (and that mingled rules embed none), escaping, the index-dir rules |
 | `tests/unit/DestinationConsistencyTest.php` | destination agreement across the option matrix, trailing-slash doc roots, the multisite `sites/<id>` convention |
 

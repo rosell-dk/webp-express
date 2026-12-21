@@ -56,16 +56,12 @@ paths over the server's document root.
 
 Analysis and plan: [path-issues.md](path-issues.md). Tracking issue: **#656**,
 which aims to clear this whole cluster (and #612/#557 alongside it).
-Path-handling mechanics: [../paths.md](../paths.md). Phase 0 of the plan (the
-regression safety net) landed with #654's fix.
+Path-handling mechanics: [../paths.md](../paths.md). Phase 0 (the regression
+safety net) and Phase 1 (re-anchoring the conversion-time checks at image
+roots) have landed; #344, #584, #585, #614, #299 and #305 are closed.
 
-- **#344** destination path reported outside document root
-- **#584** `DOCUMENT_ROOT` does not match the actual WordPress install
-- **#585** Apache `Alias` directive
-- **#614** NGINX realizer with a symlinked release directory
-- **#335** symlinked `wp-content` plus physical `WP_CONTENT_DIR`
-- **#305** WordPress installed in a subfolder
-- **#299** request to bypass the document-root sanity check
+- **#335** symlinked `wp-content` plus physical `WP_CONTENT_DIR` (phase 2 of
+  the plan: store abs-path as the canonical image-root definition)
 
 ### Multisite
 
