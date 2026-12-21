@@ -1,0 +1,91 @@
+<?php
+
+use PHPUnit\Framework\TestCase;
+use WebPExpress\PathHelper;
+
+class PathHelperTest extends TestCase
+{
+    private $root;
+    private $previousDocumentRoot;
+
+    protected function setUp(): void
+    {
+        $this->previousDocumentRoot = $_SERVER['DOCUMENT_ROOT'] ?? null;
+
+        $root = sys_get_temp_dir() . '/webp-express-doc-root-' . uniqid();
+        mkdir($root);
+        $this->root = realpath($root);
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->previousDocumentRoot === null) {
+            unset($_SERVER['DOCUMENT_ROOT']);
+        } else {
+            $_SERVER['DOCUMENT_ROOT'] = $this->previousDocumentRoot;
+        }
+
+        rmdir($this->root);
+    }
+
+    /**
+     * @dataProvider trailingSlashProvider
+     */
+    public function testJoinsDocumentRootAndDescendantWithOneSlash($trailingSlash)
+    {
+        $_SERVER['DOCUMENT_ROOT'] = $this->root . $trailingSlash;
+        $uploads = $this->root . '/wp-content/uploads';
+
+        $this->assertSame($uploads, PathHelper::fixAbsPathToUseUnresolvedDocRoot($uploads));
+    }
+
+    public function trailingSlashProvider()
+    {
+        return [
+            'without trailing slash' => [''],
+            'with trailing slash' => ['/'],
+        ];
+    }
+
+    public function testExactRootKeepsTrailingSlash()
+    {
+        $_SERVER['DOCUMENT_ROOT'] = $this->root . '/';
+
+        $this->assertSame($this->root . '/', PathHelper::fixAbsPathToUseUnresolvedDocRoot($this->root));
+    }
+
+    public function testKeepsUnresolvedSymlinkInDescendantPath()
+    {
+        if (DIRECTORY_SEPARATOR !== '/') {
+            $this->markTestSkipped('This symlink fixture requires a Unix-like filesystem.');
+        }
+
+        $alias = $this->root . '-linked';
+        if (!@symlink($this->root, $alias)) {
+            $this->markTestSkipped('Cannot create a document root symlink.');
+        }
+
+        try {
+            $_SERVER['DOCUMENT_ROOT'] = $alias . '/';
+
+            $this->assertSame(
+                $alias . '/wp-content/uploads',
+                PathHelper::fixAbsPathToUseUnresolvedDocRoot($this->root . '/wp-content/uploads')
+            );
+        } finally {
+            unlink($alias);
+        }
+    }
+
+    public function testFilesystemRootKeepsLeadingSlash()
+    {
+        if (DIRECTORY_SEPARATOR !== '/') {
+            $this->markTestSkipped('This fixture uses a Unix filesystem root.');
+        }
+
+        $_SERVER['DOCUMENT_ROOT'] = '/';
+
+        $this->assertSame('/', PathHelper::fixAbsPathToUseUnresolvedDocRoot('/'));
+        $this->assertSame($this->root, PathHelper::fixAbsPathToUseUnresolvedDocRoot($this->root));
+    }
+}

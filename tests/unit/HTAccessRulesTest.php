@@ -91,7 +91,7 @@ namespace WebPExpressTests {
         {
             // Use a path containing a space, like the default Local (localwp.com)
             // path: "/Users/name/Local Sites/mysite/app/public".
-            $tempBase = str_replace('\\', '/', sys_get_temp_dir());
+            $tempBase = str_replace('\\', '/', realpath(sys_get_temp_dir()));
             self::$tempRoot = $tempBase . '/webp-express-htaccess-' . uniqid();
             self::$siteRoot = self::$tempRoot . '/Local Sites/example/app/public';
 
@@ -209,33 +209,48 @@ namespace WebPExpressTests {
 
         // ---- generateHTAccessRulesFromConfigObj ----
 
-        public function testImageRootsModeEscapesSpacesInAbsolutePaths()
+        /**
+         * @dataProvider documentRootSuffixProvider
+         */
+        public function testImageRootsModeUsesCorrectAbsolutePaths($documentRootSuffix)
         {
             $config = self::baseConfig();
             $config['destination-structure'] = 'image-roots';
 
-            $rules = HTAccessRules::generateHTAccessRulesFromConfigObj($config, 'uploads', true, true);
+            $previousDocumentRoot = $_SERVER['DOCUMENT_ROOT'];
+            $_SERVER['DOCUMENT_ROOT'] = self::$siteRoot . $documentRootSuffix;
+            try {
+                $rules = HTAccessRules::generateHTAccessRulesFromConfigObj($config, 'uploads', true, true);
+            } finally {
+                $_SERVER['DOCUMENT_ROOT'] = $previousDocumentRoot;
+            }
 
             // No occurrence of the raw path should be left anywhere in the rules.
             $this->assertStringNotContainsString('Local Sites', $rules);
             $this->assertStringContainsString('Local\\ Sites', $rules);
 
-            // Path used as regex when finding the relative path of the source image.
+            // The cache hit rule matches the source path, then checks for the converted file.
             $uploadsDir = self::escape(self::$siteRoot . '/wp-content/uploads');
+            $cacheDir = self::escape(self::$siteRoot . '/wp-content/webp-express/webp-images/uploads');
             $this->assertStringContainsString(
-                'RewriteCond %{REQUEST_FILENAME} (?i)(' . $uploadsDir . '/)(.*)(\.jpe?g|\.png)$',
+                'RewriteCond %{REQUEST_FILENAME} (?i)(' . $uploadsDir . '/)(.*)(\.jpe?g|\.png)$' . "\n" .
+                '  RewriteCond ' . $cacheDir . '/%2%3.webp -f',
                 $rules
             );
-
-            // Path used when checking if the webp exists in the image-roots cache dir.
-            $cacheDir = self::escape(self::$siteRoot . '/wp-content/webp-express/webp-images/uploads');
-            $this->assertStringContainsString('RewriteCond ' . $cacheDir . '/%2%3.webp -f', $rules);
 
             // Path used by the "webps bigger than source" check.
             $biggerThanSourceDir = self::escape(
                 self::$siteRoot . '/wp-content/webp-express/webp-images-bigger-than-source/uploads'
             );
             $this->assertStringContainsString('RewriteCond ' . $biggerThanSourceDir . '/%2%3.webp -f', $rules);
+        }
+
+        public function documentRootSuffixProvider()
+        {
+            return [
+                'without trailing slash' => [''],
+                'with trailing slash' => ['/'],
+            ];
         }
 
         public function testDocRootModeEscapesSpacesInRemainingAbsolutePaths()
