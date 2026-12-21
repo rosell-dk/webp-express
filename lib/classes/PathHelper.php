@@ -62,8 +62,11 @@ class PathHelper
             $resolvedDocRoot = @realpath($docRoot);
             if ($resolvedDocRoot !== false && strpos($absPath, $resolvedDocRoot) === 0) {
                 $suffix = substr($absPath, strlen($resolvedDocRoot));
-                // Trim only at the join; an exact match or a filesystem root already has the right separator.
-                if (substr($resolvedDocRoot, -1) !== DIRECTORY_SEPARATOR && strpos($suffix, '/') === 0) {
+                // Untrail the unresolved document root at the join - and also when the path
+                // IS the document root (empty suffix), because the callers append their own
+                // separator. A filesystem root already ends with its separator and must be
+                // left alone.
+                if (substr($resolvedDocRoot, -1) !== DIRECTORY_SEPARATOR && ($suffix === '' || strpos($suffix, '/') === 0)) {
                     $docRoot = self::untrailSlash($docRoot);
                 }
                 return $docRoot . $suffix;

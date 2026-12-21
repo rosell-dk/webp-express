@@ -146,4 +146,116 @@ class DestinationConsistencyTest extends TestCase
         $this->assertNotFalse($fromConvertHelper);
         $this->assertSame($fromConvertHelper, $fromDestination);
     }
+
+    /**
+     * A document root ending in a slash (#654) must not leak into the
+     * destination paths. The doc-root structure resolves the document root
+     * with realpath() (which never returns a trailing slash) and the
+     * image-roots structure re-joins it through ImageRoot::getAbsPath(),
+     * which untrails it first.
+     */
+    public function testDocumentRootTrailingSlashDoesNotChangeDestinations()
+    {
+        $source = $this->uploads . '/2024/01/photo.jpg';
+
+        $docRootResults = [];
+        $imageRootResults = [];
+        foreach ([false, true] as $trailingSlash) {
+            $_SERVER['DOCUMENT_ROOT'] = $this->site . ($trailingSlash ? '/' : '');
+
+            $docRootResults[] = ConvertHelperIndependent::getDestination(
+                $source,
+                'separate',
+                'append',
+                $this->cache,
+                $this->uploads,
+                true,
+                $this->imageRoots
+            );
+
+            $imageRootResults[] = Destination::getDestinationPathCorrespondingToSource(
+                $source,
+                $this->cache,
+                $this->uploads,
+                new DestinationOptions(false, false, false, 'uploads'),
+                new ImageRoots([
+                    ['id' => 'uploads', 'rel-path' => 'wp-content/uploads', 'url' => 'http://example.com/wp-content/uploads'],
+                ])
+            );
+        }
+
+        $this->assertSame($docRootResults[0], $docRootResults[1]);
+        $this->assertSame(
+            $this->cache . '/webp-images/doc-root/wp-content/uploads/2024/01/photo.jpg.webp',
+            str_replace('\\', '/', $docRootResults[0])
+        );
+
+        $this->assertSame($imageRootResults[0], $imageRootResults[1]);
+        $this->assertSame(
+            $this->cache . '/webp-images/uploads/2024/01/photo.jpg.webp',
+            str_replace('\\', '/', $imageRootResults[0])
+        );
+    }
+
+    /**
+     * On multisite, wp_upload_dir() returns ".../uploads/sites/<id>" for the
+     * current subsite, so the "uploads" image root itself ends with
+     * sites/<id>. The conversion pipeline mirrors the source relative to
+     * that root, so sites/<id> is not part of the cache path - while
+     * Paths::destinationRoot() appends sites/<id> to the destination root
+     * (#510). That disagreement is reported as #612. These assertions pin
+     * the conversion-side convention; reconciling the two is the #612 work.
+     */
+    public function testSubsiteUploadsRootStripsSitesSegmentFromDestination()
+    {
+        $subsiteUploads = $this->uploads . '/sites/4';
+        mkdir($subsiteUploads . '/2024/01', 0777, true);
+        $source = $subsiteUploads . '/2024/01/photo.jpg';
+        file_put_contents($source, 'x');
+
+        $imageRoots = new ImageRoots([
+            ['id' => 'uploads', 'url' => 'http://example.com/wp-content/uploads/sites/4', 'abs-path' => $subsiteUploads],
+        ]);
+
+        $fromConvertHelper = ConvertHelperIndependent::getDestination(
+            $source,
+            'separate',
+            'append',
+            $this->cache,
+            $subsiteUploads,
+            false,
+            $imageRoots
+        );
+        $fromDestination = Destination::getDestinationPathCorrespondingToSource(
+            $source,
+            $this->cache,
+            $subsiteUploads,
+            new DestinationOptions(false, false, false, 'uploads'),
+            $imageRoots
+        );
+
+        $this->assertNotFalse($fromConvertHelper);
+        $this->assertSame($fromConvertHelper, $fromDestination);
+        $this->assertSame(
+            $this->cache . '/webp-images/uploads/2024/01/photo.jpg.webp',
+            str_replace('\\', '/', $fromConvertHelper)
+        );
+
+        // In the doc-root structure the sites/<id> part IS kept, because the
+        // whole path relative to the document root is mirrored.
+        $fromConvertHelperDocRoot = ConvertHelperIndependent::getDestination(
+            $source,
+            'separate',
+            'append',
+            $this->cache,
+            $subsiteUploads,
+            true,
+            $imageRoots
+        );
+
+        $this->assertSame(
+            $this->cache . '/webp-images/doc-root/wp-content/uploads/sites/4/2024/01/photo.jpg.webp',
+            str_replace('\\', '/', $fromConvertHelperDocRoot)
+        );
+    }
 }

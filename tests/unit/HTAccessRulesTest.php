@@ -253,6 +253,60 @@ namespace WebPExpressTests {
             ];
         }
 
+        /**
+         * Same join check as above, but for the .htaccess placed in the site
+         * root ("index") rather than the uploads dir - the rules embed the
+         * site root itself plus the "index" cache dir.
+         *
+         * @dataProvider documentRootSuffixProvider
+         */
+        public function testImageRootsModeForIndexDirUsesCorrectAbsolutePaths($documentRootSuffix)
+        {
+            $config = self::baseConfig();
+            $config['destination-structure'] = 'image-roots';
+
+            $previousDocumentRoot = $_SERVER['DOCUMENT_ROOT'];
+            $_SERVER['DOCUMENT_ROOT'] = self::$siteRoot . $documentRootSuffix;
+            try {
+                $rules = HTAccessRules::generateHTAccessRulesFromConfigObj($config, 'index', true, true);
+            } finally {
+                $_SERVER['DOCUMENT_ROOT'] = $previousDocumentRoot;
+            }
+
+            // The source-image regex is anchored at the site root here.
+            $siteRoot = self::escape(self::$siteRoot);
+            $this->assertStringContainsString(
+                'RewriteCond %{REQUEST_FILENAME} (?i)(' . $siteRoot . '/)(.*)(\.jpe?g|\.png)$',
+                $rules
+            );
+
+            $cacheDir = self::escape(self::$siteRoot . '/wp-content/webp-express/webp-images/index');
+            $this->assertStringContainsString('RewriteCond ' . $cacheDir . '/%2%3.webp -f', $rules);
+
+            $biggerThanSourceDir = self::escape(
+                self::$siteRoot . '/wp-content/webp-express/webp-images-bigger-than-source/index'
+            );
+            $this->assertStringContainsString('RewriteCond ' . $biggerThanSourceDir . '/%2%3.webp -f', $rules);
+        }
+
+        /**
+         * Mingled mode redirects to the webp next to the source and works
+         * purely on %{REQUEST_FILENAME} / %1%2 - the absolute site path must
+         * not appear in the rules at all.
+         */
+        public function testMingledRulesContainNoAbsolutePath()
+        {
+            $config = self::baseConfig();
+            $config['destination-folder'] = 'mingled';
+            $config['destination-structure'] = 'image-roots';
+            $config['prevent-using-webps-larger-than-original'] = false;
+
+            $rules = HTAccessRules::generateHTAccessRulesFromConfigObj($config, 'uploads', true, true);
+
+            $this->assertStringContainsString('RewriteCond %1%2\.webp -f', $rules);
+            $this->assertStringNotContainsString(self::$siteRoot, $rules);
+        }
+
         public function testDocRootModeEscapesSpacesInRemainingAbsolutePaths()
         {
             $config = self::baseConfig();

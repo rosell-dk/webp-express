@@ -47,11 +47,18 @@ class PathHelperTest extends TestCase
         ];
     }
 
-    public function testExactRootKeepsTrailingSlash()
+    /**
+     * The path equals the resolved document root. The unresolved spelling
+     * is returned without a trailing slash: the callers append their own
+     * separator, so keeping DOCUMENT_ROOT's trailing slash would double
+     * it (the "index" .htaccess anchors its regex on the document root
+     * itself).
+     */
+    public function testExactRootIsReturnedWithoutTrailingSlash()
     {
         $_SERVER['DOCUMENT_ROOT'] = $this->root . '/';
 
-        $this->assertSame($this->root . '/', PathHelper::fixAbsPathToUseUnresolvedDocRoot($this->root));
+        $this->assertSame($this->root, PathHelper::fixAbsPathToUseUnresolvedDocRoot($this->root));
     }
 
     public function testKeepsUnresolvedSymlinkInDescendantPath()
