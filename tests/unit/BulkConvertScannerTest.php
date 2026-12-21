@@ -120,19 +120,23 @@ class BulkConvertScannerTest extends TestCase
         $options = $this->listOptions($overrides);
         $cursor = BulkConvertScanner::initialCursor();
         $files = [];
+        $stats = ['images' => 0, 'converted' => 0, 'missing' => 0];
         $calls = 0;
 
         do {
             $result = BulkConvertScanner::scan($roots, $options, $cursor, $maxFiles, $maxEntries);
             $cursor = $result['cursor'];
             $files = array_merge($files, $result['files']);
+            foreach (['images', 'converted', 'missing'] as $key) {
+                $stats[$key] += $result['stats'][$key];
+            }
             $calls++;
             if ($calls > 1000) {
                 $this->fail('Scanner did not terminate');
             }
         } while (!$result['done']);
 
-        return ['files' => $files, 'calls' => $calls];
+        return ['files' => $files, 'calls' => $calls, 'stats' => $stats];
     }
 
     private function relativePaths($files)
@@ -160,6 +164,7 @@ class BulkConvertScannerTest extends TestCase
             ['2024/01/c.jpg', '2024/02/d.png', '2025/e.jpg', 'a.jpg', 'b.png'],
             $this->relativePaths($result['files'])
         );
+        $this->assertSame(['images' => 5, 'converted' => 0, 'missing' => 5], $result['stats']);
         $this->assertGreaterThan(1, $result['calls']);
     }
 
@@ -187,6 +192,7 @@ class BulkConvertScannerTest extends TestCase
         $result = $this->scanAll();
 
         $this->assertSame(['pending.jpg'], $this->relativePaths($result['files']));
+        $this->assertSame(['images' => 2, 'converted' => 1, 'missing' => 1], $result['stats']);
     }
 
     public function testReconvertModeIncludesAlreadyConvertedFiles()

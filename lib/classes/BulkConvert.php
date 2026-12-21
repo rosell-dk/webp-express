@@ -7,6 +7,12 @@ namespace WebPExpress;
 class BulkConvert
 {
 
+    // One tick is bounded by these, so a request stays under typical PHP limits.
+    const BULK_TICK_TIME_BUDGET = 20;
+    const BULK_MAX_CONVERSIONS_PER_TICK = 10;
+    const BULK_SCAN_MAX_FILES = 20;
+    const BULK_SCAN_MAX_ENTRIES = 20000;
+
     public static function defaultListOptions($config)
     {
         return [
@@ -105,6 +111,7 @@ class BulkConvert
 
         if (!preg_match($filter['_regexPattern'], PathHelper::basename($source))) {
             return [
+                'isImage' => false,
                 'include' => false,
                 'destination' => null,
                 'destinationExists' => false,
@@ -135,6 +142,7 @@ class BulkConvert
         }
 
         return [
+            'isImage' => true,
             'include' => $include,
             'destination' => $destination,
             'destinationExists' => $destinationExists,
@@ -345,6 +353,370 @@ class BulkConvert
         }
 
         wp_die();
+    }
+
+    // ---------------------------------------------------------------------
+    // Bulk job endpoint (paginated, resumable Bulk Convert / Bulk Reconvert)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Handle one command of the bulk job AJAX endpoint.
+     *
+     * Commands: status | start | tick | pause | resume | stop | reset
+     */
+    public static function processAjaxJob()
+    {
+        if (!check_ajax_referer('webpexpress-ajax-bulk-job-nonce', 'nonce', false)) {
+            wp_send_json_error([
+                'message' => 'The security nonce has expired. Reload the settings page and try again.',
+                'fatal' => true,
+            ]);
+        }
+
+        $command = isset($_POST['command']) ? sanitize_text_field($_POST['command']) : '';
+        $nonce = wp_create_nonce('webpexpress-ajax-bulk-job-nonce');
+
+        if ($command === 'status') {
+            $job = BulkConvertJob::load();
+            wp_send_json_success([
+                'job' => is_null($job) ? null : BulkConvertJob::publicState($job),
+                'nonce' => $nonce,
+            ]);
+        }
+
+        if ($command === 'reset') {
+            BulkConvertJob::delete();
+            wp_send_json_success(['job' => null, 'nonce' => $nonce]);
+        }
+
+        if ($command === 'start') {
+            $mode = isset($_POST['mode']) ? sanitize_text_field($_POST['mode']) : 'convert';
+            $config = Config::loadConfigAndFix();
+            $imageTypes = isset($_POST['imageTypes'])
+                ? (int) $_POST['imageTypes']
+                : (isset($config['image-types']) ? $config['image-types'] : 3);
+            $job = BulkConvertJob::create(
+                $mode,
+                $imageTypes,
+                self::getJobConfigHash($config, $mode, $imageTypes)
+            );
+            BulkConvertJob::save($job);
+            wp_send_json_success([
+                'job' => BulkConvertJob::publicState($job),
+                'nonce' => $nonce,
+            ]);
+        }
+
+        // Everything below needs an existing job.
+        $job = BulkConvertJob::load();
+        if (is_null($job)) {
+            wp_send_json_error(['message' => 'No bulk conversion job was found.', 'fatal' => true]);
+        }
+
+        if (in_array($command, ['pause', 'resume', 'stop'], true)) {
+            if ($command === 'pause') {
+                $job['status'] = 'paused';
+            } elseif ($command === 'resume') {
+                $job['status'] = 'running';
+            } else {
+                $job['status'] = 'stopped';
+            }
+            BulkConvertJob::save($job);
+            wp_send_json_success([
+                'job' => BulkConvertJob::publicState($job),
+                'nonce' => $nonce,
+            ]);
+        }
+
+        if ($command !== 'tick') {
+            wp_send_json_error(['message' => 'Unknown command.']);
+        }
+
+        if ($job['status'] !== 'running') {
+            wp_send_json_success([
+                'job' => BulkConvertJob::publicState($job),
+                'results' => [],
+                'nonce' => $nonce,
+            ]);
+        }
+
+        if (!self::acquireJobLock()) {
+            wp_send_json_error([
+                'message' => 'Another bulk conversion request is still running.',
+                'busy' => true,
+            ]);
+        }
+
+        $config = Config::loadConfigAndFix();
+        if (self::getJobConfigHash($config, $job['mode'], $job['imageTypes']) !== $job['configHash']) {
+            self::releaseJobLock();
+            wp_send_json_error([
+                'message' => 'The settings changed since this job started. Start over to use the new settings.',
+                'fatal' => true,
+                'restart' => true,
+            ]);
+        }
+
+        $deadline = microtime(true) + self::BULK_TICK_TIME_BUDGET;
+        try {
+            $results = self::runBulkTick($job, $config, $deadline);
+
+            // A pause, stop or reset may have happened while this tick ran.
+            // Do not overwrite a newer status, and do not resurrect a job that
+            // was discarded (start over).
+            $latest = BulkConvertJob::load();
+            if (is_null($latest) || $latest['id'] !== $job['id']) {
+                self::releaseJobLock();
+                wp_send_json_success([
+                    'job' => is_null($latest) ? null : BulkConvertJob::publicState($latest),
+                    'results' => $results,
+                    'nonce' => $nonce,
+                    'stale' => true,
+                ]);
+            }
+            if (in_array($latest['status'], ['paused', 'stopped'], true)) {
+                $job['status'] = $latest['status'];
+            }
+
+            BulkConvertJob::save($job);
+            self::releaseJobLock();
+        } catch (\Exception $e) {
+            BulkConvertJob::save($job);
+            self::releaseJobLock();
+            wp_send_json_error([
+                'message' => 'The bulk conversion request failed: ' . $e->getMessage(),
+                'fatal' => true,
+            ]);
+        }
+
+        wp_send_json_success([
+            'job' => BulkConvertJob::publicState($job),
+            'results' => $results,
+            'nonce' => $nonce,
+        ]);
+    }
+
+    /**
+     * Run one bounded piece of the job: scan a batch, convert from it until
+     * the deadline, and update the job in place.
+     *
+     * @return array  Per-file results for the UI log
+     */
+    private static function runBulkTick(&$job, $config, $deadline)
+    {
+        $listOptions = self::defaultListOptions($config);
+        $listOptions['filter']['image-types'] = $job['imageTypes'];
+
+        $convertOptions = $listOptions;
+        $convertOptions['filter']['only-converted'] = false;
+        $convertOptions['filter']['only-unconverted'] = ($job['mode'] === 'convert');
+
+        $roots = [];
+        foreach (Paths::filterOutSubRoots($config['scope']) as $rootId) {
+            $roots[] = [
+                'groupName' => $rootId,
+                'root' => Paths::getAbsDirById($rootId),
+            ];
+        }
+
+        $convertFile = function ($file, $mode) use ($config) {
+            if ($mode === 'reconvert') {
+                return self::convertForReconvert($file, $config);
+            }
+            return Convert::convertFile($file['source'], $config);
+        };
+
+        return self::runConversionLoop($job, $roots, $convertOptions, $deadline, $convertFile);
+    }
+
+    /**
+     * The bounded scan-and-convert loop, with the conversion injected so it
+     * can be tested without WordPress.
+     *
+     * @param array    $job          Job state, modified in place
+     * @param array    $roots        [['groupName' => ..., 'root' => absolute path]]
+     * @param array    $listOptions  Scanner options (filters already set)
+     * @param float    $deadline     microtime(true) deadline
+     * @param callable $convertFile  function ($file, $mode) returning a conversion result
+     * @return array   Per-file results for the UI log
+     */
+    public static function runConversionLoop(&$job, $roots, $listOptions, $deadline, $convertFile)
+    {
+        $results = [];
+        $failedSources = BulkConvertJob::getFailedSources($job);
+        $conversions = 0;
+
+        while ((microtime(true) < $deadline) && ($conversions < self::BULK_MAX_CONVERSIONS_PER_TICK)) {
+            // A tick can outlive the lock's stale threshold on slow images.
+            self::refreshJobLock();
+
+            if (is_null($job['pending'])) {
+                $scan = BulkConvertScanner::scan(
+                    $roots,
+                    $listOptions,
+                    $job['cursor'],
+                    self::BULK_SCAN_MAX_FILES,
+                    self::BULK_SCAN_MAX_ENTRIES
+                );
+                BulkConvertJob::addToLibrary($job, $scan['stats']);
+
+                $files = [];
+                foreach ($scan['files'] as $file) {
+                    if (isset($failedSources[$file['source']])) {
+                        $job['counters']['skipped']++;
+                        continue;
+                    }
+                    $file['display'] = Utf8Util::toValidUtf8($file['relative']);
+                    $files[] = $file;
+                }
+
+                if (count($files) == 0) {
+                    $job['cursor'] = $scan['cursor'];
+                    if ($scan['done']) {
+                        $job['status'] = 'done';
+                        break;
+                    }
+                    continue;
+                }
+
+                $job['counters']['found'] += count($files);
+                $job['pending'] = [
+                    'files' => $files,
+                    'scanCursor' => $scan['cursor'],
+                    'next' => 0,
+                    'scanDone' => $scan['done'],
+                ];
+            }
+
+            $file = $job['pending']['files'][$job['pending']['next']];
+
+            try {
+                $result = call_user_func($convertFile, $file, $job['mode']);
+            } catch (\Exception $e) {
+                $result = ['success' => false, 'msg' => $e->getMessage()];
+            }
+
+            BulkConvertJob::recordConversion($job, $file, $result);
+            $results[] = self::publicConversionResult($file, $result);
+            $conversions++;
+
+            $job['pending']['next']++;
+            if ($job['pending']['next'] >= count($job['pending']['files'])) {
+                $scanDone = $job['pending']['scanDone'];
+                $job['cursor'] = $job['pending']['scanCursor'];
+                $job['pending'] = null;
+                if ($scanDone) {
+                    $job['status'] = 'done';
+                    break;
+                }
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Reconvert one file without losing the existing webp if it fails.
+     *
+     * webp-convert removes an existing destination before converting, so a
+     * direct reconversion would leave nothing behind on failure. Convert to a
+     * temporary file next to the destination and replace it only on success.
+     */
+    private static function convertForReconvert($file, $config)
+    {
+        $destination = $file['destination'];
+        $tempDestination = $destination . '.tmp-' . uniqid() . '.webp';
+
+        try {
+            $result = Convert::convertFile($file['source'], $config, null, null, $tempDestination);
+        } catch (\Exception $e) {
+            @unlink($tempDestination);
+            return ['success' => false, 'msg' => $e->getMessage()];
+        }
+
+        if (empty($result['success'])) {
+            @unlink($tempDestination);
+            return $result;
+        }
+
+        if (!BulkConvertJob::replaceConvertedFile($tempDestination, $destination)) {
+            @unlink($tempDestination);
+            return [
+                'success' => false,
+                'msg' => 'The new webp was created but could not replace the existing file.',
+            ];
+        }
+
+        $result['destination-path'] = $destination;
+        return $result;
+    }
+
+    /**
+     * One conversion result, JSON-safe (no raw source path).
+     */
+    private static function publicConversionResult($file, $result)
+    {
+        $success = !empty($result['success']);
+        $message = '';
+        if (!$success) {
+            $message = (
+                isset($result['msg']) && is_string($result['msg']) && $result['msg'] !== ''
+                    ? $result['msg']
+                    : 'The conversion failed without a message.'
+            );
+        }
+
+        return [
+            'file' => Utf8Util::toValidUtf8(isset($file['display']) ? $file['display'] : ''),
+            'group' => Utf8Util::toValidUtf8(isset($file['groupName']) ? $file['groupName'] : ''),
+            'success' => $success,
+            'message' => Utf8Util::toValidUtf8($message),
+            'original' => isset($result['filesize-original']) ? (int) $result['filesize-original'] : 0,
+            'webp' => isset($result['filesize-webp']) ? (int) $result['filesize-webp'] : 0,
+        ];
+    }
+
+    /**
+     * Fingerprint of everything a job depends on. A settings change stops the
+     * old job instead of mixing two configurations.
+     */
+    private static function getJobConfigHash($config, $mode, $imageTypes)
+    {
+        return md5(serialize([$config, BulkConvertJob::sanitizeMode($mode), BulkConvertJob::sanitizeImageTypes($imageTypes)]));
+    }
+
+    private static function acquireJobLock()
+    {
+        $lockName = BulkConvertJob::LOCK_OPTION_NAME;
+        if (add_option($lockName, time(), '', 'no')) {
+            return true;
+        }
+
+        // Steal a lock left behind by a request that died.
+        $lockedAt = (int) get_option($lockName);
+        if ($lockedAt > 0 && (time() - $lockedAt) > 90) {
+            update_option($lockName, time());
+            return true;
+        }
+
+        return false;
+    }
+
+    private static function releaseJobLock()
+    {
+        delete_option(BulkConvertJob::LOCK_OPTION_NAME);
+    }
+
+    /**
+     * Keep the lock timestamp fresh while a long tick is running, so another
+     * request does not consider it stale after 90 seconds.
+     */
+    private static function refreshJobLock()
+    {
+        if (!function_exists('update_option')) {
+            return;
+        }
+        update_option(BulkConvertJob::LOCK_OPTION_NAME, time());
     }
 
 }

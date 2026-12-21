@@ -51,7 +51,7 @@ class Convert
         );
     }
 
-    public static function convertFile($source, $config = null, $convertOptions = null, $converter = null)
+    public static function convertFile($source, $config = null, $convertOptions = null, $converter = null, $destinationOverride = null)
     {
         try {
             // Check source
@@ -100,6 +100,14 @@ class Convert
 
             $destination = SanityCheck::absPath($destination);
 
+            // Convert somewhere else while keeping the destination for the
+            // result metadata. Bulk Reconvert uses this to avoid destroying a
+            // working webp before the new conversion has succeeded.
+            $target = $destination;
+            if (!is_null($destinationOverride)) {
+                $target = SanityCheck::absPath($destinationOverride);
+            }
+
             // Check log dir
             // -------------------------------
             $checking = 'conversion log dir';
@@ -121,7 +129,7 @@ class Convert
         // Done with sanitizing, lets get to work!
         // ---------------------------------------
 //return false;
-        $result = ConvertHelperIndependent::convert($source, $destination, $convertOptions, $logDir, $converter);
+        $result = ConvertHelperIndependent::convert($source, $target, $convertOptions, $logDir, $converter);
 
 //error_log('looki:' . $source . $converter);
         // If we are using stack converter, check if Ewww discovered invalid api key
@@ -136,11 +144,11 @@ class Convert
             }
         //}
 
-        self::updateBiggerThanOriginalMark($source, $destination, $config);
+        self::updateBiggerThanOriginalMark($source, $target, $config);
 
         if ($result['success'] === true) {
             $result['filesize-original'] = @filesize($source);
-            $result['filesize-webp'] = @filesize($destination);
+            $result['filesize-webp'] = @filesize($target);
             $result['destination-path'] = $destination;
 
             $destinationOptions = DestinationOptions::createFromConfig($config);

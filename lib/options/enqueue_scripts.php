@@ -9,7 +9,7 @@ use \WebPExpress\Config;
 // a change of filename is neccessary, as there is a plugin that strips version strings out there...!
 // If only one file update is critical: change the name of the file
 // If several files are critical: rename the folder (ie "js2")
-$ver = '4';  // note: Minimum 1.
+$ver = '5';  // note: Minimum 1.
 $jsDir = 'js';
 
 if (!function_exists('webp_express_add_inline_script')) {
@@ -78,10 +78,10 @@ if (!(isset($config['operation-mode']) && ($config['operation-mode'] == 'no-conv
     wp_enqueue_script('whitelist');
 
     // bulk convert
-    wp_register_script('bulkconvert-response', plugins_url($jsDir . '/bulk-convert-response.js', __FILE__), [], $ver);
-    wp_enqueue_script('bulkconvert-response');
+    wp_register_script('bulkconvert-state', plugins_url($jsDir . '/bulk-convert-state.js', __FILE__), [], $ver);
+    wp_enqueue_script('bulkconvert-state');
 
-    wp_register_script('bulkconvert', plugins_url($jsDir . '/bulk-convert.js', __FILE__), ['escapehtml', 'bulkconvert-response'], $ver);
+    wp_register_script('bulkconvert', plugins_url($jsDir . '/bulk-convert.js', __FILE__), ['bulkconvert-state'], $ver);
     wp_enqueue_script('bulkconvert');
 
     // test convert
@@ -124,6 +124,7 @@ wp_register_script( 'page', plugins_url($jsDir . '/page.js', __FILE__), [], $ver
 $javascriptVars = [
     'ajax-nonces' => [
         'convert' => wp_create_nonce('webpexpress-ajax-convert-nonce'),
+        'bulk-job' => wp_create_nonce('webpexpress-ajax-bulk-job-nonce'),
         'list-unconverted-files' => wp_create_nonce('webpexpress-ajax-list-unconverted-files-nonce'),
         'purge-cache' => wp_create_nonce('webpexpress-ajax-purge-cache-nonce'),
         'purge-log' => wp_create_nonce('webpexpress-ajax-purge-log-nonce'),

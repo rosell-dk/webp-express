@@ -61,17 +61,22 @@ consumed in it):
 
 ### The tick
 
-`POST admin-ajax.php?action=webpexpress_bulk_tick` (nonce + job token):
+`POST admin-ajax.php?action=webpexpress_bulk_job&command=tick` (nonce + job token):
 
 1. Load the job state.
 2. If a crash marker from a previous tick exists, record that file as failed
    and continue past it.
-3. Scan from the cursor until the file/entry budget is hit.
+3. Scan a conversion batch from the conversion cursor.
 4. Convert the found files until the conversion time budget is hit
    (default ~20 s), writing an in-flight marker before each file and removing
    it after.
 5. Checkpoint the cursor, counters, sizes and capped failure list.
 6. Return a JSON envelope: `{status, done, stats, results[], newNonce}`.
+
+The same walk also tallies the library (images, how many have a webp, how
+many are missing) into the job, so the end-of-run log can report it without a
+second pass. A separate count pass is only planned for the background status
+view (see below).
 
 Always return JSON, including on errors and nonce expiry (`fatal: true`), so
 the BC-2 class of failure cannot come back through the new path.
@@ -113,10 +118,10 @@ temporary destination and renames over the old file only on success.
 
 Vanilla JS, no jQuery or Thickbox (the plugin's own `das-popup.js` is already
 vanilla). Split into pure state/format helpers (Node-testable), a transport
-helper, and a thin DOM renderer. One panel: progress counts, current file,
-size reduction, a capped log (last ~200 lines), real error messages, and
-Pause / Resume / Stop / Start over. Names and messages are rendered with
-`textContent`, never `innerHTML`.
+helper, and a thin DOM renderer. One panel: a headline, a progress bar, a
+capped log (last ~200 lines) that fills the remaining height and auto-scrolls,
+real error messages, and Pause / Resume / Stop / Start over. Names and messages
+are rendered with `textContent`, never `innerHTML`.
 
 ## Future: background conversion
 
@@ -135,6 +140,10 @@ foundation for it:
   background job resumes. One lock and one state machine make that explicit.
 - The Bulk UI should later show "background conversion: on/off, N pending"
   and a way to pause it, while keeping Bulk Convert for impatient users.
+- A background status view needs a count pass (total images, converted,
+  missing, sizes) that can span ticks. It was prototyped for the manual dialog
+  and removed there, but it is the natural first phase here: count, then
+  convert, then rescan after an interval or on upload events.
 - What is reused is the engine, not the UI: background conversion has no
   popup, just an option and a small status line.
 
@@ -142,19 +151,24 @@ This is a note for the future, not part of the BC-1 implementation.
 
 ## Tasks
 
-- [ ] Extract the per-file filter (extension, destination, converted check)
+- [x] Extract the per-file filter (extension, destination, converted check)
       into one shared method used by `getListRecursively()` and the scanner;
       fix the case-sensitive extension regex and the `max-depth` location.
-- [ ] `BulkConvertScanner` with DFS cursor + unit tests (every file exactly
+- [x] `BulkConvertScanner` with DFS cursor + unit tests (every file exactly
       once across batches, entry budget, empty/missing roots, filters,
       multiple roots, max-depth).
-- [ ] `BulkConvertJob` state machine + unit tests (checkpoint/resume,
+- [x] `BulkConvertJob` state machine + unit tests (checkpoint/resume,
       failure list, config fingerprint, reconvert mode).
-- [ ] Tick endpoint with JSON envelopes, nonce refresh, time budget.
-- [ ] Vanilla UI rewrite (+ Node tests for the pure helpers).
-- [ ] Bulk Reconvert button and PNG/JPEG filters.
+- [x] Tick endpoint with JSON envelopes, nonce refresh, time budget.
+- [ ] Counting scan for the background status view (see Future section).
+- [x] Vanilla UI rewrite (+ Node tests for the pure helpers).
+- [x] Bulk Reconvert button and PNG/JPEG filters.
+- [ ] Crash marker and per-image guards (BC-4): record the in-flight file so a
+      fatal is not retried forever.
 - [ ] WP-CLI driver on the same engine (`--resume`, time limit, reconvert,
       type filters).
+- [ ] Verify the tick endpoint and the popup in the Docker WordPress
+      environment, including a batch boundary on a larger library.
 - [ ] Update `docs/triage/bulk-convert.md`, release notes and `README.txt`.
 
 ## Notes
@@ -167,3 +181,10 @@ This is a note for the future, not part of the BC-1 implementation.
   fourth destination implementation.
 - The browser never receives raw filesystem paths: non-UTF-8 names are
   converted server-side, which also helps #501.
+- Raw paths (pending batch, failures, scan cursor) are stored in the option.
+  A non-UTF-8 filename could be rejected by a utf8mb4 `wp_options` column.
+  Encode paths before storing them if this shows up in the field.
+- The stop-after-batch report was a scanner bug: when resuming from a stored
+  cursor, the absolute root was not restored from `rootIndex`, so the frame was
+  popped and the job finished after one batch. Fixed and pinned by
+  `BulkConvertTickTest` (250 files across several scan batches).

@@ -1,8 +1,9 @@
 # Bulk Convert: report overview
 
 **Last reviewed:** 2026-12-20
-**Status:** analysis. Issues are created per root cause as work starts: BC-2 is
-[#651](https://github.com/rosell-dk/webp-express/issues/651).
+**Status:** analysis. Issues are created per root cause as work starts: BC-1 is
+[#652](https://github.com/rosell-dk/webp-express/issues/652), BC-2 is
+[#651](https://github.com/rosell-dk/webp-express/issues/651) (fixed in 0.26.0).
 **Sources:**
 
 - Open GitHub issues: `docs/triage/open-issues.md` snapshot plus live `gh issue view`
@@ -72,6 +73,7 @@ There is no server-side job, no queue table, no checkpoint, no retry and no
 ## BC-1 — Listing the whole library in one request
 
 **Priority: P0**
+**Issue:** [#652](https://github.com/rosell-dk/webp-express/issues/652)
 **Symptoms:** "Receiving list of files to convert..." forever; `Error: timeout`;
 `500` from `admin-ajax.php`; empty response; `Unexpected EOF` / `Unexpected end
 of JSON input`; white screen; works when scope is narrowed to themes.
@@ -135,6 +137,7 @@ with BC-3/BC-5 so a huge library is a server-side job.
 
 **Priority: P0**
 **Issue:** [#651](https://github.com/rosell-dk/webp-express/issues/651)
+**Status:** fixed in 0.26.0. The analysis below describes the code before the fix.
 **Symptoms:** conversion stops on one image and never continues; random stops;
 `Uncaught SyntaxError: Unexpected token o in JSON at position 1`;
 `[object Object] is not valid JSON`; only Pause/Resume or reopening helps (and
@@ -445,7 +448,7 @@ cause a specific report yet, but they are cheap to fix while the area is open.
 Each draft references existing issues so the new issue becomes the root-cause
 home and the old reports stay as evidence.
 
-### 1. `[Bulk Convert] Listing all files in one request times out on large libraries`
+### 1. `[Bulk Convert] Listing all files in one request times out on large libraries` (created as #652)
 
 > The bulk converter scans the whole selected scope in a single AJAX request
 > (`list_unconverted_files`) and returns one giant JSON list. On large upload

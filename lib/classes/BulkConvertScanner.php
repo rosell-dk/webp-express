@@ -55,6 +55,15 @@ class BulkConvertScanner
         $rootIndex = $state['rootIndex'];
         $stack = $state['stack'];
 
+        // The cursor only stores relative paths, so the absolute root has to
+        // be restored on every call (also when resuming a non-empty stack).
+        if ($rootIndex < count($roots)) {
+            $listOptions['root'] = rtrim(
+                str_replace('\\', '/', $roots[$rootIndex]['root']),
+                '/'
+            );
+        }
+
         $maxDepth = isset($listOptions['filter']['max-depth']) ?
             (int) $listOptions['filter']['max-depth'] :
             (isset($listOptions['max-depth']) ? (int) $listOptions['max-depth'] : 100);
@@ -62,6 +71,11 @@ class BulkConvertScanner
         $files = [];
         $entriesExamined = 0;
         $dirsScanned = 0;
+        $stats = [
+            'images' => 0,
+            'converted' => 0,
+            'missing' => 0,
+        ];
 
         while ((count($files) < $maxFiles) && ($entriesExamined < $maxEntries)) {
             if ($rootIndex >= count($roots)) {
@@ -128,6 +142,14 @@ class BulkConvertScanner
                     }
                 } else {
                     $evaluation = BulkConvert::evaluateFile($path, $listOptions);
+                    if (!empty($evaluation['isImage'])) {
+                        $stats['images']++;
+                        if ($evaluation['destinationExists']) {
+                            $stats['converted']++;
+                        } else {
+                            $stats['missing']++;
+                        }
+                    }
                     if ($evaluation['include']) {
                         $files[] = [
                             'groupName' => $roots[$rootIndex]['groupName'],
@@ -135,6 +157,7 @@ class BulkConvertScanner
                             'relative' => ($relDir == '.' ? $filename : $relDir . '/' . $filename),
                             'source' => $path,
                             'destination' => $evaluation['destination'],
+                            'destinationExists' => $evaluation['destinationExists'],
                         ];
                     }
                 }
@@ -164,6 +187,7 @@ class BulkConvertScanner
             'done' => ($rootIndex >= count($roots)),
             'entriesExamined' => $entriesExamined,
             'dirsScanned' => $dirsScanned,
+            'stats' => $stats,
         ];
     }
 

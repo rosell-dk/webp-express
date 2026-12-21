@@ -651,3 +651,78 @@ ul.with-bullets {
     right: 0;
     left: 3%;
 }
+
+/* Bulk Convert / Bulk Reconvert */
+#bulkconvertpopup {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+#bulkconvertpopup p {
+    margin: 6px 0;
+}
+#bulkTitle {
+    margin: 0 30px 8px 0;
+}
+.bulk-close {
+    position: absolute;
+    top: 6px;
+    right: 10px;
+    border: 0;
+    background: transparent;
+    color: #646970;
+    font-size: 26px;
+    line-height: 1;
+    cursor: pointer;
+}
+.bulk-close:hover {
+    color: #1d2327;
+}
+#bulkconvertcontent {
+    flex: 0 0 auto;
+}
+.bulk-progress {
+    height: 10px;
+    background: #dcdcde;
+    border-radius: 5px;
+    overflow: hidden;
+    margin: 15px 0 8px;
+}
+#bulkProgressFill {
+    height: 100%;
+    width: 30%;
+    background: #2271b1;
+}
+#bulkProgressFill.running {
+    animation: bulk-progress-slide 1.4s ease-in-out infinite;
+}
+#bulkProgressFill.done {
+    width: 100%;
+    background: #00a32a;
+}
+@keyframes bulk-progress-slide {
+    0% { margin-left: 0; }
+    50% { margin-left: 70%; }
+    100% { margin-left: 0; }
+}
+#bulkconvertlogwrap {
+    flex: 1 1 auto;
+    min-height: 120px;
+    margin-top: 10px;
+    display: flex;
+    flex-direction: column;
+}
+#bulkconvertlog {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    background: #f6f7f7;
+    border: 1px solid #dcdcde;
+    padding: 8px;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+}
+.bulk-log-ok { color: #00693e; }
+.bulk-log-error { color: #b32d2e; }
+.bulk-log-warn { color: #996800; }
+.bulk-log-info { color: #1d2327; }
