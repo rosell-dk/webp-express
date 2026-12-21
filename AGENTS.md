@@ -220,6 +220,7 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
 | `docs/publishing-windows.md` | preparing and publishing a release (canonical) |
 | `docs/publishing-linux.md` | only when publishing from Linux; may be stale |
 | `docs/regex.md` | changing the URL/HTML regexes used for rewriting |
+| `docs/paths.md` | touching anything that handles absolute paths, `DOCUMENT_ROOT`, image roots or the sanity checks |
 | `docs/future.md` | packaging, CI and structure ideas; not yet implemented |
 | `docs/todos/README.md` | internal engineering decisions, in priority order |
 | `docs/triage/README.md` | the GitHub issue queue: priorities, clusters and dispositions |
