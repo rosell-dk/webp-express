@@ -263,7 +263,8 @@ class WebPOnDemand extends WodConfigLoader
             $destination,
             $serveOptions,
             $logDir,
-            'Conversion triggered with the conversion script (wod/webp-on-demand.php)'
+            'Conversion triggered with the conversion script (wod/webp-on-demand.php)',
+            ConvertHelperIndependent::buildAllowedRoots($imageRoots, self::$webExpressContentDirAbs)
         );
 
         BiggerThanSourceDummyFiles::updateStatus(

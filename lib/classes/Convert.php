@@ -129,7 +129,15 @@ class Convert
         // Done with sanitizing, lets get to work!
         // ---------------------------------------
 //return false;
-        $result = ConvertHelperIndependent::convert($source, $target, $convertOptions, $logDir, $converter);
+        $imageRoots = new ImageRoots(Paths::getImageRootsDef());
+        $result = ConvertHelperIndependent::convert(
+            $source,
+            $target,
+            $convertOptions,
+            $logDir,
+            $converter,
+            ConvertHelperIndependent::buildAllowedRoots($imageRoots, Paths::getWebPExpressContentDirAbs())
+        );
 
 //error_log('looki:' . $source . $converter);
         // If we are using stack converter, check if Ewww discovered invalid api key
@@ -186,16 +194,24 @@ class Convert
      */
     public static function findSource($destination, &$config = null)
     {
-        try {
-            // Check that destination path is sane and inside document root
-            $destination = SanityCheck::absPathIsInDocRoot($destination);
-        } catch (SanityException $e) {
-            return false;
-        }
-
         // Load config if not already loaded
         if (is_null($config)) {
             $config = Config::loadConfigAndFix();
+        }
+
+        try {
+            // Check that destination path is sane. When the doc-root structure is used,
+            // the destination is anchored at the document root (it is inherent to that
+            // structure - it cannot be mapped back to a source without it). The
+            // image-roots structure is anchored at the cache root inside
+            // ConvertHelperIndependent::findSource() instead (#656).
+            if ($config['destination-structure'] == 'doc-root') {
+                $destination = SanityCheck::absPathIsInDocRoot($destination);
+            } else {
+                $destination = SanityCheck::absPath($destination);
+            }
+        } catch (SanityException $e) {
+            return false;
         }
 
         return ConvertHelperIndependent::findSource(

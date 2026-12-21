@@ -352,7 +352,11 @@ class WCFMApi
           // Get log, if exists. Ignore errors.
           $log = '';
           try {
-            $logFile = ConvertHelperIndependent::getLogFilename($absPath, Paths::getLogDirAbs());
+            $logFile = ConvertHelperIndependent::getLogFilename(
+                $absPath,
+                Paths::getLogDirAbs(),
+                ConvertHelperIndependent::buildAllowedRoots($imageRoots, Paths::getWebPExpressContentDirAbs())
+            );
             if (@file_exists($logFile)) {
                 $logContent = file_get_contents($logFile);
                 if ($log !== false) {
