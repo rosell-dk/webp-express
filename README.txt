@@ -809,6 +809,7 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 == Changelog ==
 
 = 0.26.0 =
+* Bugfix: Existing WebP images can now be served directly by the generated .htaccess rules when the server's document root ends in a slash (#654). Thanks to timohubois from Germany for reporting
 * Bugfix: Bulk Convert no longer stops permanently when a single conversion request fails (server error, timeout or a non-JSON response). It retries a few times, then skips the file and continues, showing the server error. An expired security nonce now stops the run with a clear message instead of hanging silently (#651)
 * Added new "auto-limit-headroom" option for a less aggressive auto-limitter. If you want to keep previous behaviour, set auto-limit-headroom to 0
 * Gd converter now supports lossless encoding on PHP 8.1+ (and falls back to lossy, with a warning, instead of failing when lossless is not supported)

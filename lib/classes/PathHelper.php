@@ -57,9 +57,16 @@ class PathHelper
      * - which is sad, because the image-roots was introduced in order to get it to work on setups
      */
     public static function fixAbsPathToUseUnresolvedDocRoot($absPath) {
-        if (self::isDocRootAvailableAndResolvable()) {
-            if (strpos($absPath, realpath($_SERVER['DOCUMENT_ROOT'])) === 0) {
-                return $_SERVER['DOCUMENT_ROOT'] . substr($absPath, strlen(realpath($_SERVER['DOCUMENT_ROOT'])));
+        if (self::isDocRootAvailable()) {
+            $docRoot = $_SERVER['DOCUMENT_ROOT'];
+            $resolvedDocRoot = @realpath($docRoot);
+            if ($resolvedDocRoot !== false && strpos($absPath, $resolvedDocRoot) === 0) {
+                $suffix = substr($absPath, strlen($resolvedDocRoot));
+                // Trim only at the join; an exact match or a filesystem root already has the right separator.
+                if (substr($resolvedDocRoot, -1) !== DIRECTORY_SEPARATOR && strpos($suffix, '/') === 0) {
+                    $docRoot = self::untrailSlash($docRoot);
+                }
+                return $docRoot . $suffix;
             }
         }
         return $absPath;
