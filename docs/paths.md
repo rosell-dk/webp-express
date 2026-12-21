@@ -61,6 +61,13 @@ first: `Paths::findImageRootOfPath()`).
 | `.htaccess` embeds | the `%{DOCUMENT_ROOT}` token + rel path | absolute paths (unresolved doc-root spelling) |
 | Fallback | auto-falls back to image-roots when the requirements fail (`canUseDocRootForStructuringCacheDir()`) | - |
 
+This is the user-facing **"Destination structure"** option
+(`lib/options/options/general/destination-structure.inc`). The option help
+recommends "Image roots" in general - there are hosts that have set the
+document root up incorrectly - but "Document root" on nginx, because it
+requires fewer rewrite rules there. The UI only offers "Document root" when
+the requirements hold; otherwise it is not selectable.
+
 Two WP-independent implementations calculate destinations and must agree
 (this duplication is a known liability): `ConvertHelperIndependent::getDestination()`
 (Bulk Convert, Convert) and `Destination::getDestinationPathCorrespondingToSource()`
@@ -102,6 +109,42 @@ One thing out of our reach: in doc-root mode the rules contain the
 Apache normalizes its `DocumentRoot`, so no known server feeds the token a
 trailing slash; if one ever does, the right move is to prefer the
 image-roots structure for it.
+
+## Nginx
+
+NGINX does not process `.htaccess` files, so the plugin cannot write rules
+there (generating them in the UI is on the roadmap). Nginx users copy rules
+from the README FAQ ("I am on NGINX or OpenResty") into their site
+configuration. Two variants are published:
+
+- the recommended **try_files** rules, which look for webps in
+  `wp-content/webp-express/webp-images/doc-root/$uri.webp` - that is, they
+  assume the **doc-root structure**. This is why the "Destination structure"
+  option help recommends "Document root" on nginx: a single `$uri`-based
+  try_files line covers every image root at once.
+- alternative **rewrite** rules, which assume the **mingled** destination
+  folder.
+
+No image-roots variant has ever been published; with that structure the
+rules need one try_files line per image root, which is exactly the extra
+complexity the option help warns about.
+
+Consequences for the code:
+
+- **Both destination structures must keep working.** Nginx users'
+  hand-written rules are pinned to the doc-root structure - they cannot be
+  asked to migrate to image-roots just because the code would like to.
+- Unlike the Apache rules (which pass relative paths or environment
+  variables), the nginx rules pass **full paths** -
+  `xsource=x$request_filename` / `xdestination=x$request_filename` - and the
+  scripts accept those only when nginx is handling the images
+  (`WodConfigLoader::isNginxHandlingImages()`). A source arriving that way is
+  still gated by the image-roots membership check. A destination arriving
+  that way (`WebPRealizer::getDestinationDocRoot()`) is gated by
+  `absPathIsInDocRoot` - the anchor behind #614, which is exactly an nginx
+  user running the README rules on a symlinked release directory.
+- The nginx docker environment (`docker/nginx-fpm-php8.3-dev/nginx.conf`)
+  mirrors the README rules and is the place to test these flows.
 
 ## Runtime entry points (`WodConfigLoader` and subclasses)
 

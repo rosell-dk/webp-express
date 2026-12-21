@@ -54,9 +54,10 @@ These all fail the same check against `DOCUMENT_ROOT`. Treat them as one design
 problem, not eight bugs: let the user declare image roots and prefer WordPress
 paths over the server's document root.
 
-Analysis and plan: [path-issues.md](path-issues.md). Path-handling mechanics:
-[../paths.md](../paths.md). Phase 0 of the plan (the regression safety net)
-landed with #654's fix.
+Analysis and plan: [path-issues.md](path-issues.md). Tracking issue: **#656**,
+which aims to clear this whole cluster (and #612/#557 alongside it).
+Path-handling mechanics: [../paths.md](../paths.md). Phase 0 of the plan (the
+regression safety net) landed with #654's fix.
 
 - **#344** destination path reported outside document root
 - **#584** `DOCUMENT_ROOT` does not match the actual WordPress install

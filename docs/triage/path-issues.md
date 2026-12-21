@@ -1,5 +1,7 @@
 # Path issues — analysis and plan
 
+Tracking issue: **#656** — aims to clear this whole cluster.
+
 Scope: the issues grouped under "Paths, image roots and sanity checks" in
 [README.md](README.md), plus the adjacent multisite (#612) and Windows
 separator (#557) reports. This is analysis and a plan, not an implementation;
@@ -58,6 +60,16 @@ cooperate already auto-fall back to the image-roots structure
 (`canUseDocRootForStructuringCacheDir()`). The plan is to stop *also*
 demanding the doc root everywhere else.
 
+**Both destination structures stay supported.** This is not negotiable
+within the plan: the nginx rules published in the README FAQ assume the
+doc-root structure, and the "Destination structure" option help recommends
+"Document root" on nginx for that reason - so there are nginx users with
+hand-written rules pinned to doc-root (see the nginx section in
+[../paths.md](../paths.md)). The plan re-anchors checks at image roots; it
+does not deprecate the doc-root structure. #614 is precisely an nginx user
+running the published rules (`xdestination=x$request_filename`) on a
+symlinked release directory.
+
 ## Plan
 
 ### Phase 0 — regression safety net (done)
@@ -87,7 +99,9 @@ Replace the doc-root membership checks that add nothing:
   log dir likewise against the content dir.
 - `WebPRealizer::getDestinationDocRoot()` (query-string and nginx
   full-path variants): accept destinations beneath the cache root / uploads
-  root, mirroring what `getDestinationNoDocRoot()` already does.
+  root, mirroring what `getDestinationNoDocRoot()` already does. The doc-root
+  *structure* itself keeps working - nginx users' hand-written rules depend
+  on it; only the check is re-anchored.
 - `Convert::findSource` + `findSourceSeparate` image-roots variant: already
   anchored at the cache root - keep.
 - `findSourceSeparate` doc-root variant: keep (inherent to the structure).
@@ -142,7 +156,7 @@ quirks are pinned.
 | --- | --- | --- |
 | #344 destination outside doc root | 1 | the pinned reject case |
 | #584 doc root does not match install | 1 | same failure, reported twice |
-| #614 symlinked release dir (realizer) | 1 | realizer anchors at cache root |
+| #614 symlinked release dir (realizer) | 1 | nginx + published README rules; realizer anchors at cache root |
 | #299 bypass request | 1 | satisfied by relaxation, no constant needed |
 | #585 Apache `Alias` | 1 | works in image-roots mode afterwards |
 | #335 symlinked wp-content, physical path | 2 | abs-path definitions |
