@@ -109,6 +109,17 @@ test('formatLibraryStatus does not adjust reconvert runs', () => {
     assert.match(text, /3 missing/);
 });
 
+test('formatLibraryStatus names the selected image types', () => {
+    const text = utils.formatLibraryStatus({
+        mode: 'reconvert',
+        imageTypes: 2,
+        counters: { converted: 1 },
+        library: { images: 5, converted: 4, missing: 1 },
+    });
+
+    assert.match(text, /Library \(PNG\): 5 images/);
+});
+
 test('formatLibraryStatus is empty without a scan', () => {
     assert.strictEqual(utils.formatLibraryStatus({}), '');
     assert.strictEqual(utils.formatLibraryStatus({ library: { images: 0 } }), '');

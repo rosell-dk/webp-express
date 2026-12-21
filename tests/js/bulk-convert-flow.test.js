@@ -21,7 +21,7 @@ const SCRIPT = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
 function makeElement() {
     return {
-        innerHTML: '',
+        _innerHTML: '',
         textContent: '',
         className: '',
         checked: true,
@@ -29,6 +29,16 @@ function makeElement() {
         childNodes: [],
         firstChild: null,
         handlers: {},
+        get innerHTML() {
+            return this._innerHTML;
+        },
+        set innerHTML(value) {
+            this._innerHTML = value;
+            if (value === '') {
+                this.childNodes = [];
+                this.firstChild = null;
+            }
+        },
         addEventListener(event, handler) {
             this.handlers[event] = handler;
         },
@@ -96,6 +106,13 @@ function createPage() {
         respond(envelope) {
             const request = requests.shift();
             assert.ok(request, 'expected a pending request');
+            request.callback(envelope);
+            return request;
+        },
+        respondTo(command, envelope) {
+            const index = requests.findIndex((request) => request.command === command);
+            assert.ok(index >= 0, 'expected a pending ' + command + ' request');
+            const request = requests.splice(index, 1)[0];
             request.callback(envelope);
             return request;
         },
@@ -277,4 +294,130 @@ test('reconvert refuses to start without an image type', () => {
 
     assert.strictEqual(page.requests.length, 0);
     assert.strictEqual(page.alerts.length, 1);
+});
+
+test('the start screen shows a description and a start button', () => {
+    const page = createPage();
+    page.window.webpexpressBulkConvert.open('convert');
+    page.respond({ success: true, data: { job: null, nonce: 'nonce-2' } });
+
+    assert.strictEqual(page.elements.bulkStartScreen.style.display, 'block');
+    assert.strictEqual(page.elements.bulkRunScreen.style.display, 'none');
+    assert.strictEqual(page.elements.bulkShortDescription.childNodes.length, 3);
+    assert.match(page.elements.bulkStartBtn.textContent, /Start bulk conversion/);
+});
+
+test('an unfinished job of the same mode offers resume or start over', () => {
+    const page = createPage();
+    page.window.webpexpressBulkConvert.open('convert');
+    page.respond({
+        success: true,
+        data: {
+            job: job({
+                status: 'paused',
+                counters: { found: 1, converted: 1, failed: 0, skipped: 0 },
+                recentResults: [{ file: 'old.jpg', success: true, original: 1000, webp: 250, message: '' }],
+            }),
+            nonce: 'nonce-2',
+        },
+    });
+
+    assert.strictEqual(page.elements.bulkInterruptedScreen.style.display, 'block');
+    assert.strictEqual(page.elements.bulkRunScreen.style.display, 'none');
+    assert.match(page.elements.bulkInterruptedText.textContent, /paused/);
+
+    page.click('bulkResumeBtn');
+    assert.strictEqual(page.requests[0].command, 'resume');
+
+    page.respondTo('resume', {
+        success: true,
+        data: { job: job({ status: 'running' }), nonce: 'nonce-3' },
+    });
+
+    // The log of the interrupted run is replayed before the resume line.
+    assert.match(page.logText(), /old\.jpg/);
+    assert.match(page.logText(), /Job was resumed by the user/);
+    assert.strictEqual(page.elements.bulkRunScreen.style.display, 'block');
+});
+
+test('an unfinished job of the other mode offers abort or close', () => {
+    const page = createPage();
+    page.window.webpexpressBulkConvert.open('convert');
+    page.respond({
+        success: true,
+        data: { job: job({ status: 'running', mode: 'reconvert' }), nonce: 'nonce-2' },
+    });
+
+    assert.strictEqual(page.elements.bulkCrossModeScreen.style.display, 'block');
+    assert.match(page.elements.bulkCrossModeText.textContent, /Bulk Reconvert/);
+    assert.strictEqual(page.elements.bulkAbortOtherBtn.textContent, 'Abort Bulk Reconvert');
+
+    page.click('bulkAbortOtherBtn');
+    assert.strictEqual(page.requests[0].command, 'reset');
+    page.respond({ success: true, data: { job: null, nonce: 'nonce-3' } });
+    assert.strictEqual(page.elements.bulkStartScreen.style.display, 'block');
+});
+
+test('a finished job opens the start screen with the last run and its log', () => {
+    const page = createPage();
+    page.window.webpexpressBulkConvert.open('convert');
+    page.respond({
+        success: true,
+        data: {
+            job: job({
+                status: 'done',
+                updated: 1700000000,
+                counters: { found: 2, converted: 2, failed: 0, skipped: 0 },
+                recentResults: [{ file: 'old.jpg', success: true, original: 1000, webp: 250, message: '' }],
+            }),
+            nonce: 'nonce-2',
+        },
+    });
+
+    assert.strictEqual(page.elements.bulkStartScreen.style.display, 'block');
+    assert.match(page.elements.bulkLastRun.textContent, /last run/);
+    assert.strictEqual(page.elements.bulkViewLastBtn.style.display, 'inline-block');
+
+    page.click('bulkViewLastBtn');
+    assert.match(page.logText(), /old\.jpg/);
+    assert.match(page.logText(), /Showing the last 1 results only/);
+    assert.strictEqual(page.elements.bulkconvertlogwrap.style.display, 'flex');
+});
+
+test('pause and resume are written to the log', () => {
+    const page = createPage();
+    page.window.webpexpressBulkConvert.open('convert');
+    page.respond({ success: true, data: { job: job({ status: 'running' }), nonce: 'nonce-2' } });
+    page.click('bulkResumeBtn');
+    page.respondTo('resume', { success: true, data: { job: job({ status: 'running' }), nonce: 'nonce-3' } });
+
+    page.click('bulkPauseResumeBtn');
+    assert.match(page.logText(), /Job was paused by the user\. Pausing after finishing the running batch/);
+    page.respondTo('pause', { success: true, data: { job: job({ status: 'paused' }), nonce: 'nonce-4' } });
+
+    page.click('bulkPauseResumeBtn');
+    assert.match(page.logText(), /Job was resumed by the user/);
+});
+
+test('abort is offered for reconvert and logged', () => {
+    const page = createPage();
+    page.window.webpexpressBulkConvert.open('reconvert');
+    page.respond({
+        success: true,
+        data: { job: job({ status: 'running', mode: 'reconvert' }), nonce: 'nonce-2' },
+    });
+    page.click('bulkResumeBtn');
+    page.respondTo('resume', {
+        success: true,
+        data: { job: job({ status: 'running', mode: 'reconvert' }), nonce: 'nonce-3' },
+    });
+
+    assert.strictEqual(page.elements.bulkAbortBtn.style.display, 'inline-block');
+    page.click('bulkAbortBtn');
+    page.respondTo('stop', {
+        success: true,
+        data: { job: job({ status: 'stopped', mode: 'reconvert' }), nonce: 'nonce-4' },
+    });
+
+    assert.match(page.logText(), /Job was cancelled by the user/);
 });

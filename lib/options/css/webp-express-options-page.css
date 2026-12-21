@@ -680,6 +680,17 @@ ul.with-bullets {
 }
 #bulkconvertcontent {
     flex: 0 0 auto;
+    min-height: 0;
+}
+.bulk-description p:first-child {
+    margin-top: 0;
+}
+#bulkMoreBtn {
+    padding: 0;
+}
+#bulkLastRun {
+    color: #50575e;
+    font-style: italic;
 }
 .bulk-progress {
     height: 10px;
@@ -707,7 +718,7 @@ ul.with-bullets {
 }
 #bulkconvertlogwrap {
     flex: 1 1 auto;
-    min-height: 120px;
+    min-height: 0;
     margin-top: 10px;
     display: flex;
     flex-direction: column;
