@@ -155,16 +155,25 @@ relocated, uploads dir reconfigured, document root changed):
   drifted and that pipeline fails ("not inside any of the allowed roots")
   without telling the admin what to do.
 
-Nothing detects the drift: `HTAccessRules::arePathsUsedInHTAccessOutdated()`
-only compares `wod-url-path`. The work:
+Nothing detects the drift today - but the detector is already half-built:
+`config.json` carries an `environment-when-config-was-saved` property with
+the `image-roots` def, the document-root availability flags and the
+`document-root` spelling at save time (written in `lib/options/submit.php`).
+Nothing reads it yet. The work:
 
-1. Detect it: compare the stored image-roots def with the freshly computed
-   one when the settings page loads (and/or on admin init) and show a notice:
-   the platform configuration has changed - re-save options and regenerate
-   the rules.
-2. Feed the image-roots def into `paths-used-in-htaccess`, so
-   `doesRewriteRulesNeedUpdate()` / `arePathsUsedInHTAccessOutdated()`
-   catch drift and regenerate the rules on the next save.
+1. Detect it: on admin requests, compare
+   `environment-when-config-was-saved` against the current environment -
+   the freshly computed `Paths::getImageRootsDef()`, the doc-root flags and
+   `$_SERVER['DOCUMENT_ROOT']`. On mismatch, show an admin notice: the
+   platform configuration has changed - re-save options and regenerate the
+   rules.
+   Note: the `document-root` entry is currently written to the wrong place
+   (`$config['document-root']` instead of
+   `$config['environment-when-config-was-saved']['document-root']`) - fix as
+   part of this phase.
+2. Complementary: feed the image-roots def into `paths-used-in-htaccess`,
+   so that a re-save also regenerates rules whose stored paths have become
+   outdated - also when the save happens for unrelated reasons.
 3. Better failure guidance on the wod side: when the stored roots reject a
    source/destination, point at the recovery (re-save options, force new
    rules) - `ImageRoot::getAbsPath()` already carries that message for the
@@ -174,6 +183,13 @@ only compares `wod-url-path`. The work:
 4. Version-driven changes to the def layout (a release changing how image
    roots are stored) go through the existing migration system, which can
    then trigger 1-2.
+
+A related idea - letting the wod scripts write their failures to a file that
+the admin side examines and displays - is recorded in `docs/future.md` as a
+future diagnostics channel. It is deliberately out of scope here: the
+environment comparison detects drift before the first failed request; the
+file would only show *which* requests failed and how often, which is
+diagnostics rather than recovery.
 
 No report covers this yet - it is preventive, noted while reviewing the
 Phase 1 work. Tracked here under #656.

@@ -130,6 +130,28 @@ step that reads the header instead of duplicating the version.
   mistakes. Documenting it is preferable to renaming runtime paths that URLs and
   self-tests depend on.
 
+## Runtime diagnostics channel (wod problem file)
+
+Idea: `webp-on-demand.php` / `webp-realizer.php` append their failures
+(source rejected, config not found, sanity check tripped, etc.) to a file in
+the WebP Express content dir, which the admin side examines and displays
+("N conversion requests failed since the config was saved; the last one was
+for /uploads/... with error X"). The wod scripts cannot bootstrap WordPress,
+so a file is the only channel back to the admin side - they already report
+to the visitor only through the short `X-WebP-Express-Error` header, which
+the admin never sees.
+
+Its role would be diagnostics, not recovery. Drift of the stored image
+roots is detected before the first failed request by comparing the
+`environment-when-config-was-saved` property in `config.json` with the
+current environment (Phase 3 of
+[triage/path-issues.md](triage/path-issues.md), #656). The file would show
+which requests failed and how often - useful for support, and for failures
+the environment comparison cannot see (permission changes, `open_basedir`
+edits, security plugins blocking the scripts). Keep it size-capped and
+self-pruning if ever implemented, and remember that the visitor-facing
+scripts must stay fast - write-and-return, no locking.
+
 ## Documentation
 
 - Keep `AGENTS.md` as the routing map; grow topic docs under `docs/`.
