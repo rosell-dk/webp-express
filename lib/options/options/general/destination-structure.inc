@@ -21,7 +21,14 @@
             '<p><span style="text-decoration:underline">Which option is best?</span><br>' .
             'Well, in most cases it does not matter. However, there are hosts out there that have set the document root up incorrectly, ' .
             'so I would generally recommend "Image roots". ' .
-            'On Nginx, I however recommend "Document root", as it requires fewer rewrite rules.</p>'
+            'On Nginx, I however recommend "Document root", as it requires fewer rewrite rules.</p>' .
+            '<p><span style="text-decoration:underline">Resilience</span><br>' .
+            'The two options are resilient to different things, as they do not depend on the same things.<br>' .
+            '"Image roots" does not rely on the document root at all, so it keeps working no matter what the document root is set to - ' .
+            'or whether it is even set up correctly.<br>' .
+            '"Document root" (when it can be used) on the other hand survives a whole-site move better, because the generated rules ' .
+            'are based on the DOCUMENT_ROOT server variable rather than absolute paths. But it is not given that a site move takes the ' .
+            'document root along. If it does not, "Image roots" is the safest bet.</p>'
         );
     ?></th>
     <td>

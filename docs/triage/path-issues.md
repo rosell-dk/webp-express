@@ -129,15 +129,26 @@ workable in image-roots mode. The caller-level tests were written red first
 (`tests/unit/ConvertRootsAnchoringTest.php`), and the pinned `SanityCheckTest`
 cases kept passing, as they test the method, not the callers.
 
-### Phase 2 — make abs-path the canonical image-root definition
+### Phase 2 — verify and pin the #335 fallback
 
-Store `abs-path` for every image root in the config/wod-options (keep
-`rel-path` as a redundancy when it is computable). This removes the rel-path
-fragility that #335 exposes (symlinked `wp-content` with a physical
-`WP_CONTENT_DIR` - the unsolved case sketched in the comments inside
-`PathHelper::getRelPathFromDocRootToDirNoDirectoryTraversalAllowed()`), and
-it is much simpler than implementing the symlink-collector sketched there.
-#305 (subfolder) already works - pinned by
+Re-scoped after review (2026-12-22): the rel-path based definitions stay the
+primary storage **on purpose**. `ImageRoot::getAbsPath()` joins the stored
+rel-path with the *current* `DOCUMENT_ROOT` at request time, so when a whole
+site moves and the document root follows it, the wod runtime self-heals along
+with everything else. Making abs-path the canonical storage would freeze the
+roots at save time and lose that resilience - rejected.
+
+What remains for #335 (symlinked `wp-content` with a physical
+`WP_CONTENT_DIR`): the fallback for exactly that case already exists - when
+a rel-path cannot be computed, the def is stored as `abs-path` and the
+destination structure auto-falls back to image-roots. Combined with the phase
+1 re-anchoring, the setup plausibly works today, and the unsolved rel-path
+puzzle in the comments inside
+`PathHelper::getRelPathFromDocRootToDirNoDirectoryTraversalAllowed()`
+(the "symlink collector") is not worth solving as long as the fallback
+works. The work: build the #335 shape in a test, find what (if anything)
+still fails on current master, fix only that, and pin the result - then
+close #335 the way #305 was. #305 (subfolder) already works - pinned by
 `PathHelperDocRootTest::testRelPathToSubfolderInstallIncludesTheSubfolder`.
 
 ### Phase 3 — recover when the platform configuration changes (image-root drift)
@@ -180,6 +191,17 @@ files** - a warning alone is not enough. The work:
    Caveat: on hosts without a real system cron, WP-Cron fires on page
    visits - that is still acceptable, since it does not require *admin*
    visits; the check is cheap and idempotent.
+   The comparison must be **structure-aware** about what actually breaks.
+   A uniform site move (the document root follows the site) leaves the
+   doc-root structure serving: the rel-path defs re-join with the new
+   document root, and the redirect-to-existing rules use the
+   `%{DOCUMENT_ROOT}` token - only the "bigger than source" regexes go
+   stale (they anchor on the absolute image-root path in *both*
+   structures; Apache forbids server variables in a CondPattern). The
+   image-roots structure additionally breaks its redirect-to-existing
+   rules, which must anchor on the absolute image-root and cache-dir
+   spellings. Both cases warrant regeneration; the notice urgency can
+   differ.
    Note: the `document-root` entry is currently written to the wrong place
    (`$config['document-root']` instead of
    `$config['environment-when-config-was-saved']['document-root']`), and
@@ -252,6 +274,35 @@ work grows beyond this.
 Low priority: these do not correspond to open reports (except #557) and the
 quirks are pinned.
 
+### Phase 6 — move-resilient image-roots rules (investigation)
+
+All three abs-anchored spots in image-roots mode have a plausible
+non-absolute design, which would make that structure resilient on both
+axes of the resilience matrix at once ([../paths.md](../paths.md)):
+
+- The **source-capture regex** could anchor on `%{REQUEST_URI}` with the
+  image root's URL prefix instead of on the absolute filesystem spelling
+  (`RewriteCond %{REQUEST_URI} (?i)(/wp-content/uploads/)(.*)(\.jpe?g|\.png)$`).
+  URL space survives moves and does not involve the document root at all.
+  (The mingled rules show that prefix-free capture works in per-dir
+  context; here the URL prefix replaces the abs prefix as the anchor that
+  separates the root from the within-root rel-path.)
+- The **cache and bigger-than-source `-f` checks** could use the
+  `%{DOCUMENT_ROOT}` token - allowed in the test-string position, the way
+  the doc-root structure already does - OR-ed with the absolute spelling:
+  `RewriteCond %{DOCUMENT_ROOT}/<content-rel>/webp-images/<root-id>/%2%3.webp -f [OR]`
+  `RewriteCond <abs-content>/webp-images/<root-id>/%2%3.webp -f`.
+  The token arm survives moves that take the document root along; the
+  absolute arm keeps working when the document root is unreliable, because
+  it was written from the WordPress paths, not from the document root.
+  Together they cover both axes, at the cost of longer rules.
+
+The disabled `replaceDocRootWithApacheTokenIfDocRootAvailable()` TODO in
+`HTAccessRules` shows the token direction was considered before. This needs
+real Apache testing (the docker environments) against the self-tests before
+adopting anything. If it works, Phase 3 becomes less urgent - after a move,
+only the abs-path-only defs (the #335 fallback) would still be frozen.
+
 ## Issue disposition
 
 | Issue | Phase | Note |
@@ -263,8 +314,9 @@ quirks are pinned.
 | #585 Apache `Alias` | 1 (closed) | works in image-roots mode |
 | #305 WP in subfolder | none (closed) | already worked, pinned by test |
 | #658 realizer converted non-uploads webp URLs in place | 1 (closed) | nginx edge case, URLs the plugin never produces; found in review, pinned by ConvertRootsAnchoringTest |
-| #335 symlinked wp-content, physical path | 2 | abs-path definitions |
+| #335 symlinked wp-content, physical path | 2 | verify the abs-path fallback works end to end, pin it; fix only what fails |
 | image-root drift after platform change | 3 | preventive - cron-based detection + automatic regeneration |
+| move-resilient image-roots rules | 6 | investigation - REQUEST_URI capture + token-OR-abs checks; would cover both resilience axes |
 | #612 multisite destination | 4 | convention decision |
 | #557 Windows separators | 5 | review with the join fix |
 

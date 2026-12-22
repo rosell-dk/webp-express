@@ -80,27 +80,80 @@ usable and `abs-path` otherwise; `ImageRoot::getAbsPath()` re-joins
 
 ## Fresh vs stored image roots
 
-The image roots in `config.json` / `wod-options.json` are a **snapshot** from
-the last settings save - and so are the `.htaccess` rules and the
-`paths-used-in-htaccess` comparison data. Two kinds of consumers:
+The image roots in `config.json` / `wod-options.json` are a snapshot from the
+last settings save - but not everything in that snapshot is equally fragile,
+and the storage form is chosen for resilience:
 
+- The def is stored as a **rel-path whenever a rel-path can be computed**.
+  `ImageRoot::getAbsPath()` joins it with the *current* `DOCUMENT_ROOT` at
+  request time - so when a whole site moves and the document root follows
+  it, the wod runtime self-heals along with everything else. This is the
+  reason rel-paths are the primary storage form; do not "canonicalize"
+  abs-paths.
+- The def is stored as an **abs-path only when no rel-path can be
+  computed** (e.g. the #335 shape: symlinked `wp-content` with a physical
+  `WP_CONTENT_DIR`, outside the document root). Such defs freeze at save
+  time and do drift on a move.
 - Everything that bootstraps WordPress recomputes the image roots at call
   time via `Paths::getImageRootsDef()` (Convert, Bulk Convert, the File
-  Manager, the log viewers). After a platform change - site moved,
-  `wp-content` relocated, uploads dir reconfigured - these paths self-heal
-  on the next request.
-- The wod runtime (`webp-on-demand.php`, `webp-realizer.php`) deliberately
-  does not bootstrap WordPress (performance), and works from the stored
-  snapshot - coherent, because the rules feeding it were written at the same
-  time. After a platform change the snapshot has drifted and that pipeline
-  fails ("not inside any of the allowed roots") without telling the admin
-  what to do. Recovery today: re-save options and force new rules. Detecting
-  the drift and improving the recovery guidance is Phase 3 of
-  [triage/path-issues.md](triage/path-issues.md).
+  Manager, the log viewers) and self-heals regardless of the stored form.
+- The **converted file locations are move-resilient in both structures** -
+  that is what the root ids are for: `webp-images/uploads/...` and
+  `webp-images/themes/...` move with the site, and the doc-root structure
+  mirrors the document-root rel-path likewise.
+- Of the rules, the converter and the realizer rules are rel-based in both
+  structures and survive a move. The **redirect-to-existing** rules survive
+  it in the doc-root structure only, where the cache check uses the
+  `%{DOCUMENT_ROOT}` token. In the image-roots structure that check must
+  be anchored on the **absolute** spelling of the image root and the cache
+  dir, because Apache does not allow server variables inside a CondPattern
+  regex (see the comment in `HTAccessRules`) - those rules need
+  regeneration after a move. The **"bigger than source"** block anchors on
+  the absolute image-root path in *both* structures and goes stale in both.
 
-When adding new consumers, prefer the fresh calculation wherever WordPress is
-available; use the stored def only in the wod runtime, and pass the same def
-through the whole request so the flow stays internally consistent.
+So a platform change spells trouble only for the pieces frozen at save
+time: abs-path-only defs, the image-roots redirect-to-existing rules, the
+bigger-than-source block and `paths-used-in-htaccess`. Detecting that
+automatically (cron) and regenerating is Phase 3 of
+[triage/path-issues.md](triage/path-issues.md) - with a structure-aware
+comparison, so that the notice reflects what actually broke.
+
+**Move resilience matrix** (a site move where the document root follows
+the site):
+
+| Piece | doc-root structure | image-roots structure |
+| --- | --- | --- |
+| Converted file locations | mirrors the document-root rel-path | root-id folders (`webp-images/uploads/...`) |
+| Stored rel-path defs | re-join with the current document root | same |
+| Converter (on-demand) rules | `%{DOCUMENT_ROOT}` / rel based | rel based, no absolute paths |
+| Realizer rules | rel based (`DESTINATIONREL`) | rel based (`WE_DESTINATION_REL_HTACCESS`) |
+| Redirect-to-existing rules | `%{DOCUMENT_ROOT}` token | absolute anchored (Apache forbids server variables in a CondPattern) |
+| "Bigger than source" block | absolute anchored | absolute anchored |
+
+That is only half the picture. Resilience has two axes, and the structures
+win on different ones:
+
+- **Document-root reliability** (misconfigured, `Alias`ed, symlinked, or
+  changed without the site - the reality behind the #656 reports):
+  **image-roots** is the resilient one. It does not depend on the document
+  root at all, while the doc-root structure cannot even be used and falls
+  back. This is why image-roots is the default on Apache
+  (`Config.php`: `PlatformInfo::isNginx() ? 'doc-root' : 'image-roots'`).
+- **Uniform site moves** (the document root follows): the **doc-root
+  structure** is the resilient one, as the matrix shows. But it is not
+  given that a site move takes the document root along - and when it does
+  not, image-roots degrades the most gracefully, because its converter and
+  realizer chains are rel based, so delivery falls back to PHP instead of
+  breaking.
+
+Neither option dominates. Phase 3 regenerates whatever a change left
+stale, and Phase 6 of the plan investigates making the image-roots rules
+themselves move-resilient - which would make that structure resilient on
+both axes at once.
+
+When adding new consumers, prefer the fresh calculation wherever WordPress
+is available; use the stored def only in the wod runtime, and pass the same
+def through the whole request so the flow stays internally consistent.
 
 ## `.htaccess` generation (`HTAccessRules`)
 
@@ -118,6 +171,13 @@ the **unresolved** spelling of the document root (so symlinked doc roots keep
 working in the rules). It untrails the substituted doc root at the join and
 on an exact match, but never touches a filesystem root (`/`, `C:\`), which
 already ends in its separator.
+
+Note that the "bigger than source" check is the one absolute-anchored block
+that is emitted in doc-root mode too - Apache forbids server variables in a
+CondPattern, so its regex cannot use the `%{DOCUMENT_ROOT}` token either.
+That is also why the image-roots-mode redirect-to-existing regex must embed
+the absolute image-root spelling: it captures the within-root rel-path, and
+there is no token form available for that position.
 
 Afterwards the paths are converted to forward slashes (#512) and escaped for
 Apache with `escapePathForHTAccess()` (spaces, #634). Mingled mode redirects
