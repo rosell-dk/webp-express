@@ -269,6 +269,26 @@ class ConvertRootsAnchoringTest extends TestCase
         $this->assertFalse($source);
     }
 
+    public function testFindSourceMingledRejectsWebpNextToNonUploadsSource()
+    {
+        // Per the destination-folder semantics, mingling applies to the uploads
+        // folder only. A webp requested next to a source in another root is not
+        // a mingled destination - the old code accepted it when the source
+        // existed and would have created the webp right next to that source.
+        file_put_contents($this->docRoot . '/inside.jpg', 'x');
+
+        $source = ConvertHelperIndependent::findSource(
+            $this->docRoot . '/inside.jpg.webp',
+            'mingled',
+            'append',
+            'doc-root',
+            $this->contentDir,
+            $this->imageRoots()
+        );
+
+        $this->assertFalse($source);
+    }
+
     // ------------------------------------------------------------------
     //  WebPRealizer::getDestinationDocRoot() - the nginx full-path variant
     // ------------------------------------------------------------------

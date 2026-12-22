@@ -379,28 +379,48 @@ class ConvertHelperIndependent
     }
 
     /**
-     * Find source corresponding to destination (mingled)
+     * Find source corresponding to a mingled destination.
      * Returns false if not found. Otherwise returns path to source
      *
-     * The mingled destination is not tied to the destination structure - it is simply
-     * the source with ".webp" appended. The checks are therefore anchored at the
-     * image roots / cache root rather than the document root (#656).
+     * This is a *trial* run on the destination whenever the "mingled" destination-folder
+     * option is set - it is not only called with actually mingled destinations.
+     * The option applies to the uploads folder only (see the help text for the
+     * destination-folder option): a webp for an uploads image is stored next to
+     * the original (its destination is simply the source path with ".webp" appended
+     * or replacing the extension), while webps for images in other roots are stored
+     * in the cache folder like the "separate" option.
+     *
+     * So: when the destination is actually mingled, the mapping back to the source
+     * does not involve the destination structure at all (which is why this method
+     * ignores it). When it instead is a cache-style destination - or a path that is
+     * neither - the trial fails: the source derived from it either does not exist or
+     * is not beneath an image root, and the caller (findSource) falls back to
+     * findSourceSeparate(), which knows the destination structure. A destination
+     * outside the uploads folder and the cache is therefore not treated as mingled,
+     * even if a source happens to exist next to it - only the uploads folder is
+     * mingled, per the option semantics.
+     *
+     * The checks are anchored at the uploads root, the cache root and the image
+     * roots rather than at the document root (#656). $destinationExt decides
+     * whether ".webp" was appended to the source filename or replaced it.
      *
      * @param  string  $destination             Path to destination file (does not have to exist)
-     * @param  string  $destinationExt          Extension ('append' or 'set')
-     * @param  string  $destinationStructure    "doc-root" or "image-roots"
+     * @param  string  $destinationExt           Extension ('append' or 'set')
      * @param  string  $webExpressContentDirAbs
-     * @param  ImageRoots  $imageRoots          An image roots object
+     * @param  ImageRoots  $imageRoots           An image roots object
      *
      * @return string|false   Returns path to source, if found. If not - or a path is not sane, false is returned
      */
-    private static function findSourceMingled($destination, $destinationExt, $destinationStructure, $webExpressContentDirAbs, $imageRoots)
+    private static function findSourceMingled($destination, $destinationExt, $webExpressContentDirAbs, $imageRoots)
     {
         try {
 
-            // The destination roots: the uploads folder (mingled destinations
-            // live there) and the cache root. The uploads root must exist; the
-            // cache root may not exist yet on a fresh install.
+            // The destination roots: the uploads folder (the only folder the
+            // mingled option applies to) and the cache root. The uploads root
+            // must exist; the cache root may not exist yet on a fresh install.
+            // A cache-style destination is accepted here so that the trial can
+            // fail naturally on the source-existence check below - and the
+            // caller falls back to findSourceSeparate().
             $destinationRoots = [];
             try {
                 $destinationRoots[] = $imageRoots->byId('uploads')->getAbsPath();
@@ -435,8 +455,9 @@ class ConvertHelperIndependent
                 }
             }
 
-            // The source is beneath one of the image roots, or the destination
-            // was not a mingled destination after all.
+            // The source derived above must exist and be beneath one of the
+            // image roots. If it does not, the destination was not actually
+            // mingled (it was cache-style, or something else entirely).
             $sourceRoots = [];
             foreach ($imageRoots->getArray() as $imageRoot) {
                 try {
@@ -475,12 +496,14 @@ class ConvertHelperIndependent
 
             if ($destinationStructure == 'doc-root' && $destinationFolder != 'mingled') {
                 // The separate doc-root structure needs the document root to map a
-                // destination back to its source, so anchor there. The mingled
-                // destination is simply the source with ".webp" appended and is
-                // anchored at the image roots instead (#656).
+                // destination back to its source, so anchor there (#656).
                 $destination = SanityCheck::absPathIsInDocRoot($destination);
             } else {
-                // The following will fail if path contains directory traversal. TODO: Is that ok?
+                // With the mingled option, the destination is tried the mingled
+                // way first and then, as a fallback, by findSourceSeparate() -
+                // which applies its own document-root check below for the
+                // doc-root structure. (The absPath check will fail if the path
+                // contains directory traversal. TODO: Is that ok?)
                 $destination = SanityCheck::absPath($destination);
             }
 
@@ -489,7 +512,7 @@ class ConvertHelperIndependent
         }
 
         if ($destinationFolder == 'mingled') {
-            $result = self::findSourceMingled($destination, $destinationExt, $destinationStructure, $webExpressContentDirAbs, $imageRoots);
+            $result = self::findSourceMingled($destination, $destinationExt, $webExpressContentDirAbs, $imageRoots);
             if ($result === false) {
                 $result = self::findSourceSeparate($destination, $destinationStructure, $webExpressContentDirAbs, $imageRoots);
             }

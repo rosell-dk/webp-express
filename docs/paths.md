@@ -170,6 +170,25 @@ Consequences for the code:
 - The nginx docker environment (`docker/nginx-fpm-php8.3-dev/nginx.conf`)
   mirrors the README rules and is the place to test these flows.
 
+URL shapes on nginx: Alter HTML always produces **cache URLs** for
+non-uploads images - even when the mingled option is on - because
+`Paths::destinationRoot()` only takes the mingled branch for the uploads
+root (uploads images get `uploads/...logo.jpg.webp`, theme images get
+`wp-content/webp-express/webp-images/doc-root/wp-content/themes/.../logo.jpg.webp`).
+Those cache URLs match the published realizer location and are handled by
+the mingled trial failing over to the separate handler - they work
+unchanged. The one URL shape the plugin never generates is the
+source-spelling webp for a non-uploads image (`/wp-content/themes/.../logo.jpg.webp`);
+before the #656 re-anchoring, the realizer converted those on nginx and
+stored the webp in the wrong folder (#658) - now they 404, as they should.
+Note that the `enable-redirection-to-webp-realizer` option (which gates
+the realizer rules in the `.htaccess` and is validated by the realizer
+script) is not what protects or exposes nginx: the script skips that
+validation when the server software is nginx, because the nginx rules are
+hand-written and cannot be gated by plugin options. On Apache/nginx
+hybrids (e.g. WP Engine) the validation does apply, so the option must be
+enabled there.
+
 ## Runtime entry points (`WodConfigLoader` and subclasses)
 
 `wod/webp-on-demand.php`, `wod2/...` and the realizer do not bootstrap

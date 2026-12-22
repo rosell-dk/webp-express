@@ -163,17 +163,23 @@ nothing reads it yet. And the sibling snapshot at the config root,
 `paths-used-in-htaccess` (currently only `wod-url-path`), is already compared
 against fresh values by the "Wordpress paths have changed" warning on the
 options page (`lib/options/page-messages.php`). Both are save-time
-snapshots; the drift display already exists and only needs widening. The
-work:
+snapshots; the drift display already exists and only needs widening.
 
-1. Detect it: on admin requests, compare the two save-time snapshots -
+The requirements for this phase: discovery must be **automatic** (a
+periodic cron check - not something the admin triggers by visiting the
+options page), and recovery must **regenerate the config and the .htaccess
+files** - a warning alone is not enough. The work:
+
+1. Detect it automatically: a recurring WP-Cron event (daily, scheduled on
+   activation / migration) compares the two save-time snapshots -
    `environment-when-config-was-saved` and `paths-used-in-htaccess` -
    against the current environment (the freshly computed
    `Paths::getImageRootsDef()`, the doc-root flags,
-   `$_SERVER['DOCUMENT_ROOT']`, `Paths::getWodUrlPath()`). On mismatch,
-   show an admin notice: the platform configuration has changed - re-save
-   options and regenerate the rules. (The options-page warning remains the
-   detailed per-property display.)
+   `$_SERVER['DOCUMENT_ROOT']`, `Paths::getWodUrlPath()`), and stores the
+   result in an option so the options page can display the details.
+   Caveat: on hosts without a real system cron, WP-Cron fires on page
+   visits - that is still acceptable, since it does not require *admin*
+   visits; the check is cheap and idempotent.
    Note: the `document-root` entry is currently written to the wrong place
    (`$config['document-root']` instead of
    `$config['environment-when-config-was-saved']['document-root']`), and
@@ -181,7 +187,23 @@ work:
    placements are deferred to the next forced config migration
    ([todos/013](../todos/013-config-file-debt.md)) - until then the drift
    check must read both placements tolerantly.
-2. Complementary: feed the image-roots def into `paths-used-in-htaccess`,
+2. Recover by regenerating, not by nagging: on a mismatch, run the same
+   code path as a settings save with forced rules
+   (`Config::saveConfigurationAndHTAccess()`), so that `config.json`,
+   `wod-options` and the `.htaccess` files are regenerated together and
+   stay internally consistent. When the recovery changes the structure
+   choice (e.g. the document root stopped cooperating, so the destination
+   structure falls back to image-roots), reuse the existing
+   move-webp-files logic (added with `b807acc`) so already-converted files
+   land in the new layout. Guardrails: if the fresh environment is
+   unhealthy or a write fails, keep the existing config and rules
+   untouched and fall back to notifying; record the event in an option so
+   an admin notice (and, if feasible, an email) states what happened - on
+   success ("platform change detected - config and rules were
+   regenerated") as well as on failure ("platform change detected - could
+   not regenerate, please re-save settings"). Decision point: whether
+   auto-regeneration should be possible to disable (default: on).
+3. Complementary: feed the image-roots def into `paths-used-in-htaccess`,
    so that a re-save also regenerates rules whose stored paths have become
    outdated - also when the save happens for unrelated reasons. Beware:
    `arePathsUsedInHTAccessOutdated2()` and the warning loop in
@@ -189,13 +211,14 @@ work:
    config, so a newly added property is never detected as missing - extend
    both to treat a missing property as outdated, the way
    `doesRewriteRulesNeedUpdate()` already does for its properties.
-3. Better failure guidance on the wod side: when the stored roots reject a
+4. Better failure guidance on the wod side: when the stored roots reject a
    source/destination, point at the recovery (re-save options, force new
    rules) - `ImageRoot::getAbsPath()` already carries that message for the
    unresolvable-rel-path case; extend it to the membership rejections. Keep
    the visitor-facing `X-WebP-Express-Error` header short and log the
-   guidance.
-4. Version-driven changes to the def layout (a release changing how image
+   guidance. This matters most for the case where item 2 failed to
+   regenerate.
+5. Version-driven changes to the def layout (a release changing how image
    roots are stored) go through the existing migration system, which can
    then trigger 1-2.
 
@@ -239,8 +262,9 @@ quirks are pinned.
 | #299 bypass request | 1 (closed) | satisfied by relaxation, no constant needed |
 | #585 Apache `Alias` | 1 (closed) | works in image-roots mode |
 | #305 WP in subfolder | none (closed) | already worked, pinned by test |
+| #658 realizer converted non-uploads webp URLs in place | 1 (closed) | nginx edge case, URLs the plugin never produces; found in review, pinned by ConvertRootsAnchoringTest |
 | #335 symlinked wp-content, physical path | 2 | abs-path definitions |
-| image-root drift after platform change | 3 | preventive - snapshot vs fresh, detection + recovery |
+| image-root drift after platform change | 3 | preventive - cron-based detection + automatic regeneration |
 | #612 multisite destination | 4 | convention decision |
 | #557 Windows separators | 5 | review with the join fix |
 
