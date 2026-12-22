@@ -78,6 +78,30 @@ Image root definitions in the config carry `rel-path` when the doc root is
 usable and `abs-path` otherwise; `ImageRoot::getAbsPath()` re-joins
 `DOCUMENT_ROOT` (untrailed) with the rel-path at runtime.
 
+## Fresh vs stored image roots
+
+The image roots in `config.json` / `wod-options.json` are a **snapshot** from
+the last settings save - and so are the `.htaccess` rules and the
+`paths-used-in-htaccess` comparison data. Two kinds of consumers:
+
+- Everything that bootstraps WordPress recomputes the image roots at call
+  time via `Paths::getImageRootsDef()` (Convert, Bulk Convert, the File
+  Manager, the log viewers). After a platform change - site moved,
+  `wp-content` relocated, uploads dir reconfigured - these paths self-heal
+  on the next request.
+- The wod runtime (`webp-on-demand.php`, `webp-realizer.php`) deliberately
+  does not bootstrap WordPress (performance), and works from the stored
+  snapshot - coherent, because the rules feeding it were written at the same
+  time. After a platform change the snapshot has drifted and that pipeline
+  fails ("not inside any of the allowed roots") without telling the admin
+  what to do. Recovery today: re-save options and force new rules. Detecting
+  the drift and improving the recovery guidance is Phase 3 of
+  [triage/path-issues.md](triage/path-issues.md).
+
+When adding new consumers, prefer the fresh calculation wherever WordPress is
+available; use the stored def only in the wod runtime, and pass the same def
+through the whole request so the flow stays internally consistent.
+
 ## `.htaccess` generation (`HTAccessRules`)
 
 In image-roots mode, absolute paths appear in exactly three places, all

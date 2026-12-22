@@ -140,7 +140,45 @@ it is much simpler than implementing the symlink-collector sketched there.
 #305 (subfolder) already works - pinned by
 `PathHelperDocRootTest::testRelPathToSubfolderInstallIncludesTheSubfolder`.
 
-### Phase 3 — reconcile the multisite destination convention
+### Phase 3 — recover when the platform configuration changes (image-root drift)
+
+The image roots in `config.json` / `wod-options.json` are a snapshot from the
+last settings save - and so are the `.htaccess` rules. The two consumers
+behave differently after a platform change (site moved, `wp-content`
+relocated, uploads dir reconfigured, document root changed):
+
+- Everything that bootstraps WordPress recomputes the image roots at call
+  time (`Paths::getImageRootsDef()`) and self-heals.
+- The wod runtime (`webp-on-demand`, `webp-realizer`) deliberately does not
+  bootstrap WordPress, and works from the stored snapshot - coherent as long
+  as the rules were written at the same time. After a change the snapshot has
+  drifted and that pipeline fails ("not inside any of the allowed roots")
+  without telling the admin what to do.
+
+Nothing detects the drift: `HTAccessRules::arePathsUsedInHTAccessOutdated()`
+only compares `wod-url-path`. The work:
+
+1. Detect it: compare the stored image-roots def with the freshly computed
+   one when the settings page loads (and/or on admin init) and show a notice:
+   the platform configuration has changed - re-save options and regenerate
+   the rules.
+2. Feed the image-roots def into `paths-used-in-htaccess`, so
+   `doesRewriteRulesNeedUpdate()` / `arePathsUsedInHTAccessOutdated()`
+   catch drift and regenerate the rules on the next save.
+3. Better failure guidance on the wod side: when the stored roots reject a
+   source/destination, point at the recovery (re-save options, force new
+   rules) - `ImageRoot::getAbsPath()` already carries that message for the
+   unresolvable-rel-path case; extend it to the membership rejections. Keep
+   the visitor-facing `X-WebP-Express-Error` header short and log the
+   guidance.
+4. Version-driven changes to the def layout (a release changing how image
+   roots are stored) go through the existing migration system, which can
+   then trigger 1-2.
+
+No report covers this yet - it is preventive, noted while reviewing the
+Phase 1 work. Tracked here under #656.
+
+### Phase 4 — reconcile the multisite destination convention
 
 Pick one convention for `sites/<id>` in the cache path:
 `Paths::destinationRoot()` appends it (#510) while the conversion pipeline
@@ -148,7 +186,7 @@ strips it (#612 pin). Decide, migrate if needed, update the pin in
 `DestinationConsistencyTest`. Coordinates with #593/#478 if the multisite
 work grows beyond this.
 
-### Phase 4 — Windows and prefix-matching polish
+### Phase 5 — Windows and prefix-matching polish
 
 - Teach the `fixAbsPathToUseUnresolvedDocRoot()` join about
   `DIRECTORY_SEPARATOR` (the pinned Windows backslash gap).
@@ -171,8 +209,9 @@ quirks are pinned.
 | #585 Apache `Alias` | 1 (closed) | works in image-roots mode |
 | #305 WP in subfolder | none (closed) | already worked, pinned by test |
 | #335 symlinked wp-content, physical path | 2 | abs-path definitions |
-| #612 multisite destination | 3 | convention decision |
-| #557 Windows separators | 4 | review with the join fix |
+| image-root drift after platform change | 3 | preventive - snapshot vs fresh, detection + recovery |
+| #612 multisite destination | 4 | convention decision |
+| #557 Windows separators | 5 | review with the join fix |
 
 ## Verification strategy
 
