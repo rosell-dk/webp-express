@@ -1,0 +1,50 @@
+# 013 — Config file debt: changes deferred to the next forced config migration
+
+**Priority:** P1
+**Status:** open
+**Type:** code, docs
+**Opened:** 2026-12-22
+
+## Problem
+
+`config.json` has structural placements that are wrong. Each of them alone is
+not worth forcing a config migration (`WEBPEXPRESS_MIGRATION_VERSION` is 18;
+a bump runs a migration on every install at once), so they are deliberately
+deferred and batched into the next migration that is forced for other
+reasons. Until that happens, new code must tolerate the current placements.
+
+## The deferred list
+
+Execute all of these in the next forced config migration (and keep this list
+growing with future structural config changes instead of forcing immediate
+migrations):
+
+1. **Move `document-root` into `environment-when-config-was-saved`.** It
+   describes the save-time environment and belongs in that group, but it is
+   currently written to the config's top level
+   (`lib/options/submit.php` writes `$config['document-root']` instead of
+   `$config['environment-when-config-was-saved']['document-root']`). The
+   drift check planned in
+   [../triage/path-issues.md](../triage/path-issues.md) (Phase 3, #656) must
+   read both placements until the migration has run.
+2. **Move `paths-used-in-htaccess` into `environment-when-config-was-saved`
+   as well.** It is the same kind of save-time snapshot (what the
+   `.htaccess` rules embed), compared against fresh values by
+   `HTAccessRules::arePathsUsedInHTAccessOutdated2()` and by the
+   "Wordpress paths have changed" warning in `lib/options/page-messages.php`.
+   Update the three code sites together: the write in
+   `Config::saveConfigurationFile()`, and the two reads.
+
+## Rules for the ledger
+
+- Read tolerantly, write the new layout: any code that starts consuming
+  these properties before the migration must handle the old placement.
+- A migration batching these entries moves the values (not just re-writes
+  them), so drift checks keep working across the update.
+- Do not add items here that change behaviour - this ledger is only for
+  structure and placement.
+
+## Links
+
+- #656 and [../triage/path-issues.md](../triage/path-issues.md) — the
+  drift-recovery work that made these placements matter.

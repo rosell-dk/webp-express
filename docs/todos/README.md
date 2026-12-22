@@ -35,6 +35,7 @@ work needs a decision record.
 | [010](010-test-vs-tests-naming.md) | P2 | `test/` vs `tests/` naming | decided | docs |
 | [011](011-own-simple-html-dom.md) | P2 | Own the `simple_html_dom` dependency (#531, #630) | open | code, investigate |
 | [012](012-bulk-convert-job-engine.md) | P0 | Bulk Convert job engine: pagination, resume, reconvert | decided | code |
+| [013](013-config-file-debt.md) | P1 | Config file debt: changes deferred to the next forced config migration | open | code, docs |
 
 ## Template
 

@@ -239,6 +239,10 @@ These are tracked in `docs/todos/` and explained in `docs/future.md`:
 - `composer.json` says MIT, the plugin header says GPL2, and `LICENSE` is GPLv3
   (todo 005).
 - `tests/` (development) versus `test/` (runtime fixtures) (todo 010).
+- In `config.json`, `document-root` is written to the top level instead of
+  inside `environment-when-config-was-saved`, and `paths-used-in-htaccess`
+  sits at the root too (todo 013). Both are deferred to the next forced
+  config migration; read tolerantly until then.
 
 ## For AI agents
 

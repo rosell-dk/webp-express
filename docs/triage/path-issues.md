@@ -155,25 +155,40 @@ relocated, uploads dir reconfigured, document root changed):
   drifted and that pipeline fails ("not inside any of the allowed roots")
   without telling the admin what to do.
 
-Nothing detects the drift today - but the detector is already half-built:
-`config.json` carries an `environment-when-config-was-saved` property with
-the `image-roots` def, the document-root availability flags and the
-`document-root` spelling at save time (written in `lib/options/submit.php`).
-Nothing reads it yet. The work:
+Nothing detects the drift today - but the pieces of a detector are already
+there. `config.json` carries an `environment-when-config-was-saved` property
+with the `image-roots` def, the document-root availability flags and the
+`document-root` spelling at save time (written in `lib/options/submit.php`) -
+nothing reads it yet. And the sibling snapshot at the config root,
+`paths-used-in-htaccess` (currently only `wod-url-path`), is already compared
+against fresh values by the "Wordpress paths have changed" warning on the
+options page (`lib/options/page-messages.php`). Both are save-time
+snapshots; the drift display already exists and only needs widening. The
+work:
 
-1. Detect it: on admin requests, compare
-   `environment-when-config-was-saved` against the current environment -
-   the freshly computed `Paths::getImageRootsDef()`, the doc-root flags and
-   `$_SERVER['DOCUMENT_ROOT']`. On mismatch, show an admin notice: the
-   platform configuration has changed - re-save options and regenerate the
-   rules.
+1. Detect it: on admin requests, compare the two save-time snapshots -
+   `environment-when-config-was-saved` and `paths-used-in-htaccess` -
+   against the current environment (the freshly computed
+   `Paths::getImageRootsDef()`, the doc-root flags,
+   `$_SERVER['DOCUMENT_ROOT']`, `Paths::getWodUrlPath()`). On mismatch,
+   show an admin notice: the platform configuration has changed - re-save
+   options and regenerate the rules. (The options-page warning remains the
+   detailed per-property display.)
    Note: the `document-root` entry is currently written to the wrong place
    (`$config['document-root']` instead of
-   `$config['environment-when-config-was-saved']['document-root']`) - fix as
-   part of this phase.
+   `$config['environment-when-config-was-saved']['document-root']`), and
+   `paths-used-in-htaccess` sits at the config root as well. Both
+   placements are deferred to the next forced config migration
+   ([todos/013](../todos/013-config-file-debt.md)) - until then the drift
+   check must read both placements tolerantly.
 2. Complementary: feed the image-roots def into `paths-used-in-htaccess`,
    so that a re-save also regenerates rules whose stored paths have become
-   outdated - also when the save happens for unrelated reasons.
+   outdated - also when the save happens for unrelated reasons. Beware:
+   `arePathsUsedInHTAccessOutdated2()` and the warning loop in
+   `page-messages.php` only compare properties that exist in the *old*
+   config, so a newly added property is never detected as missing - extend
+   both to treat a missing property as outdated, the way
+   `doesRewriteRulesNeedUpdate()` already does for its properties.
 3. Better failure guidance on the wod side: when the stored roots reject a
    source/destination, point at the recovery (re-save options, force new
    rules) - `ImageRoot::getAbsPath()` already carries that message for the
