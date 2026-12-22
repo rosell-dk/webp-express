@@ -129,7 +129,7 @@ workable in image-roots mode. The caller-level tests were written red first
 (`tests/unit/ConvertRootsAnchoringTest.php`), and the pinned `SanityCheckTest`
 cases kept passing, as they test the method, not the callers.
 
-### Phase 2 — verify and pin the #335 fallback
+### Phase 2 — verify and pin the #335 fallback (done)
 
 Re-scoped after review (2026-12-22): the rel-path based definitions stay the
 primary storage **on purpose**. `ImageRoot::getAbsPath()` joins the stored
@@ -138,17 +138,24 @@ site moves and the document root follows it, the wod runtime self-heals along
 with everything else. Making abs-path the canonical storage would freeze the
 roots at save time and lose that resilience - rejected.
 
-What remains for #335 (symlinked `wp-content` with a physical
-`WP_CONTENT_DIR`): the fallback for exactly that case already exists - when
-a rel-path cannot be computed, the def is stored as `abs-path` and the
-destination structure auto-falls back to image-roots. Combined with the phase
-1 re-anchoring, the setup plausibly works today, and the unsolved rel-path
-puzzle in the comments inside
-`PathHelper::getRelPathFromDocRootToDirNoDirectoryTraversalAllowed()`
-(the "symlink collector") is not worth solving as long as the fallback
-works. The work: build the #335 shape in a test, find what (if anything)
-still fails on current master, fix only that, and pin the result - then
-close #335 the way #305 was. #305 (subfolder) already works - pinned by
+Verified 2026-12-22 (`tests/unit/SymlinkedContentDirTest.php`, run in
+Docker/Linux): the #335 shape works end to end on current master. No
+rel-path can be computed for the physical dirs, so `canUseDocRootForRelPaths()`
+is false, every image-root def falls back to `abs-path`, and the structure
+falls back to image-roots - also when the config still says doc-root, the
+`.htaccess` generation honors it. The PHP chain accepts sources spelled
+through the symlink against the physical roots (the membership checks
+expand symlinks), so converting and serving on demand works.
+
+One degradation is pinned rather than fixed: the generated rules anchor on
+the physical spelling, which cannot match the symlink-spelled
+`REQUEST_FILENAME` - so direct `.htaccess` delivery never fires on this
+setup and every image is served by the PHP converter. Lifting that is the
+phase 6 investigation (URL-anchored capture), which would benefit every
+image-roots setup, not just this one. #335 closed. The "symlink collector"
+sketched in the comments inside
+`PathHelper::getRelPathFromDocRootToDirNoDirectoryTraversalAllowed()` is
+not needed. #305 (subfolder) already works - pinned by
 `PathHelperDocRootTest::testRelPathToSubfolderInstallIncludesTheSubfolder`.
 
 ### Phase 3 — recover when the platform configuration changes (image-root drift)
@@ -314,7 +321,7 @@ only the abs-path-only defs (the #335 fallback) would still be frozen.
 | #585 Apache `Alias` | 1 (closed) | works in image-roots mode |
 | #305 WP in subfolder | none (closed) | already worked, pinned by test |
 | #658 realizer converted non-uploads webp URLs in place | 1 (closed) | nginx edge case, URLs the plugin never produces; found in review, pinned by ConvertRootsAnchoringTest |
-| #335 symlinked wp-content, physical path | 2 | verify the abs-path fallback works end to end, pin it; fix only what fails |
+| #335 symlinked wp-content, physical path | 2 (closed) | the abs-path fallback works; verified and pinned; known degradation noted (phase 6) |
 | image-root drift after platform change | 3 | preventive - cron-based detection + automatic regeneration |
 | move-resilient image-roots rules | 6 | investigation - REQUEST_URI capture + token-OR-abs checks; would cover both resilience axes |
 | #612 multisite destination | 4 | convention decision |

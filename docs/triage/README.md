@@ -57,11 +57,14 @@ paths over the server's document root.
 Analysis and plan: [path-issues.md](path-issues.md). Tracking issue: **#656**,
 which aims to clear this whole cluster (and #612/#557 alongside it).
 Path-handling mechanics: [../paths.md](../paths.md). Phase 0 (the regression
-safety net) and Phase 1 (re-anchoring the conversion-time checks at image
-roots) have landed; #344, #584, #585, #614, #299, #305 and #658 are closed.
+safety net), Phase 1 (re-anchoring the conversion-time checks at image
+roots) and Phase 2 (verifying and pinning the #335 fallback) have landed;
+#344, #584, #585, #614, #299, #305, #335 and #658 are closed. The original
+cluster is fully cleared - what remains of the plan is preventive work
+(drift recovery, phase 3), the multisite convention (#612, phase 4),
+Windows polish (#557, phase 5) and the move-resilient-rules investigation
+(phase 6).
 
-- **#335** symlinked `wp-content` plus physical `WP_CONTENT_DIR` (phase 2 of
-  the plan: store abs-path as the canonical image-root definition)
 - **image-root drift** (no issue - preventive, phase 3 of the plan: a
   periodic cron check discovers that the platform configuration changed
   since the config was saved, and the config and `.htaccess` rules are

@@ -351,6 +351,7 @@ Each of these is pinned by a test; change it deliberately and flip the pin.
 | `tests/unit/SanityCheckTest.php` | the lexical checks + the `absPathIsInDocRoot` matrix (accepts, skips, rejects - the #344/#584/#614 behaviour) |
 | `tests/unit/SanityCheckFilesInRootsTest.php` | `absFileInOneOfTheseRoots` and `filePathWithinOneOfTheseRoots`, including symlink spellings and traversal |
 | `tests/unit/ConvertRootsAnchoringTest.php` | the #656 re-anchoring end to end: converting, log naming and the realizer all accept paths beneath the image roots / cache root when the document root does not match the install - and still reject paths outside them |
+| `tests/unit/SymlinkedContentDirTest.php` | the #335 shape (symlinked `wp-content`, physical `WP_CONTENT_DIR`): abs-path defs, image-roots structure fallback, symlink-spelled sources accepted - and the pinned degradation that the rules cannot match the symlink spelling |
 | `tests/unit/HTAccessRulesTest.php` | which rules embed absolute paths (and that mingled rules embed none), escaping, the index-dir rules |
 | `tests/unit/DestinationConsistencyTest.php` | destination agreement across the option matrix, trailing-slash doc roots, the multisite `sites/<id>` convention |
 
