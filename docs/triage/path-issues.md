@@ -202,8 +202,19 @@ files** - a warning alone is not enough. The work:
    *any* failure, because the drift-shaped ones cannot be enumerated
    reliably (the "document root is no longer available" failure, for
    example, is a plain exception thrown before the config is even located -
-   found by testing exactly that scenario). The flag lives in the plugin
-   dir, so it can be planted even then, and it is only written when
+   found by testing exactly that scenario). The flag lives in the WebP
+   Express content dir (wp-content/webp-express) - never inside the plugin
+   dir, where security plugins would flag an unexpected file in their
+   integrity checks. When the failure happened before the content dir was
+   located (for example when the document root itself became unavailable),
+   it is found by inspection instead
+   (`PathHelper::guessWebPExpressContentDir()`: the plugin dir is
+   [wp-content]/plugins/webp-express, and the content dir is only returned
+   when a "webp-express" folder verifiably exists two levels up) - and when
+   even that cannot safely establish it, no file is written anywhere: the
+   daily check covers the recovery (a moved plugin dir must never result in
+   writes to a folder that should not be written to). The flag is only
+   written when
    missing, so request storms cannot cause write storms. The next *page
    visit* consumes the flag and runs the check **directly** - deliberately
    not via a scheduled cron event, because WP-Cron's visit-triggered spawn

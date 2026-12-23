@@ -95,4 +95,43 @@ class PathHelperTest extends TestCase
         $this->assertSame('/', PathHelper::fixAbsPathToUseUnresolvedDocRoot('/'));
         $this->assertSame($this->root, PathHelper::fixAbsPathToUseUnresolvedDocRoot($this->root));
     }
+
+    // ---- guessWebPExpressContentDir ----
+
+    public function testGuessContentDirFindsItWhenTheFolderIsThere()
+    {
+        // normal layout: [wp-content]/plugins/webp-express
+        $wpContent = $this->root . '/the-content';
+        $pluginDir = $wpContent . '/plugins/webp-express';
+        mkdir($wpContent . '/webp-express', 0777, true);
+        mkdir($pluginDir, 0777, true);
+
+        try {
+            $this->assertSame(
+                $wpContent . '/webp-express',
+                PathHelper::guessWebPExpressContentDir($pluginDir)
+            );
+        } finally {
+            rmdir($pluginDir);
+            rmdir($wpContent . '/plugins');
+            rmdir($wpContent . '/webp-express');
+            rmdir($wpContent);
+        }
+    }
+
+    public function testGuessContentDirAbandonsWhenTheFolderIsNotThere()
+    {
+        // e.g. the plugin dir was configured to live outside wp-content.
+        // Nothing must be returned - writing two levels up would risk
+        // landing in a folder that should not be written to (#659).
+        $pluginDir = $this->root . '/plugins/webp-express';
+        mkdir($pluginDir, 0777, true);
+
+        try {
+            $this->assertNull(PathHelper::guessWebPExpressContentDir($pluginDir));
+        } finally {
+            rmdir($pluginDir);
+            rmdir($this->root . '/plugins');
+        }
+    }
 }

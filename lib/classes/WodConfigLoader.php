@@ -79,27 +79,47 @@ class WodConfigLoader
      * document root became unavailable or moved, the image roots moved, or
      * the rules were written for a different setup. The next WordPress
      * request (any page visit - no admin login needed) consumes the flag and
-     * pulls the platform-change check forward; the check itself decides
-     * whether anything is actually wrong, so a flag planted by a crafted
-     * request is harmless - it costs one cheap comparison.
+     * runs the platform-change check; the check itself decides whether
+     * anything is actually wrong, so a flag planted by a crafted request is
+     * harmless - it costs one cheap comparison.
      *
-     * The flag lives in the plugin dir (not the config dir), so that it can
-     * also be planted when the failure happened before the WebP Express
-     * content dir was located - for example when the document root itself
-     * became unavailable. The plugin dir is derivable from __DIR__ alone.
+     * The flag is planted in the WebP Express content dir
+     * (wp-content/webp-express) - never inside the plugin dir, where security
+     * plugins would flag an unexpected file in their integrity checks. When
+     * the failure happened before the content dir was located (for example
+     * when the document root itself became unavailable), it is found by
+     * inspection instead (PathHelper::guessWebPExpressContentDir) - and when
+     * even that cannot safely establish it, the mission is abandoned: no file
+     * is written anywhere, and the daily platform-change check covers the
+     * recovery.
      *
      * The flag is only written when missing, so request storms cannot cause
      * write storms.
      *
-     * @param  string  $flagDir  (optional) Override the flag dir (used by tests)
+     * @param  mixed    $contentDirOverride   (optional) A string to pretend the
+     *                                        content dir was located here; null to
+     *                                        pretend it was NOT located (used by
+     *                                        tests). Default: use the located dir.
+     * @param  string   $pluginDirOverride    (optional) Pretend the plugin dir is
+     *                                        here, for the fallback inspection
+     *                                        (used by tests)
      */
-    protected static function plantRecoveryFlag($flagDir = null)
+    protected static function plantRecoveryFlag($contentDirOverride = false, $pluginDirOverride = null)
     {
-        if (is_null($flagDir)) {
-            // The plugin dir (same spelling as WEBPEXPRESS_PLUGIN_DIR on the WordPress side)
-            $flagDir = dirname(dirname(__DIR__));
+        if ($contentDirOverride === false) {
+            $flagDir = self::$webExpressContentDirAbs;
+        } else {
+            $flagDir = $contentDirOverride;
         }
-        $flagFile = rtrim($flagDir, '/') . '/platform-change.flag';
+        if (is_null($flagDir)) {
+            $pluginDir = is_null($pluginDirOverride) ? dirname(dirname(__DIR__)) : $pluginDirOverride;
+            $flagDir = PathHelper::guessWebPExpressContentDir($pluginDir);
+        }
+        if (is_null($flagDir)) {
+            // Abandon: the content dir could not be safely established
+            return;
+        }
+        $flagFile = rtrim($flagDir, '/\\') . '/platform-change.flag';
         if (!@file_exists($flagFile)) {
             @file_put_contents($flagFile, time());
         }

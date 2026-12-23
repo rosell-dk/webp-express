@@ -242,20 +242,69 @@ class EnvironmentCheckTest extends TestCase
     //  The recovery flag
     // ------------------------------------------------------------------
 
-    public function testPlantRecoveryFlagWritesWhenMissing()
+    public function testPlantRecoveryFlagInContentDirWhenLocated()
     {
-        $flagDir = rtrim(sys_get_temp_dir(), '/') . '/we-flag-' . uniqid();
-        mkdir($flagDir, 0777, true);
+        $contentDir = rtrim(sys_get_temp_dir(), '/') . '/we-flag-' . uniqid();
+        mkdir($contentDir . '/webp-express', 0777, true);
 
         try {
-            TestableWodConfigLoader::plantRecoveryFlagForTest($flagDir);
+            TestableWodConfigLoader::plantRecoveryFlagForTest($contentDir . '/webp-express');
 
-            $this->assertFileExists($flagDir . '/platform-change.flag');
-            $content = file_get_contents($flagDir . '/platform-change.flag');
+            $this->assertFileExists($contentDir . '/webp-express/platform-change.flag');
+            $content = file_get_contents($contentDir . '/webp-express/platform-change.flag');
             $this->assertMatchesRegularExpression('/^\d+$/', $content);   // a timestamp
         } finally {
-            @unlink($flagDir . '/platform-change.flag');
-            @rmdir($flagDir);
+            @unlink($contentDir . '/webp-express/platform-change.flag');
+            @rmdir($contentDir . '/webp-express');
+            @rmdir($contentDir);
+        }
+    }
+
+    public function testPlantRecoveryFlagByInspectionWhenContentDirNotLocated()
+    {
+        // e.g. the document root became unavailable: the failure happened
+        // before the WebP Express content dir was located. The flag then
+        // lands in the content dir found by inspection from the plugin dir.
+        $base = rtrim(sys_get_temp_dir(), '/') . '/we-flag-' . uniqid();
+        $wpContent = $base . '/wp-content';
+        $pluginDir = $wpContent . '/plugins/webp-express';
+        mkdir($wpContent . '/webp-express', 0777, true);
+        mkdir($pluginDir, 0777, true);
+
+        try {
+            // null = pretend the content dir was NOT located (see the helper)
+            TestableWodConfigLoader::plantRecoveryFlagForTest(null, $pluginDir);
+
+            $this->assertFileExists($wpContent . '/webp-express/platform-change.flag');
+            $this->assertFileDoesNotExist($wpContent . '/platform-change.flag');
+        } finally {
+            @unlink($wpContent . '/webp-express/platform-change.flag');
+            @rmdir($wpContent . '/webp-express');
+            @rmdir($pluginDir);
+            @rmdir($wpContent . '/plugins');
+            @rmdir($wpContent);
+            @rmdir($base);
+        }
+    }
+
+    public function testPlantRecoveryFlagAbandonsWhenContentDirCannotBeSafelyEstablished()
+    {
+        // The plugin dir can be configured to live outside wp-content. When
+        // no "webp-express" folder is verifiably there, nothing must be
+        // written anywhere (#659).
+        $base = rtrim(sys_get_temp_dir(), '/') . '/we-flag-' . uniqid();
+        $pluginDir = $base . '/plugins/webp-express';
+        mkdir($pluginDir, 0777, true);
+
+        try {
+            TestableWodConfigLoader::plantRecoveryFlagForTest(null, $pluginDir);
+
+            $this->assertFileDoesNotExist($base . '/platform-change.flag');
+            $this->assertFileDoesNotExist($base . '/webp-express/platform-change.flag');
+        } finally {
+            @rmdir($pluginDir);
+            @rmdir($base . '/plugins');
+            @rmdir($base);
         }
     }
 
@@ -263,26 +312,27 @@ class EnvironmentCheckTest extends TestCase
     {
         // Only written when missing - failing request storms must not
         // cause write storms (#659)
-        $flagDir = rtrim(sys_get_temp_dir(), '/') . '/we-flag-' . uniqid();
-        mkdir($flagDir, 0777, true);
-        file_put_contents($flagDir . '/platform-change.flag', '12345');
+        $contentDir = rtrim(sys_get_temp_dir(), '/') . '/we-flag-' . uniqid();
+        mkdir($contentDir . '/webp-express', 0777, true);
+        file_put_contents($contentDir . '/webp-express/platform-change.flag', '12345');
 
         try {
-            TestableWodConfigLoader::plantRecoveryFlagForTest($flagDir);
-            TestableWodConfigLoader::plantRecoveryFlagForTest($flagDir);
+            TestableWodConfigLoader::plantRecoveryFlagForTest($contentDir . '/webp-express');
+            TestableWodConfigLoader::plantRecoveryFlagForTest($contentDir . '/webp-express');
 
-            $this->assertSame('12345', file_get_contents($flagDir . '/platform-change.flag'));
+            $this->assertSame('12345', file_get_contents($contentDir . '/webp-express/platform-change.flag'));
         } finally {
-            @unlink($flagDir . '/platform-change.flag');
-            @rmdir($flagDir);
+            @unlink($contentDir . '/webp-express/platform-change.flag');
+            @rmdir($contentDir . '/webp-express');
+            @rmdir($contentDir);
         }
     }
 }
 
 class TestableWodConfigLoader extends \WebPExpress\WodConfigLoader
 {
-    public static function plantRecoveryFlagForTest($flagDir)
+    public static function plantRecoveryFlagForTest($contentDirOverride = null, $pluginDirOverride = null)
     {
-        parent::plantRecoveryFlag($flagDir);
+        parent::plantRecoveryFlag($contentDirOverride, $pluginDirOverride);
     }
 }

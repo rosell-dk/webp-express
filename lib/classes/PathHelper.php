@@ -46,6 +46,35 @@ class PathHelper
     }
 
     /**
+     * Find the WebP Express content dir by inspection, without WordPress.
+     *
+     * In every normal layout, the plugin dir is [wp-content]/plugins/webp-express,
+     * so the wp-content dir is two levels up, and the WebP Express content dir
+     * is the "webp-express" folder inside it. The plugin dir can however be
+     * configured to live elsewhere, so the folder is only returned when it
+     * verifiably exists - writing into a folder that merely happens to be two
+     * levels up could land somewhere that should not be written to. Callers
+     * must abandon when this returns null (the daily platform-change check
+     * covers the recovery then).
+     *
+     * Used by the conversion scripts, which cannot locate the content dir
+     * through the configuration in the situations where they need it most -
+     * for example when the document root itself became unavailable (#659).
+     *
+     * @param  string  $pluginDir   The WebP Express plugin dir
+     *
+     * @return  string|null   The WebP Express content dir, or null when it
+     *                       could not be safely established
+     */
+    public static function guessWebPExpressContentDir($pluginDir) {
+        $guessedContentDir = dirname(dirname($pluginDir)) . '/webp-express';
+        if (@is_dir($guessedContentDir)) {
+            return $guessedContentDir;
+        }
+        return null;
+    }
+
+    /**
      * When the rewrite rules are using the absolute dir, the rewrite rules does not work if that dir
      * is outside document root. This poses a problem if some part of the document root has been symlinked.
      *

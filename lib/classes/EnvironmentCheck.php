@@ -353,25 +353,23 @@ class EnvironmentCheck
      *
      * - Lazily schedules the daily platform-change check, so that existing
      *   installations get it without a migration bump.
-     * - Consumes the recovery flag planted by the conversion scripts when a
-     *   delivery request failed (usually drift) and runs the check directly.
-     *   It deliberately does NOT schedule a cron event for this: WP-Cron's
-     *   visit-triggered spawn is a non-blocking loopback request, which fails
-     *   silently on many hosts (found by testing - an event sat due in the
-     *   list for ten minutes without a single page visit firing it). Running
-     *   the check here costs a few milliseconds when nothing has changed,
-     *   and a few seconds for the unlucky visitor whose request performs an
-     *   actual recovery - acceptable for something that happens once per
-     *   platform change. No admin login is needed at any point.
+     * - The flag lives in the WebP Express content dir (wp-content/webp-express)
+     *   - never inside the plugin dir, where security plugins would flag an
+     *   unexpected file in their integrity checks. The scripts that failed
+     *   before locating the content dir through the configuration plant it
+     *   there by inspection (PathHelper::guessWebPExpressContentDir) - or not
+     *   at all, when even that cannot safely establish the folder (moved
+     *   plugin dir). Whichever way it was planted, it is in this folder, so
+     *   one check here covers it (file_exists resolves symlinks, so the
+     *   possibly-resolved spelling the scripts used does not matter).
+     *   No flag planted: the daily overdue-fallback covers the recovery.
      * - Fallback for the daily check: when the recurring event is more than
      *   an hour overdue (which means the spawn is not working on this host),
      *   run the check here too and reschedule, so the daily cadence is kept
      *   without depending on the spawn.
-     * - The flag lives in the plugin dir (WEBPEXPRESS_PLUGIN_DIR), because
-     *   the scripts must be able to plant it even when the failure happened
-     *   before the WebP Express content dir was located. The check itself
-     *   decides whether anything is actually wrong, so a flag planted by a
-     *   crafted request is harmless (it only costs one cheap comparison).
+     * - The check itself decides whether anything is actually wrong, so a
+     *   flag planted by a crafted request is harmless (it only costs one
+     *   cheap comparison).
      */
     public static function maybeScheduleCheck() {
         if (!function_exists('wp_next_scheduled')) {
@@ -383,13 +381,11 @@ class EnvironmentCheck
             $next = time();
         }
 
-        if (defined('WEBPEXPRESS_PLUGIN_DIR')) {
-            $flagFile = rtrim(WEBPEXPRESS_PLUGIN_DIR, '/') . '/platform-change.flag';
-            if (@file_exists($flagFile)) {
-                @unlink($flagFile);
-                self::runCheckAndRecover();
-                return;
-            }
+        $flagFile = Paths::getWebPExpressContentDirAbs() . '/platform-change.flag';
+        if (@file_exists($flagFile)) {
+            @unlink($flagFile);
+            self::runCheckAndRecover();
+            return;
         }
 
         // WP-Cron fallback: on hosts where the spawn does not work, the daily
