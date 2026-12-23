@@ -819,6 +819,11 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 * Gd converter now supports lossless encoding on PHP 8.1+ (and falls back to lossy, with a warning, instead of failing when lossless is not supported)
 * New notification after updating: when Gd can encode lossless WebP on your system, WebP Express suggests enabling PNG conversion (if you only convert JPEGs) or reconverting existing PNGs (if Gd is first in the converter stack). The notification can be dismissed
 
+= 0.25.20 =
+(released 23 Dec 2026)
+* Bugfix: Some hosts disables "getmypid" and 0.25.19 introduced a dependency on it. Created workaround when getmyip is not available. Thanks to @sergeymirza2md for reporting
+* Security: Added certificate validation in the Wpc and Ewww converters 
+
 = 0.25.19 =
 (released 14 Dec 2026)
 * Updated the bundled webp-convert library to 2.9.8. All bundled cwebp binaries are replaced with 1.6.0 builds, which are not affected by CVE-2023-4863 and CVE-2023-1999. Thanks to wynot for reporting the flagged files on the Wordpress support forum
@@ -846,6 +851,6 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 For older releases, see changelog.txt
 
 == Upgrade Notice ==
-= 0.25.19 =
-* Replaces all bundled cwebp binaries with builds not affected by CVE-2023-4863 and CVE-2023-1999. Provided a lot of other bug fixes (see changelog)
+= 0.25.20 =
+* Two minor fixes (a bug and security fix). By the way, stay tuned - I have been quite active working on old standing issues. A major stability release is scheduled for 5th of January 2027
 
