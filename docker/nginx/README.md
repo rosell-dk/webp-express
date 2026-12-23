@@ -1,4 +1,4 @@
-# nginx + PHP-FPM 8.3 - development
+# nginx
 
 See [../README.md](../README.md) for the shared instructions.
 

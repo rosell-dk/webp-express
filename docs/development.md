@@ -53,19 +53,22 @@ composer install --no-dev --optimize-autoloader
 
 ## Docker test environments
 
-`docker/` contains ready-made WordPress environments: Apache + PHP 8.3 (dev),
-Apache + PHP 8.3 (prerelease, for testing the plugin as a zip), and
-nginx + PHP-FPM 8.3 (dev). They need only Docker Desktop, and the dev ones
-mount this repository as the plugin, so edits are live.
+`docker/` contains ready-made WordPress environments, named after the aspect
+each one focuses on: `dev` (Apache + PHP 8.3, the plugin bind-mounted),
+`release-test` (Apache, for testing the plugin as a zip), `nginx` (nginx +
+PHP-FPM, the nginx rewrite rules) and the eight `multisite-*` scenario
+environments from the #612 analysis. They need only Docker Desktop, and the
+dev ones mount this repository as the plugin, so edits are live.
 
 ```powershell
-cd docker\apache-php83-dev
+cd docker\dev
 Copy-Item .env.example .env    # first time only
 docker compose up -d
 ```
 
-Open http://localhost:8080 (nginx dev is on 8082, prerelease on 8081). Each
-environment also has an on-demand WP-CLI service, useful for testing the CLI:
+Open http://localhost:8080 (nginx is on 8082, release-test on 8081, the
+multisite scenarios on 8090-8097). Each environment also has an on-demand
+WP-CLI service, useful for testing the CLI:
 
 ```powershell
 docker compose run --rm cli wp webp-express convert --help

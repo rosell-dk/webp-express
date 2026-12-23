@@ -4,19 +4,22 @@ Development-only. These environments are **not** part of the plugin and are
 excluded from the release artifact (`scripts/sync-to-svn.ps1` skips this
 folder).
 
-They give you a real WordPress to develop and test against, without touching
+Each environment is named after the **single aspect** it focuses on. They
+give you a real WordPress to develop and test against, without touching
 your machine's PHP, Apache or MySQL setup.
 
-| Folder | Stack | URL | Purpose |
-| --- | --- | --- | --- |
-| `apache-php83-dev` | Apache + PHP 8.3 | http://localhost:8080 | Everyday development. The plugin checkout is bind-mounted into WordPress. |
-| `apache-php83-prerelease` | Apache + PHP 8.3 | http://localhost:8081 | Final check before a release. Nothing is mounted: install the plugin as a zip, like a real user. |
-| `nginx-fpm-php8.3-dev` | nginx + PHP-FPM 8.3 | http://localhost:8082 | Development on nginx, including the nginx rewrite rules. |
+| Folder | Aspect | URL |
+| --- | --- | --- |
+| `dev` | Everyday development (Apache + PHP 8.3). The plugin checkout is bind-mounted into WordPress. | http://localhost:8080 |
+| `release-test` | Final check before a release (Apache + PHP 8.3). Nothing is mounted: install the plugin as a zip, like a real user. | http://localhost:8081 |
+| `nginx` | Development on nginx, including the nginx rewrite rules. | http://localhost:8082 |
+| `multisite-*` (8) | The full multisite scenario matrix, see below. | http://localhost:8090-8097 |
 
-The dev environments mount this repository into
-`wp-content/plugins/webp-express`, so edits are live immediately (just reload
-the page). The prerelease environment has no mount on purpose - it tests what
-users actually download.
+(`php56` is planned as a fourth base environment.)
+
+The folders were renamed from the longer earlier names (`apache-php83-dev`,
+`apache-php83-prerelease`, `nginx-fpm-php8.3-dev`) - each keeps its compose
+project name, so existing installations and their volumes carry over.
 
 ## Requirements
 
@@ -26,7 +29,7 @@ WordPress or database is needed.
 ## Starting an environment
 
 ```powershell
-cd docker\apache-php83-dev
+cd docker\dev
 Copy-Item .env.example .env    # first time only
 docker compose up -d
 ```
@@ -64,9 +67,9 @@ docker compose run --rm cli wp webp-express flushwebp
 ```
 
 The cli service is built from `cli/Dockerfile` (the official CLI image plus
-the `imagemagick` package): its bundled `imagick` extension ships without the
-JPEG delegate, which would silently disable JPEG quality detection - and with
-it "auto quality" and `auto-limit-headroom`.
+the `imagemagick` package): its bundled `imagick` extension ships without
+the JPEG delegate, which would silently disable JPEG quality detection - and
+with it "auto quality" and `auto-limit-headroom`.
 
 In the prerelease environment, WP-CLI is handy for installing the zip:
 
@@ -75,12 +78,110 @@ docker compose cp ..\..\webp-express.zip wordpress:/tmp/webp-express.zip
 docker compose run --rm cli wp plugin install /tmp/webp-express.zip --force
 ```
 
+## The multisite scenario matrix
+
+The eight `multisite-*` environments cover the full matrix that the
+multisite destination analysis (#612) found relevant - note that the
+**activation mode** matters more for the path bugs than the subdirectory /
+subdomain difference (the uploads layout `sites/<id>` is identical in both;
+the difference is only URL/domain handling):
+
+| Folder | Install | Activation | Destination structure | Port |
+| --- | --- | --- | --- | --- |
+| `multisite-subdir-network-imageroots` | subdirectory | network | image-roots | 8090 |
+| `multisite-subdir-network-docroot` | subdirectory | network | doc-root | 8091 |
+| `multisite-subdir-persite-imageroots` | subdirectory | per-site | image-roots | 8092 |
+| `multisite-subdir-persite-docroot` | subdirectory | per-site | doc-root | 8093 |
+| `multisite-subdomain-network-imageroots` | subdomain | network | image-roots | 8094 |
+| `multisite-subdomain-network-docroot` | subdomain | network | doc-root | 8095 |
+| `multisite-subdomain-persite-imageroots` | subdomain | per-site | image-roots | 8096 |
+| `multisite-subdomain-persite-docroot` | subdomain | per-site | doc-root | 8097 |
+
+All eight share their build and their scripts through `multisite-shared/`.
+The site URL of a scenario is `http://localhost:<port>` - the host-mapped
+port is part of the site URL, so browsing works directly and nothing
+redirects to a hostname that only resolves inside the docker network:
+
+- subdirectory scenarios: `http://localhost:<port>`, sub-sites at
+  `/site2`, `/site3`
+- subdomain scenarios: `http://localhost:<port>` (main site), sub-sites at
+  `http://site2.localhost:<port>` - browsers resolve `*.localhost` to the
+  loopback address, so no hosts-file entries are needed
+
+### Setting up a scenario
+
+```powershell
+cd docker\multisite-subdir-network-imageroots
+Copy-Item .env.example .env    # first time only
+docker compose up -d
+# wait a moment for the first boot (wp-config generation), then:
+docker compose run --rm cli sh /var/www/html/wp-content/plugins/webp-express/docker/multisite-shared/setup.sh
+```
+
+The setup is idempotent: it installs WordPress multisite, creates the
+sub-sites (site2, site3), activates the plugin (network-wide or per-site,
+as the scenario dictates), saves the plugin settings through the plugin's
+own save path (`Config::saveConfigurationAndHTAccess` with forced rules -
+exactly like a real settings save, in the right blog context), places test
+images (the same-named file in every site - the collision probe) and
+converts them in each site's own context, like the upload hook does.
+
+Two docker gotchas are handled by the scripts (they cost real debugging
+time, so they are documented here for the future):
+
+- the modern WordPress image **evals** `WORDPRESS_CONFIG_EXTRA` at runtime
+  instead of baking it into wp-config.php, so the cli service needs the same
+  multisite constants as the web container - otherwise `is_multisite()` is
+  false in the CLI context and every multisite WP-CLI command fails;
+- the `.htaccess` writer does not create missing directories, so the
+  scenario's configure step creates the content and cache dirs first,
+  exactly like the options page does in a real install.
+
+Admin: `admin` / `admin` (created by setup.sh, not stored in this repository).
+
+### Verifying a scenario (automated test)
+
+```powershell
+docker compose run --rm cli wp eval-file /var/www/html/wp-content/plugins/webp-express/docker/multisite-shared/verify.php
+```
+
+The script asserts the **desired** conventions from the #612 analysis
+against hardcoded expectations (an oracle independent of the plugin's own
+path calculations): converted sub-site images land at `sites/<id>` paths,
+the deletion hook removes the delivered webp, requests are served directly
+by the rules, and same-named uploads of two sub-sites stay distinct. It
+exits non-zero on failure, so it is automatable: before the phase 4 fix the
+image-roots scenarios fail it (reproducing the four consequence cases) and
+the doc-root scenarios pass (validating the immunity analysis) - after the
+fix, all eight pass.
+
+### How these scenarios are meant to be automated
+
+The preferred way to test plugin behaviour that depends on a **real web
+server and real rewrites** (`.htaccess` rules, `REQUEST_FILENAME`, direct
+delivery vs PHP fallback) is exactly this shape: a deterministic docker
+environment plus a script that asserts filesystem state and real HTTP
+responses, exiting non-zero on failure. The PHPUnit suite (and the standard
+WordPress unit-test setup) run in a CLI process without a web server, so
+they cannot cover the delivery layer at all - which is where the path bugs
+live. The two layers complement each other:
+
+- PHPUnit (`composer test`): pure logic, path calculations, config - fast,
+  runs everywhere.
+- docker scenarios + verify scripts: activation modes, multisite, delivery,
+  headers, rules - slower, needs Docker.
+
+Because each scenario is `docker compose up` + one command, wiring them
+into CI later is trivial (a GitHub Actions workflow running compose + the
+verify script per scenario). There is no CI yet (todo 002 / docs/future.md).
+
 ## Credentials
 
 `DB_PASSWORD` and `DB_ROOT_PASSWORD` live in each environment's `.env`, which
-is gitignored. `.env.example` has placeholder values. The values must match the
-existing Docker volumes: once the database is initialized, changing them breaks
-the connection (fix: `docker compose down -v`, or edit the database).
+is gitignored. `.env.example` has placeholder values. The values must match
+the existing Docker volumes: once the database is initialized, changing them
+breaks the connection (fix: `docker compose down -v`, or edit the database).
 
 The WordPress admin account is created in the browser on first install - pick
-your own. It is not stored in this repository.
+your own. It is not stored in this repository. (In the multisite scenarios,
+setup.sh creates `admin` / `admin`.)

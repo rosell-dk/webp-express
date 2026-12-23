@@ -230,7 +230,7 @@ Consequences for the code:
   that way (`WebPRealizer::getDestinationDocRoot()`) is gated by
   `absPathIsInDocRoot` - the anchor behind #614, which is exactly an nginx
   user running the README rules on a symlinked release directory.
-- The nginx docker environment (`docker/nginx-fpm-php8.3-dev/nginx.conf`)
+- The nginx docker environment (`docker/nginx/nginx.conf`)
   mirrors the README rules and is the place to test these flows.
 
 URL shapes on nginx: Alter HTML always produces **cache URLs** for

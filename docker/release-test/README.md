@@ -1,4 +1,4 @@
-# Apache PHP 8.3 - prerelease
+# release-test
 
 See [../README.md](../README.md) for the shared instructions.
 

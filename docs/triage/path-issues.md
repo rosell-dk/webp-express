@@ -308,13 +308,43 @@ diagnostics rather than recovery.
 No report covers this yet - it is preventive, noted while reviewing the
 Phase 1 work. Tracked here under #656.
 
-### Phase 4 — reconcile the multisite destination convention
+### Phase 4 — reconcile the multisite destination convention (analyzed; #612)
 
-Pick one convention for `sites/<id>` in the cache path:
-`Paths::destinationRoot()` appends it (#510) while the conversion pipeline
-strips it (#612 pin). Decide, migrate if needed, update the pin in
-`DestinationConsistencyTest`. Coordinates with #593/#478 if the multisite
-work grows beyond this.
+Analysis posted on #612 (2026-12-23). The root cause: the uploads image root
+is the only context-dependent image root - `wp_upload_dir()` includes
+`sites/<id>` for the current blog - and its consumers either freeze it at
+save time (rules, wod def) or recompute it fresh in the current blog
+(upload/delete hooks, Bulk, result URLs, purge). Consequences: in
+network-activated + image-roots mode, sub-site conversions land at a path
+nobody delivers from (dead duplicates, every first delivery via PHP) and
+deletions miss the delivered files (orphans - the original report); in
+per-site activation, all sub-sites share `webp-images/uploads/<rel>` and
+same-named uploads overwrite each other across sites. The doc-root
+structure and mingled are immune (no `wp_upload_dir` involved).
+
+The convention is settled: **the cache path must contain `sites/<id>` for
+sub-sites**. The mechanism: on multisite, the uploads image root is always
+the *main* uploads dir, so `sites/<id>` flows through the relative path -
+which makes `destinationRoot`'s #510 append agree by construction, and
+leaves the network-mode rules and stored def correct as they are. The
+remaining work: make `getImageRootsDef()` (and the fresh consumers) use
+the main uploads root on multisite; bake `sites/<id>` into the per-site
+`.htaccess` cache-check when its anchor dir is a sub-site uploads dir;
+align the deletion hook, Bulk and purge paths; update the
+`DestinationConsistencyTest` multisite pin.
+
+Before any of that: build the multisite test environments. Done and
+live-validated (2026-12-23, #660): the eight scenario folders
+`docker/multisite-{subdir,subdomain}-{network,persite}-{imageroots,docroot}`
+(ports 8090-8097, all sharing `docker/multisite-shared/`). Four scenario
+shapes booted end to end: the doc-root one passes all 11 verify checks
+(validating the immunity analysis), the image-roots ones fail exactly the
+checks that reproduce the four consequence cases - the phase 4 definition
+of done is: those checks turn green without breaking the doc-root 11. A
+small hardening candidate surfaced while booting: `HTAccess::saveRules`
+could create the cache dir before writing its rules (a first save via
+CLI/API otherwise silently drops them; the browser flow is unaffected
+because the options page creates the dir first).
 
 ### Phase 5 — Windows and prefix-matching polish
 
@@ -371,7 +401,7 @@ only the abs-path-only defs (the #335 fallback) would still be frozen.
 | #335 symlinked wp-content, physical path | 2 (closed) | the abs-path fallback works; verified and pinned; known degradation noted (phase 6) |
 | image-root drift after platform change | 3 (#659, closed) | detection on any page visit + automatic regeneration; live-tested |
 | move-resilient image-roots rules | 6 | investigation - REQUEST_URI capture + token-OR-abs checks; would cover both resilience axes |
-| #612 multisite destination | 4 | convention decision |
+| #612 multisite destination | 4 | analyzed (#612 comment); convention settled (sites/&lt;id&gt; in path, main-uploads root); environments before the fix |
 | #557 Windows separators | 5 | review with the join fix |
 
 ## Verification strategy

@@ -1,4 +1,4 @@
-# Apache PHP 8.3 - development
+# dev
 
 See [../README.md](../README.md) for the shared instructions.
 

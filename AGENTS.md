@@ -31,7 +31,7 @@ compile or bundle step.
 | `test/` | Image fixtures used at **runtime** by self-tests and debug links. Do not delete. | yes |
 | `tests/` | PHPUnit unit tests. Development only. | no |
 | `scripts/` | Development-only helpers: `sync-to-svn.ps1` mirrors the source into the WordPress.org SVN working copy, `copy-wcfm.ps1` copies a webp-convert-filemanager build into `lib/wcfm/`. Both are dry-run by default and never commit. | no |
-| `docker/` | Development-only Docker environments (Apache/PHP 8.3 dev, Apache prerelease, nginx/PHP-FPM dev) with an on-demand WP-CLI service. See `docker/README.md`. | no |
+| `docker/` | Development-only Docker test environments, named after the aspect each focuses on (`dev`, `release-test`, `nginx`, plus the eight `multisite-*` scenario environments) with an on-demand WP-CLI service. See `docker/README.md`. | no |
 | `vendor/` | Committed runtime Composer packages. Do not hand-edit. | yes |
 | `docs/` | Developer documentation, including the topic docs listed below. | no |
 | `assets/` | WordPress.org directory artwork (banner, icon, screenshots). | not inside the plugin |
@@ -221,6 +221,7 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
 | `docs/publishing-linux.md` | only when publishing from Linux; may be stale |
 | `docs/regex.md` | changing the URL/HTML regexes used for rewriting |
 | `docs/paths.md` | touching anything that handles absolute paths, `DOCUMENT_ROOT`, image roots or the sanity checks |
+| `docker/README.md` | verifying against a real WordPress (rewrite rules, direct delivery, multisite): the `dev`/`release-test`/`nginx` environments and the eight multisite scenarios |
 | `docs/future.md` | packaging, CI and structure ideas; not yet implemented |
 | `docs/todos/README.md` | internal engineering decisions, in priority order |
 | `docs/triage/README.md` | the GitHub issue queue: priorities, clusters and dispositions |
