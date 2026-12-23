@@ -23,10 +23,12 @@ migrations):
    describes the save-time environment and belongs in that group, but it is
    currently written to the config's top level
    (`lib/options/submit.php` writes `$config['document-root']` instead of
-   `$config['environment-when-config-was-saved']['document-root']`). The
-   drift check planned in
-   [../triage/path-issues.md](../triage/path-issues.md) (Phase 3, #656) must
-   read both placements until the migration has run.
+   `$config['environment-when-config-was-saved']['document-root']`).
+   Update: since the #659 work, new saves write the entry *inside* the group
+   (the save funnel stamps a fresh environment group on every save); the
+   migration therefore only needs to move the legacy top-level values.
+   The drift check reads both placements tolerantly until the migration
+   has run.
 2. **Move `paths-used-in-htaccess` into `environment-when-config-was-saved`
    as well.** It is the same kind of save-time snapshot (what the
    `.htaccess` rules embed), compared against fresh values by

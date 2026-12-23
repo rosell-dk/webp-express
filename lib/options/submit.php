@@ -701,18 +701,9 @@ if ($sanitized['force'] || HTAccessRules::doesRewriteRulesNeedUpdate($config)) {
     Config::runAndStoreCapabilityTests($config);
 }
 
-
-$config['environment-when-config-was-saved'] = [
-    'doc-root-available' => PathHelper::isDocRootAvailable(),
-    'doc-root-resolvable' => PathHelper::isDocRootAvailableAndResolvable(),
-    'doc-root-usable-for-structuring' => Paths::canUseDocRootForRelPaths(),
-    'image-roots' => Paths::getImageRootsDef(),
-    'document-root' => null,
-];
-
-if (PathHelper::isDocRootAvailable()) {
-    $config['document-root'] = $_SERVER['DOCUMENT_ROOT'];
-}
+// PS: The "environment-when-config-was-saved" group is stamped by
+// Config::saveConfigurationFile() (on every save, including the ones made
+// by migrations and the platform-change recovery - #659).
 
 // SAVE!
 // -----

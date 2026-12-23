@@ -113,10 +113,13 @@ and the storage form is chosen for resilience:
 
 So a platform change spells trouble only for the pieces frozen at save
 time: abs-path-only defs, the image-roots redirect-to-existing rules, the
-bigger-than-source block and `paths-used-in-htaccess`. Detecting that
-automatically (cron) and regenerating is Phase 3 of
-[triage/path-issues.md](triage/path-issues.md) - with a structure-aware
-comparison, so that the notice reflects what actually broke.
+bigger-than-source block and `paths-used-in-htaccess`. Discovering that
+automatically and regenerating is Phase 3 of
+[triage/path-issues.md](triage/path-issues.md) (#659, done): the
+conversion scripts plant a recovery flag on delivery failures, the next
+page visit runs the check directly, and a daily cron baseline covers hosts
+with a working spawn - the comparison is location-based and reports
+human-readable root causes.
 
 **Move resilience matrix** (a site move where the document root follows
 the site):

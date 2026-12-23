@@ -73,3 +73,12 @@ add_filter('wp_delete_file', array('\WebPExpress\HandleDeleteFileHook', 'deleteA
 add_action('webp_express_task_bulk_update_dummy_files', array('\WebPExpress\BiggerThanSourceDummyFilesBulk', 'updateStatus'), 10, 0);
 add_action('webp_express_task_regenerate_config', array('\WebPExpress\Config', 'regenerateConfig'), 10, 0);
 add_action('webp_express_task_regenerate_config_and_htaccess', array('\WebPExpress\Config', 'regenerateConfigAndHtaccessFiles'), 10, 0);
+// The platform-change check runs daily via WP-Cron where the spawn works,
+// and is pulled forward (run directly) by EnvironmentCheck::maybeScheduleCheck()
+// when the conversion scripts have planted the recovery flag - see #659
+add_action('webp_express_task_platform_change_check', array('\WebPExpress\EnvironmentCheck', 'runCheckAndRecover'), 10, 0);
+
+// Lazy-schedule the platform-change check on every request (front-end included -
+// recovery must not rely on admin logins) and pull it forward when the
+// conversion scripts have planted the recovery flag (#659)
+add_action('init', array('\WebPExpress\EnvironmentCheck', 'maybeScheduleCheck'), 10, 0);

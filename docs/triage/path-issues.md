@@ -158,7 +158,9 @@ sketched in the comments inside
 not needed. #305 (subfolder) already works - pinned by
 `PathHelperDocRootTest::testRelPathToSubfolderInstallIncludesTheSubfolder`.
 
-### Phase 3 — recover when the platform configuration changes (image-root drift)
+### Phase 3 — recover when the platform configuration changes (image-root drift) (done)
+
+Tracking issue: **#659** (objective + technical analysis).
 
 The image roots in `config.json` / `wod-options.json` are a snapshot from the
 last settings save - and so are the `.htaccess` rules. The two consumers
@@ -188,17 +190,40 @@ periodic cron check - not something the admin triggers by visiting the
 options page), and recovery must **regenerate the config and the .htaccess
 files** - a warning alone is not enough. The work:
 
-1. Detect it automatically: a recurring WP-Cron event (daily, scheduled on
-   activation / migration) compares the two save-time snapshots -
-   `environment-when-config-was-saved` and `paths-used-in-htaccess` -
-   against the current environment (the freshly computed
-   `Paths::getImageRootsDef()`, the doc-root flags,
+1. Detect it automatically: a recurring WP-Cron event (daily) compares the two
+   save-time snapshots - `environment-when-config-was-saved` and
+   `paths-used-in-htaccess` - against the current environment (the freshly
+   computed `Paths::getImageRootsDef()`, the doc-root flags,
    `$_SERVER['DOCUMENT_ROOT']`, `Paths::getWodUrlPath()`), and stores the
    result in an option so the options page can display the details.
+   Discovery must not rely on admin logins: scheduling happens lazily on
+   every WordPress request (hooked to `init`). On low-admin sites the
+   conversion scripts plant a recovery flag when a delivery request fails -
+   *any* failure, because the drift-shaped ones cannot be enumerated
+   reliably (the "document root is no longer available" failure, for
+   example, is a plain exception thrown before the config is even located -
+   found by testing exactly that scenario). The flag lives in the plugin
+   dir, so it can be planted even then, and it is only written when
+   missing, so request storms cannot cause write storms. The next *page
+   visit* consumes the flag and runs the check **directly** - deliberately
+   not via a scheduled cron event, because WP-Cron's visit-triggered spawn
+   is a non-blocking loopback request that fails silently on many hosts
+   (observed: an event sat "now"/due in the list for ten minutes without a
+   single page visit firing it - and a scheduled pull-forward is also
+   silently dropped by `wp_schedule_single_event()`'s ten-minute duplicate
+   rule when the daily event is due). The check itself decides whether
+   anything is actually wrong, so a flag planted by a crafted request - or
+   by a non-drift failure - is harmless: it costs one cheap comparison,
+   and a real recovery costs the unlucky visitor a few seconds, once.
+   The daily recurring event stays as the baseline for hosts where the
+   spawn works; when it is more than an hour overdue (the spawn is broken),
+   the check runs on the request instead and is rescheduled, so the daily
+   cadence is kept everywhere.
    Caveat: on hosts without a real system cron, WP-Cron fires on page
-   visits - that is still acceptable, since it does not require *admin*
-   visits; the check is cheap and idempotent.
-   The comparison must be **structure-aware** about what actually breaks.
+   visits - acceptable, since it does not require *admin* visits; the check
+   is cheap and idempotent. (A site with no traffic of any kind does not
+   run PHP at all - nothing can recover it from the inside.)
+   The comparison is **structure-aware** about what actually breaks.
    A uniform site move (the document root follows the site) leaves the
    doc-root structure serving: the rel-path defs re-join with the new
    document root, and the redirect-to-existing rules use the
@@ -221,17 +246,28 @@ files** - a warning alone is not enough. The work:
    (`Config::saveConfigurationAndHTAccess()`), so that `config.json`,
    `wod-options` and the `.htaccess` files are regenerated together and
    stay internally consistent. When the recovery changes the structure
-   choice (e.g. the document root stopped cooperating, so the destination
-   structure falls back to image-roots), reuse the existing
-   move-webp-files logic (added with `b807acc`) so already-converted files
-   land in the new layout. Guardrails: if the fresh environment is
-   unhealthy or a write fails, keep the existing config and rules
-   untouched and fall back to notifying; record the event in an option so
-   an admin notice (and, if feasible, an email) states what happened - on
-   success ("platform change detected - config and rules were
-   regenerated") as well as on failure ("platform change detected - could
-   not regenerate, please re-save settings"). Decision point: whether
-   auto-regeneration should be possible to disable (default: on).
+   choice (the document root stopped cooperating, so the destination
+   structure falls back to image-roots), the config's structure value is
+   persisted (one-directional: doc-root -> image-roots; going back is an
+   admin decision) and the converted files are moved with `CacheMover` -
+   which locates the old doc-root cache folders through the save-time
+   rel-paths in the stored environment, because the current document
+   root cannot be used for that anymore. Guardrails: if the fresh
+   environment is unhealthy or a write fails, keep the existing config
+   and rules untouched and fall back to notifying; record the event in an
+   option and show it as a **global dismissable message**
+   (`DismissableGlobalMessages` - visible on all admin pages, re-queued
+   after a dismissal for a later event) - on success as well as on
+   failure, with a button that goes to the settings in the failure case.
+   The change list is curated for humans: the three doc-root flags
+   collapse into one phrase, and consequences are not reported as changes
+   of their own - when the availability flip changes the storage form of
+   the image-root definitions, the *locations* are compared (resolving the
+   rel-path spelling against the document root that was current at the
+   time), so only the root cause is listed, and the structure flip is
+   reported as part of the recovery sentence, not as a bullet.
+   Decision point: whether auto-regeneration should be possible to
+   disable (default: on).
 3. Complementary: feed the image-roots def into `paths-used-in-htaccess`,
    so that a re-save also regenerates rules whose stored paths have become
    outdated - also when the save happens for unrelated reasons. Beware:
@@ -322,7 +358,7 @@ only the abs-path-only defs (the #335 fallback) would still be frozen.
 | #305 WP in subfolder | none (closed) | already worked, pinned by test |
 | #658 realizer converted non-uploads webp URLs in place | 1 (closed) | nginx edge case, URLs the plugin never produces; found in review, pinned by ConvertRootsAnchoringTest |
 | #335 symlinked wp-content, physical path | 2 (closed) | the abs-path fallback works; verified and pinned; known degradation noted (phase 6) |
-| image-root drift after platform change | 3 | preventive - cron-based detection + automatic regeneration |
+| image-root drift after platform change | 3 (#659, closed) | detection on any page visit + automatic regeneration; live-tested |
 | move-resilient image-roots rules | 6 | investigation - REQUEST_URI capture + token-OR-abs checks; would cover both resilience axes |
 | #612 multisite destination | 4 | convention decision |
 | #557 Windows separators | 5 | review with the join fix |

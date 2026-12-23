@@ -325,6 +325,7 @@ if (Config::isConfigFileThere()) {
 
             $pathsGoingToBeUsedInHtaccess = [
                 'wod-url-path' => Paths::getWodUrlPath(),
+                'image-roots' => Paths::getImageRootsDef(),
             ];
 
             $config2 = Config::loadConfig();
@@ -343,7 +344,12 @@ if (Config::isConfigFileThere()) {
             foreach ($config2['paths-used-in-htaccess'] as $prop => $value) {
                 if (isset($pathsGoingToBeUsedInHtaccess[$prop])) {
                     if ($value != $pathsGoingToBeUsedInHtaccess[$prop]) {
-                        $warningMsg .= '- ' . $prop . '(was: ' . $value . '- but is now: ' . $pathsGoingToBeUsedInHtaccess[$prop] . ')<br>';
+                        if (is_array($value) || is_array($pathsGoingToBeUsedInHtaccess[$prop])) {
+                            // array props (such as the image-roots definition) are not printable
+                            $warningMsg .= '- ' . $prop . ' (the paths used in the rules have changed)<br>';
+                        } else {
+                            $warningMsg .= '- ' . $prop . '(was: ' . $value . '- but is now: ' . $pathsGoingToBeUsedInHtaccess[$prop] . ')<br>';
+                        }
                     }
                 }
             }

@@ -58,17 +58,12 @@ Analysis and plan: [path-issues.md](path-issues.md). Tracking issue: **#656**,
 which aims to clear this whole cluster (and #612/#557 alongside it).
 Path-handling mechanics: [../paths.md](../paths.md). Phase 0 (the regression
 safety net), Phase 1 (re-anchoring the conversion-time checks at image
-roots) and Phase 2 (verifying and pinning the #335 fallback) have landed;
-#344, #584, #585, #614, #299, #305, #335 and #658 are closed. The original
-cluster is fully cleared - what remains of the plan is preventive work
-(drift recovery, phase 3), the multisite convention (#612, phase 4),
-Windows polish (#557, phase 5) and the move-resilient-rules investigation
+roots), Phase 2 (verifying and pinning the #335 fallback) and Phase 3
+(drift discovery + automatic regeneration, #659) have landed; #344, #584,
+#585, #614, #299, #305, #335, #658 and #659 are closed. What remains of
+the plan is the multisite destination convention (#612, phase 4), Windows
+polish (#557, phase 5) and the move-resilient-rules investigation
 (phase 6).
-
-- **image-root drift** (no issue - preventive, phase 3 of the plan: a
-  periodic cron check discovers that the platform configuration changed
-  since the config was saved, and the config and `.htaccess` rules are
-  regenerated automatically)
 
 ### Multisite
 

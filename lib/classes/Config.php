@@ -523,8 +523,15 @@ class Config
      */
     public static function saveConfigurationFile($config)
     {
+        // Stamp the save-time environment snapshot, so that drift can be
+        // detected later (#659). This is the single place it is written -
+        // the environment comparison and the regeneration recovery both
+        // rely on it reflecting the config's actual save time.
+        $config['environment-when-config-was-saved'] = EnvironmentCheck::getEnvironmentSnapshot();
+
         $config['paths-used-in-htaccess'] = [
             'wod-url-path' => Paths::getWodUrlPath(),
+            'image-roots' => Paths::getImageRootsDef(),
         ];
 
         if (Paths::createConfigDirIfMissing()) {
@@ -754,9 +761,12 @@ class Config
      * - config files (both) - and ensures that capability tests have been run
      * - autoloaded options (such as alter html options)
      * - .htaccess files (all)
+     *
+     * @return  array|void   The result of Config::saveConfigurationAndHTAccess(), or nothing
+     *                       when there was no config file to regenerate from.
      */
     public static function regenerateConfigAndHtaccessFiles() {
-        self::regenerateConfig(true);
+        return self::regenerateConfig(true);
     }
 
     /**
@@ -767,6 +777,13 @@ class Config
      * - config files (both) - and ensures that capability tests have been run
      * - autoloaded options (such as alter html options)
      * - .htaccess files - but only if needed due to configuration changes
+     *
+     * The saved config gets a fresh "environment-when-config-was-saved"
+     * snapshot (it is stamped by the save funnel), so a regeneration also
+     * resolves drift (#659).
+     *
+     * @return  array|void   The result of Config::saveConfigurationAndHTAccess(), or nothing
+     *                       when there was no config file to regenerate from.
      */
     public static function regenerateConfig($forceRuleUpdating = false) {
         if (!self::isConfigFileThere()) {
@@ -777,7 +794,7 @@ class Config
         if ($config === false) {
             return;
         }
-        self::saveConfigurationAndHTAccess($config, $forceRuleUpdating);
+        return self::saveConfigurationAndHTAccess($config, $forceRuleUpdating);
     }
 
     /**

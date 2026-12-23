@@ -73,20 +73,43 @@ class HTAccessRules
         return self::arePathsUsedInHTAccessOutdated2($oldConfig);
     }
 
-    private static function arePathsUsedInHTAccessOutdated2($oldConfig)
+    /**
+     * Decides whether the paths that the .htaccess rules embed have become
+     * outdated (triggering a regeneration on the next save).
+     *
+     * $pathsGoingToBeUsedInHtaccess can be passed explicitly (used by the
+     * unit tests); when omitted, the fresh set is computed.
+     *
+     * @param  array  $oldConfig                       The previously saved config
+     * @param  array  $pathsGoingToBeUsedInHtaccess   (optional) Fresh set: the
+     *                                                props that the rules are about to embed
+     *
+     * @return  boolean
+     */
+    public static function arePathsUsedInHTAccessOutdated2($oldConfig, $pathsGoingToBeUsedInHtaccess = null)
     {
         if (!isset($oldConfig['paths-used-in-htaccess'])) {
             return true;
         }
 
-        $pathsGoingToBeUsedInHtaccess = [
-            'wod-url-path' => Paths::getWodUrlPath(),
-        ];
-        foreach ($oldConfig['paths-used-in-htaccess'] as $prop => $value) {
-            if (isset($pathsGoingToBeUsedInHtaccess[$prop])) {
-                if ($value != $pathsGoingToBeUsedInHtaccess[$prop]) {
-                    return true;
-                }
+        if (is_null($pathsGoingToBeUsedInHtaccess)) {
+            $pathsGoingToBeUsedInHtaccess = [
+                'wod-url-path' => Paths::getWodUrlPath(),
+                'image-roots' => Paths::getImageRootsDef(),
+            ];
+        }
+
+        // Compare the properties that are going to be used. A property that is
+        // missing in the *old* config cannot be compared (the pre-introduction
+        // behaviour is unknowable), so it does not trigger - configs that
+        // predate the property are covered by the environment snapshot
+        // comparison in the daily platform-change check (#659) instead.
+        foreach ($pathsGoingToBeUsedInHtaccess as $prop => $value) {
+            if (!isset($oldConfig['paths-used-in-htaccess'][$prop])) {
+                continue;
+            }
+            if ($oldConfig['paths-used-in-htaccess'][$prop] != $value) {
+                return true;
             }
         }
         return false;

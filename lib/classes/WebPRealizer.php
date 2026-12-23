@@ -286,10 +286,22 @@ class WebPRealizer extends WodConfigLoader
         try {
             self::processRequestNoTryCatch();
         } catch (SanityException $e) {
+            if (strpos($e->getMessage(), 'allowed roots') !== false) {
+                error_log(
+                    'WebP Express: the requested webp was rejected by the roots-based sanity check. If the platform ' .
+                    'configuration has changed since WebP Express was configured, the recovery is to re-save ' .
+                    'the WebP Express settings and regenerate the .htaccess rules ' .
+                    '(the daily platform-change check does this automatically when it can run).'
+                );
+            }
+            // See the note in WebPOnDemand::processRequest() (#659)
+            self::plantRecoveryFlag();
             self::exitWithError('Sanity check failed for ' . self::$checking . ': '. $e->getMessage());
         } catch (ValidateException $e) {
+            self::plantRecoveryFlag();
             self::exitWithError('Validation failed for ' . self::$checking . ': '. $e->getMessage());
         } catch (\Exception $e) {
+            self::plantRecoveryFlag();
             self::exitWithError('Error occured while calculating ' . self::$checking . ': '. $e->getMessage());
         }
     }

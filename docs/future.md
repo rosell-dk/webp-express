@@ -152,6 +152,12 @@ edits, security plugins blocking the scripts). Keep it size-capped and
 self-pruning if ever implemented, and remember that the visitor-facing
 scripts must stay fast - write-and-return, no locking.
 
+Update (#659): a narrow variant of this idea now exists as a **recovery
+flag** - when the conversion scripts' roots-based sanity checks reject,
+they plant a small flag file that the next WordPress request consumes to
+pull the platform-change check forward. It does not display anything; the
+diagnostics display described above remains a future idea.
+
 ## Documentation
 
 - Keep `AGENTS.md` as the routing map; grow topic docs under `docs/`.

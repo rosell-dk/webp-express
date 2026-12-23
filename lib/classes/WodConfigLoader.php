@@ -72,6 +72,40 @@ class WodConfigLoader
     }
 
     /**
+     * Plant the recovery flag (#659).
+     *
+     * A delivery/conversion request failed. The most common reason is that
+     * the platform configuration has drifted from the stored snapshot - the
+     * document root became unavailable or moved, the image roots moved, or
+     * the rules were written for a different setup. The next WordPress
+     * request (any page visit - no admin login needed) consumes the flag and
+     * pulls the platform-change check forward; the check itself decides
+     * whether anything is actually wrong, so a flag planted by a crafted
+     * request is harmless - it costs one cheap comparison.
+     *
+     * The flag lives in the plugin dir (not the config dir), so that it can
+     * also be planted when the failure happened before the WebP Express
+     * content dir was located - for example when the document root itself
+     * became unavailable. The plugin dir is derivable from __DIR__ alone.
+     *
+     * The flag is only written when missing, so request storms cannot cause
+     * write storms.
+     *
+     * @param  string  $flagDir  (optional) Override the flag dir (used by tests)
+     */
+    protected static function plantRecoveryFlag($flagDir = null)
+    {
+        if (is_null($flagDir)) {
+            // The plugin dir (same spelling as WEBPEXPRESS_PLUGIN_DIR on the WordPress side)
+            $flagDir = dirname(dirname(__DIR__));
+        }
+        $flagFile = rtrim($flagDir, '/') . '/platform-change.flag';
+        if (!@file_exists($flagFile)) {
+            @file_put_contents($flagFile, time());
+        }
+    }
+
+    /**
      *  Get environment variable set with mod_rewrite module
      *  Return false if the environment variable isn't found
      */

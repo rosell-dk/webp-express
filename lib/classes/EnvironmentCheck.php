@@ -1,0 +1,407 @@
+<?php
+
+namespace WebPExpress;
+
+use \WebPExpress\CacheMover;
+use \WebPExpress\Config;
+use \WebPExpress\DismissableGlobalMessages;
+use \WebPExpress\Option;
+use \WebPExpress\PathHelper;
+use \WebPExpress\Paths;
+
+/**
+ * Detects changes in the platform configuration since the config was last
+ * saved - "image-root drift" - and recovers by regenerating (#659).
+ *
+ * The image roots in config.json / wod-options.json and the paths embedded
+ * in the .htaccess rules are snapshots from the last settings save. The
+ * WordPress-side pipeline recomputes its paths and self-heals, but the
+ * visitor-facing runtime (webp-on-demand / webp-realizer) deliberately
+ * works from the snapshot. This class compares the stored save-time
+ * snapshots against the current environment; the daily cron callback
+ * (runCheckAndRecover) regenerates config, wod options and .htaccess when
+ * they have drifted.
+ *
+ * The comparison itself (compareSnapshots) is deliberately pure - no
+ * WordPress access, no filesystem - so it is unit-testable. The
+ * WordPress-facing gatherers around it are thin.
+ */
+class EnvironmentCheck
+{
+    /**
+     * The current environment, in the shape of the
+     * "environment-when-config-was-saved" config group.
+     *
+     * Stamped into the config by Config::saveConfigurationFile() on every
+     * save, so that drift can be detected later.
+     *
+     * @return  array
+     */
+    public static function getEnvironmentSnapshot() {
+        return [
+            'doc-root-available' => PathHelper::isDocRootAvailable(),
+            'doc-root-resolvable' => PathHelper::isDocRootAvailableAndResolvable(),
+            'doc-root-usable-for-structuring' => Paths::canUseDocRootForRelPaths(),
+            'image-roots' => Paths::getImageRootsDef(),
+            'document-root' => (PathHelper::isDocRootAvailable() ? $_SERVER['DOCUMENT_ROOT'] : null),
+        ];
+    }
+
+    /**
+     * The stored environment group, read tolerantly: configs saved before
+     * the document-root entry was moved into the group may carry it at the
+     * config top level (see docs/todos/013-config-file-debt.md).
+     *
+     * @param  array  $config   Loaded config
+     *
+     * @return  array|false   False if the config has no environment snapshot at all
+     *                       (it predates the feature - nothing to compare)
+     */
+    public static function getStoredSnapshot($config) {
+        if (!isset($config['environment-when-config-was-saved']) || !is_array($config['environment-when-config-was-saved'])) {
+            return false;
+        }
+        $stored = $config['environment-when-config-was-saved'];
+        if (!isset($stored['document-root']) && isset($config['document-root'])) {
+            // legacy placement (todo 013)
+            $stored['document-root'] = $config['document-root'];
+        }
+        return $stored;
+    }
+
+    /**
+     * Compare a stored save-time snapshot with the current environment.
+     * Pure - no WordPress access, no filesystem.
+     *
+     * The changes are reported as short human-readable phrases (they end up
+     * in an admin notice), and consequences are not reported as changes of
+     * their own: when the document root availability flips, the image-root
+     * definitions change their storage form (rel-path <-> abs-path) and the
+     * destination structure may be flipped as part of the recovery - only the
+     * root cause is listed.
+     *
+     * @param  array  $stored    The stored snapshot (see getStoredSnapshot())
+     * @param  array  $current    The current snapshot (see getEnvironmentSnapshot())
+     *
+     * @return  array   ['drift' => bool, 'changes' => string[]]
+     */
+    public static function compareSnapshots($stored, $current) {
+        $changes = [];
+
+        // The three doc-root flags collapse into one phrase - they all say
+        // the same thing: the document root stopped or started cooperating.
+        $flagsChanged = false;
+        $flagKeys = ['doc-root-available', 'doc-root-resolvable', 'doc-root-usable-for-structuring'];
+        foreach ($flagKeys as $key) {
+            if (isset($stored[$key]) && isset($current[$key]) && ($stored[$key] !== $current[$key])) {
+                $flagsChanged = true;
+            }
+        }
+        if ($flagsChanged) {
+            if (isset($current['doc-root-available']) && isset($current['doc-root-resolvable']) &&
+                $current['doc-root-available'] && $current['doc-root-resolvable']) {
+                $changes[] = 'the document root became usable';
+            } else {
+                $changes[] = 'the document root is no longer usable';
+            }
+        }
+
+        if (isset($stored['document-root']) && isset($current['document-root'])) {
+            if ($stored['document-root'] !== $current['document-root']) {
+                $changes[] = 'the document root has changed (was the site moved?)';
+            }
+        }
+
+        if (isset($stored['image-roots']) && isset($current['image-roots'])) {
+            $changes = array_merge(
+                $changes,
+                self::compareImageRootDefs(
+                    $stored['image-roots'],
+                    $current['image-roots'],
+                    isset($stored['document-root']) ? $stored['document-root'] : null,
+                    isset($current['document-root']) ? $current['document-root'] : null
+                )
+            );
+        }
+
+        return [
+            'drift' => (count($changes) > 0),
+            'changes' => $changes,
+        ];
+    }
+
+    /**
+     * Compare two image-root definitions (arrays of assoc arrays with "id" and
+     * either "rel-path" or "abs-path"). Root ids missing on either side count
+     * as changes; per root, the actual LOCATION is compared, independent of
+     * the storage form - when the shape flipped (rel-path <-> abs-path, which
+     * happens when the document root availability changes), the rel-path is
+     * resolved against the document root that was current at the time.
+     *
+     * @param  array         $storedDefs
+     * @param  array         $currentDefs
+     * @param  string|null   $storedDocumentRoot   The document root at save time
+     * @param  string|null   $currentDocumentRoot  The current document root
+     *
+     * @return  array   Change phrases ("the location of the <id> images folder has changed")
+     */
+    private static function compareImageRootDefs($storedDefs, $currentDefs, $storedDocumentRoot, $currentDocumentRoot) {
+        if (!is_array($storedDefs) || !is_array($currentDefs)) {
+            return ['the image root definitions have changed'];
+        }
+
+        $storedById = [];
+        foreach ($storedDefs as $def) {
+            if (isset($def['id'])) {
+                $storedById[$def['id']] = $def;
+            }
+        }
+
+        $changes = [];
+        foreach ($currentDefs as $def) {
+            if (!isset($def['id'])) {
+                continue;
+            }
+            $id = $def['id'];
+            if (!isset($storedById[$id])) {
+                $changes[] = 'the location of the ' . $id . ' images folder has changed';
+                continue;
+            }
+            $storedDef = $storedById[$id];
+            if (self::imageRootDefChanged($storedDef, $def, $storedDocumentRoot, $currentDocumentRoot)) {
+                $changes[] = 'the location of the ' . $id . ' images folder has changed';
+            }
+        }
+        return $changes;
+    }
+
+    /**
+     * Has the actual location of a single image root changed?
+     *
+     * The storage form is irrelevant: rel-path and abs-path spellings of the
+     * same location do not count as a change (a form flip is a consequence of
+     * the document root availability changing, not a change of its own).
+     *
+     * @param  array         $storedDef
+     * @param  array         $currentDef
+     * @param  string|null   $storedDocumentRoot   The document root at save time
+     * @param  string|null   $currentDocumentRoot  The current document root
+     *
+     * @return  boolean
+     */
+    private static function imageRootDefChanged($storedDef, $currentDef, $storedDocumentRoot, $currentDocumentRoot) {
+        if (isset($currentDef['rel-path']) && isset($storedDef['rel-path'])) {
+            return ($storedDef['rel-path'] !== $currentDef['rel-path']);
+        }
+        if (isset($currentDef['abs-path']) && isset($storedDef['abs-path'])) {
+            return ($storedDef['abs-path'] !== $currentDef['abs-path']);
+        }
+
+        // The storage form flipped (rel-path <-> abs-path). Compare the
+        // actual locations: resolve the rel-path spelling against the
+        // document root that was current when it was stored.
+        if (isset($currentDef['abs-path']) && isset($storedDef['rel-path']) && !is_null($storedDocumentRoot)) {
+            $storedAbs = PathHelper::relPathToAbsPath($storedDef['rel-path'], $storedDocumentRoot);
+            return ($storedAbs !== $currentDef['abs-path']);
+        }
+        if (isset($currentDef['rel-path']) && isset($storedDef['abs-path']) && !is_null($currentDocumentRoot)) {
+            $currentAbs = PathHelper::relPathToAbsPath($currentDef['rel-path'], $currentDocumentRoot);
+            return ($storedDef['abs-path'] !== $currentAbs);
+        }
+
+        // not comparable - count it as changed (fail safe)
+        return true;
+    }
+
+    /**
+     * Detect drift between the config's save-time snapshot and the current
+     * environment. WordPress context.
+     *
+     * @param  array  $config   Loaded config
+     *
+     * @return  array   ['checked' => bool, 'drift' => bool, 'changes' => string[]]
+     *                  checked is false when the config predates the
+     *                  environment snapshot - nothing to compare.
+     */
+    public static function detect($config) {
+        $stored = self::getStoredSnapshot($config);
+        if ($stored === false) {
+            return ['checked' => false, 'drift' => false, 'changes' => []];
+        }
+        $result = self::compareSnapshots($stored, self::getEnvironmentSnapshot());
+        $result['checked'] = true;
+        return $result;
+    }
+
+    /**
+     * Pure decision: should the config's destination structure be changed to
+     * image-roots as part of a recovery? Only the doc-root -> image-roots
+     * direction is ever taken automatically - image-roots works regardless
+     * of the document root, while going the other way is an admin decision.
+     *
+     * @param  array    $config                            The (fixed) config
+     * @param  boolean  $canUseDocRootForStructuring       Current value of
+     *                                                     Paths::canUseDocRootForStructuringCacheDir()
+     *
+     * @return  boolean
+     */
+    public static function shouldFlipToImageRoots($config, $canUseDocRootForStructuring) {
+        return (
+            isset($config['destination-structure']) &&
+            ($config['destination-structure'] == 'doc-root') &&
+            !$canUseDocRootForStructuring
+        );
+    }
+
+    /**
+     * Cron callback (hooked as "webp_express_task_platform_change_check",
+     * scheduled daily). Detects drift and recovers by regenerating config,
+     * wod options and .htaccess rules - the same code path the migrations
+     * use. The save funnel stamps a fresh environment snapshot, so the next
+     * check will not fire again.
+     *
+     * When the document root stopped cooperating, the recovery also persists
+     * the effective destination structure ("image-roots") and moves the
+     * converted files accordingly (CacheMover, which locates the doc-root
+     * cache folders through the save-time definitions).
+     *
+     * The result is recorded in an option, shown to the admin as a notice
+     * (see lib/options/page-messages.php) - success as well as failure.
+     */
+    public static function runCheckAndRecover() {
+        // multisite needs the destination convention work (#612) - do not
+        // risk false positives there for now
+
+        if (function_exists('is_multisite') && is_multisite()) {
+            return;
+        }
+
+        if (!Config::isConfigFileThere()) {
+            return;
+        }
+        $oldConfig = Config::loadConfig();
+        if ($oldConfig === false) {
+            // corrupt or unreadable - not something to recover from here
+            return;
+        }
+
+        $result = self::detect($oldConfig);
+        if (!$result['checked'] || !$result['drift']) {
+            return;
+        }
+
+        $config = Config::fix($oldConfig, false);
+        if ($config === false) {
+            return;
+        }
+
+        // When the document root stopped cooperating, the doc-root structure
+        // can no longer be used. Persist the effective structure, so that the
+        // generated rules, the wod options and the options UI all reflect
+        // reality (the structure cannot be configured to doc-root when it
+        // will not work).
+        $structureFlipped = false;
+        if (self::shouldFlipToImageRoots($config, Paths::canUseDocRootForStructuringCacheDir())) {
+            $config['destination-structure'] = 'image-roots';
+            $structureFlipped = true;
+        }
+
+        // Recover by regenerating. Note that a failed regeneration leaves the
+        // old config and rules untouched (they are simply not overwritten),
+        // which is recorded and reported rather than retried blindly.        
+        $recovery = Config::saveConfigurationAndHTAccess($config, true);
+        $recovered = (
+            is_array($recovery) &&
+            isset($recovery['saved-both-config']) &&
+            $recovery['saved-both-config']
+        );
+
+        $numMoved = 0;
+        $numFailedMoving = 0;
+        if ($recovered && $structureFlipped) {
+            // The converted files live in the doc-root layout
+            // (cache/doc-root/<rel>) - move them to the new image-roots layout
+            // (cache/<root-id>). CacheMover locates the old folders through the
+            // save-time definitions in the old config, because the current
+            // document root cannot be used for that anymore (#659).
+            list($numMoved, $numFailedMoving) = CacheMover::move($config, $oldConfig);
+        }
+
+        Option::updateOption(
+            'webp-express-platform-change-event',
+            [
+                'time' => time(),
+                'changes' => $result['changes'],
+                'recovered' => $recovered,
+                'structure-flipped' => $structureFlipped,
+                'moved' => $numMoved,
+                'failed-moving' => $numFailedMoving,
+            ],
+            false
+        );
+
+        // Show a dismissable admin notice about it (all admin pages, #659).
+        // Re-adding the same id after a previous dismissal re-queues it, and
+        // the message file reads the event option at display time, so the
+        // notice always reflects the latest event.
+        DismissableGlobalMessages::addDismissableMessage('0.26.0/platform-change-detected');
+    }
+
+    /**
+     * Hooked to "init" (runs on every WordPress request, front-end included
+     * - recovery must not rely on admin logins, #659).
+     *
+     * - Lazily schedules the daily platform-change check, so that existing
+     *   installations get it without a migration bump.
+     * - Consumes the recovery flag planted by the conversion scripts when a
+     *   delivery request failed (usually drift) and runs the check directly.
+     *   It deliberately does NOT schedule a cron event for this: WP-Cron's
+     *   visit-triggered spawn is a non-blocking loopback request, which fails
+     *   silently on many hosts (found by testing - an event sat due in the
+     *   list for ten minutes without a single page visit firing it). Running
+     *   the check here costs a few milliseconds when nothing has changed,
+     *   and a few seconds for the unlucky visitor whose request performs an
+     *   actual recovery - acceptable for something that happens once per
+     *   platform change. No admin login is needed at any point.
+     * - Fallback for the daily check: when the recurring event is more than
+     *   an hour overdue (which means the spawn is not working on this host),
+     *   run the check here too and reschedule, so the daily cadence is kept
+     *   without depending on the spawn.
+     * - The flag lives in the plugin dir (WEBPEXPRESS_PLUGIN_DIR), because
+     *   the scripts must be able to plant it even when the failure happened
+     *   before the WebP Express content dir was located. The check itself
+     *   decides whether anything is actually wrong, so a flag planted by a
+     *   crafted request is harmless (it only costs one cheap comparison).
+     */
+    public static function maybeScheduleCheck() {
+        if (!function_exists('wp_next_scheduled')) {
+            return;
+        }
+        $next = wp_next_scheduled('webp_express_task_platform_change_check');
+        if ($next === false) {
+            wp_schedule_event(time(), 'daily', 'webp_express_task_platform_change_check');
+            $next = time();
+        }
+
+        if (defined('WEBPEXPRESS_PLUGIN_DIR')) {
+            $flagFile = rtrim(WEBPEXPRESS_PLUGIN_DIR, '/') . '/platform-change.flag';
+            if (@file_exists($flagFile)) {
+                @unlink($flagFile);
+                self::runCheckAndRecover();
+                return;
+            }
+        }
+
+        // WP-Cron fallback: on hosts where the spawn does not work, the daily
+        // event stays overdue forever. Run the check here (cheap when nothing
+        // has changed) and reschedule, so the daily cadence is kept (#659).
+        // The grace period is generous: on hosts where the spawn works, the
+        // event fires within moments of becoming due, so this never kicks in.
+        if (is_numeric($next) && ($next < time() - 3600)) {
+            self::runCheckAndRecover();
+            wp_clear_scheduled_hook('webp_express_task_platform_change_check');
+            wp_schedule_event(time(), 'daily', 'webp_express_task_platform_change_check');
+        }
+    }
+}
+
