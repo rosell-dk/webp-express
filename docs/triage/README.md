@@ -58,18 +58,17 @@ Analysis and plan: [path-issues.md](path-issues.md). Tracking issue: **#656**,
 which aims to clear this whole cluster (and #612/#557 alongside it).
 Path-handling mechanics: [../paths.md](../paths.md). Phase 0 (the regression
 safety net), Phase 1 (re-anchoring the conversion-time checks at image
-roots), Phase 2 (verifying and pinning the #335 fallback) and Phase 3
-(drift discovery + automatic regeneration, #659) have landed; #344, #584,
-#585, #614, #299, #305, #335, #658 and #659 are closed. What remains of
-the plan is the multisite destination convention (#612, phase 4), Windows
-polish (#557, phase 5) and the move-resilient-rules investigation
+roots), Phase 2 (verifying and pinning the #335 fallback), Phase 3
+(drift discovery + automatic regeneration, #659) and Phase 4 (the multisite
+destination convention, #612) have landed; #344, #584, #585, #614, #299,
+#305, #335, #658, #659 and #612 are closed. What remains of the plan is
+Windows polish (#557, phase 5) and the move-resilient-rules investigation
 (phase 6).
 
 ### Multisite
 
-- **#612** `Convert::getDestination` omits `sites/<id>` (concrete diagnosis)
 - **#593** only the last-saved site works; a bool reaches the sanity check
-- **#478** stale `.htaccess` files left in subsite upload folders
+- **#478** stale `.htaccess` files left in subsite upload folders (migration 19 now deactivates WebP Express rules left in sub-site uploads folders on multisite; the general case remains tracked here)
 
 ### PHP 8 and logging
 

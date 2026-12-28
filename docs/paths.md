@@ -21,8 +21,13 @@ The plan for the open path-related issues lives in
 
 **Root ids** (`Paths::getAbsDirById()`): `index` (= `ABSPATH`), `home`
 (`get_home_path()`), `wp-content` (`WP_CONTENT_DIR`), `uploads`
-(`wp_upload_dir()['basedir']` - note: on a multisite subsite this already
-ends with `sites/<id>`), `themes`, `plugins`, `cache`. The "image roots" -
+(the **main** site's uploads dir - on multisite, `Paths::getUploadDirAbs()`
+and `getUploadUrl()` deliberately return the main uploads dir/url in any blog
+context (#612): sub-site sources then live *beneath* the uploads root and
+`sites/<id>` flows through the relative path, so conversion, the `.htaccess`
+rules and deletion all agree on the cache path - `sites/<id>` is part of the
+cache path, never appended by `Paths::destinationRoot()`), `themes`,
+`plugins`, `cache`. The "image roots" -
 folders where *source* images may reside - are `uploads`, `themes`,
 `plugins`, `wp-content`, `index`, searched in that order (deepest match
 first: `Paths::findImageRootOfPath()`).
@@ -97,6 +102,11 @@ and the storage form is chosen for resilience:
 - Everything that bootstraps WordPress recomputes the image roots at call
   time via `Paths::getImageRootsDef()` (Convert, Bulk Convert, the File
   Manager, the log viewers) and self-heals regardless of the stored form.
+  On multisite the uploads root in the def is the main uploads dir in any
+  blog context (#612), so the uploads def does not vary with the blog that
+  saved it - the context-dependence that used to break sub-site conversions
+  is gone. (Pre-fix per-site installs can still carry site-rooted defs;
+  migration 19 regenerates them.)
 - The **converted file locations are move-resilient in both structures** -
   that is what the root ids are for: `webp-images/uploads/...` and
   `webp-images/themes/...` move with the site, and the doc-root structure
@@ -320,12 +330,14 @@ tracked in #657.
 - **Unix**: symlinks everywhere; `realpath()` fails under `open_basedir` and
   the helpers treat that as "doc root unavailable" (clean passthrough or
   fallback, never a wrong path).
-- **Multisite**: the subsite uploads root contains `sites/<id>`.
-  `ConvertHelperIndependent::getDestination()` mirrors relative to that root,
-  so `sites/<id>` is *not* in the cache path - while
-  `Paths::destinationRoot()` *appends* `sites/<id>` (#510). The two disagree;
-  that is #612, pinned by
-  `DestinationConsistencyTest::testSubsiteUploadsRootStripsSitesSegmentFromDestination`.
+- **Multisite**: `Paths::getUploadDirAbs()` and `getUploadUrl()` return the
+  **main** site's uploads dir/url in any blog context (#612), so a sub-site's
+  sources live beneath the uploads root and `sites/<id>` flows through the
+  relative path into the cache path. `Paths::destinationRoot()` must therefore
+  *not* append `sites/<id>` (#510's append was removed with the fix - it would
+  double it). Legacy per-site installs may still carry stored defs and
+  `.htaccess` rules rooted at `uploads/sites/<id>`; migration 19 regenerates
+  the config and rules and deactivates the stale sub-site rule files.
 
 ## Known quirks - do not silently fix
 
@@ -342,7 +354,11 @@ Each of these is pinned by a test; change it deliberately and flip the pin.
 3. The exact-match case of `fixAbsPathToUseUnresolvedDocRoot()` used to keep
    the trailing slash (fixed with #654's follow-up - see the test there for
    the history).
-4. The multisite destination disagreement (#612, pinned as above).
+4. ~~The multisite destination disagreement (#612)~~ - resolved: the uploads
+   root is the main site's uploads dir in any blog context, `sites/<id>` flows
+   through the rel-path, and `destinationRoot()` no longer appends it. Pinned
+   by `MultisiteUploadsRootTest` and the updated `DestinationConsistencyTest`
+   multisite case.
 5. The Windows backslash join gap (pinned as above).
 
 ## Where the path tests live
@@ -357,6 +373,7 @@ Each of these is pinned by a test; change it deliberately and flip the pin.
 | `tests/unit/SymlinkedContentDirTest.php` | the #335 shape (symlinked `wp-content`, physical `WP_CONTENT_DIR`): abs-path defs, image-roots structure fallback, symlink-spelled sources accepted - and the pinned degradation that the rules cannot match the symlink spelling |
 | `tests/unit/HTAccessRulesTest.php` | which rules embed absolute paths (and that mingled rules embed none), escaping, the index-dir rules |
 | `tests/unit/DestinationConsistencyTest.php` | destination agreement across the option matrix, trailing-slash doc roots, the multisite `sites/<id>` convention |
+| `tests/unit/MultisiteUploadsRootTest.php` | the #612 convention: on multisite, the uploads root (def, url, destination root) is the main site's in any blog context, and sub-site conversions land at the `sites/<id>` cache path |
 
 The symlink-dependent tests skip on Windows and run on Linux (docker or a
 Linux checkout). No CI exists yet - run both platforms when touching this

@@ -387,9 +387,56 @@ class Paths
     }
 
     // ------------ Upload Dir -------------
+    /**
+     * The uploads dir of the main site, as an wp_upload_dir() array.
+     *
+     * On multisite, wp_upload_dir() returns ".../uploads/sites/<id>" for the
+     * current blog. WebP Express deliberately anchors the uploads image root
+     * at the MAIN site's uploads dir instead (#612): sub-site sources then
+     * live beneath the root, sites/<id> flows through the relative path, and
+     * every consumer (conversion, .htaccess rules, stored defs) agrees on
+     * the cache path. The result is cached - switch_to_blog() on every call
+     * would be too expensive on multisite front-ends (getAbsDirById('uploads')
+     * is called per image by AlterHtmlHelper).
+     */
+    private static $mainUploadsDir = null;
+
+    private static function getMainSiteId()
+    {
+        // get_main_site_id() exists since WP 4.9; the plugin supports WP 4.0+ (README.txt).
+        if (function_exists('get_main_site_id')) {
+            return get_main_site_id();
+        }
+        global $current_site;
+        if (isset($current_site) && isset($current_site->blog_id)) {
+            return $current_site->blog_id;
+        }
+        return 1;
+    }
+
+    private static function getMainUploadsDir()
+    {
+        if (self::$mainUploadsDir === null) {
+            $uploadDir = wp_upload_dir(null, false);
+            if (is_multisite()) {
+                $mainSiteId = self::getMainSiteId();
+                if (function_exists('switch_to_blog')
+                    && function_exists('restore_current_blog')
+                    && function_exists('get_current_blog_id')
+                    && (get_current_blog_id() != $mainSiteId)) {
+                    switch_to_blog($mainSiteId);
+                    $uploadDir = wp_upload_dir(null, false);
+                    restore_current_blog();
+                }
+            }
+            self::$mainUploadsDir = $uploadDir;
+        }
+        return self::$mainUploadsDir;
+    }
+
     public static function getUploadDirAbs()
     {
-        $upload_dir = wp_upload_dir(null, false);
+        $upload_dir = self::getMainUploadsDir();
         return self::getAbsDir($upload_dir['basedir']);
     }
     public static function getUploadDirRel()
@@ -698,13 +745,13 @@ APACHE
                     'abs-path' => $destPath  . '/doc-root/' . $relPathFromDocRootToSourceImageRoot
                 ];
             } else {
-                $extraPath = '';
-                if (is_multisite() && (get_current_blog_id() != 1)) {
-                    $extraPath = '/sites/' . get_current_blog_id();   // #510
-                }
+                // No sites/<id> append here (#612): on multisite the uploads
+                // root is the MAIN uploads dir (getUploadDirAbs()/getUploadUrl()),
+                // so the caller's rel-path already contains sites/<id> for
+                // sub-site images. Appending it here as well would double it.
                 return [
-                    'url' => $destUrl . '/' . $rootId . $extraPath,
-                    'abs-path' => $destPath  . '/' . $rootId . $extraPath
+                    'url' => $destUrl . '/' . $rootId,
+                    'abs-path' => $destPath  . '/' . $rootId
                 ];
             }
         }
@@ -841,7 +888,7 @@ APACHE
 
     public static function getUploadUrl()
     {
-        $uploadDir = wp_upload_dir(null, false);
+        $uploadDir = self::getMainUploadsDir();
         return untrailingslashit($uploadDir['baseurl']);
     }
 

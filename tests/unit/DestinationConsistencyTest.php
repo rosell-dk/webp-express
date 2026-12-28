@@ -198,15 +198,21 @@ class DestinationConsistencyTest extends TestCase
     }
 
     /**
-     * On multisite, wp_upload_dir() returns ".../uploads/sites/<id>" for the
-     * current subsite, so the "uploads" image root itself ends with
-     * sites/<id>. The conversion pipeline mirrors the source relative to
-     * that root, so sites/<id> is not part of the cache path - while
-     * Paths::destinationRoot() appends sites/<id> to the destination root
-     * (#510). That disagreement is reported as #612. These assertions pin
-     * the conversion-side convention; reconciling the two is the #612 work.
+     * The multisite convention (#612, settled): the cache path of a sub-site
+     * image contains sites/<id>. On multisite the uploads image root is
+     * always the MAIN site's uploads dir (Paths::getUploadDirAbs() /
+     * getUploadUrl() return the main uploads dir in any blog context - see
+     * MultisiteUploadsRootTest), so the conversion pipeline mirrors the
+     * source relative to that root and sites/<id> is part of the rel-path.
+     * This is the convention the .htaccess rules are anchored on, which is
+     * what makes conversion, delivery and deletion agree.
+     *
+     * Note: pre-fix per-site-activated installs may still carry stored defs
+     * rooted at uploads/sites/<id> (which produce destinations without the
+     * sites/<id> segment, as this test used to pin). Migration 19
+     * regenerates those configs and rules, and refreshes the defs.
      */
-    public function testSubsiteUploadsRootStripsSitesSegmentFromDestination()
+    public function testSubsiteSourceKeepsSitesSegmentWhenUploadsRootIsMainUploads()
     {
         $subsiteUploads = $this->uploads . '/sites/4';
         mkdir($subsiteUploads . '/2024/01', 0777, true);
@@ -214,7 +220,7 @@ class DestinationConsistencyTest extends TestCase
         file_put_contents($source, 'x');
 
         $imageRoots = new ImageRoots([
-            ['id' => 'uploads', 'url' => 'http://example.com/wp-content/uploads/sites/4', 'abs-path' => $subsiteUploads],
+            ['id' => 'uploads', 'url' => 'http://example.com/wp-content/uploads', 'abs-path' => $this->uploads],
         ]);
 
         $fromConvertHelper = ConvertHelperIndependent::getDestination(
@@ -222,14 +228,14 @@ class DestinationConsistencyTest extends TestCase
             'separate',
             'append',
             $this->cache,
-            $subsiteUploads,
+            $this->uploads,
             false,
             $imageRoots
         );
         $fromDestination = Destination::getDestinationPathCorrespondingToSource(
             $source,
             $this->cache,
-            $subsiteUploads,
+            $this->uploads,
             new DestinationOptions(false, false, false, 'uploads'),
             $imageRoots
         );
@@ -237,18 +243,19 @@ class DestinationConsistencyTest extends TestCase
         $this->assertNotFalse($fromConvertHelper);
         $this->assertSame($fromConvertHelper, $fromDestination);
         $this->assertSame(
-            $this->cache . '/webp-images/uploads/2024/01/photo.jpg.webp',
+            $this->cache . '/webp-images/uploads/sites/4/2024/01/photo.jpg.webp',
             str_replace('\\', '/', $fromConvertHelper)
         );
 
-        // In the doc-root structure the sites/<id> part IS kept, because the
-        // whole path relative to the document root is mirrored.
+        // In the doc-root structure the sites/<id> part is likewise kept,
+        // because the whole path relative to the document root is mirrored.
+        // (Unchanged by the fix - the doc-root structure was immune.)
         $fromConvertHelperDocRoot = ConvertHelperIndependent::getDestination(
             $source,
             'separate',
             'append',
             $this->cache,
-            $subsiteUploads,
+            $this->uploads,
             true,
             $imageRoots
         );

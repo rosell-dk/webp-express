@@ -308,7 +308,32 @@ diagnostics rather than recovery.
 No report covers this yet - it is preventive, noted while reviewing the
 Phase 1 work. Tracked here under #656.
 
-### Phase 4 — reconcile the multisite destination convention (analyzed; #612)
+### Phase 4 — reconcile the multisite destination convention (done; #612)
+
+Landed 2026-12-28. The fix follows the settled convention above: on
+multisite, `Paths::getUploadDirAbs()` / `getUploadUrl()` now return the
+**main** site's uploads dir/url in any blog context (via a cached
+`switch_to_blog(main)` + `wp_upload_dir(null, false)`), so sub-site sources
+live beneath the uploads root and `sites/<id>` flows through the rel-path.
+`Paths::destinationRoot()`'s old #510 `sites/<id>` append was removed - with
+the main-rooted root it would have doubled the segment. No consumer needed
+changes beyond that: the fresh def, the rules (anchored on the uploads
+root), the upload/delete hooks, Bulk Convert and Alter HTML all derive from
+`getAbsDirById('uploads')` / `getUploadUrl()`. The mechanism made the
+"per-site .htaccess bake-in" sketched below unnecessary: the per-site
+`.htaccess` stops being per-site (it is written to the main uploads dir
+from any context). Red-first: `tests/unit/MultisiteUploadsRootTest.php`
+(separate-process multisite stubs) plus the flipped pin in
+`DestinationConsistencyTest`. Legacy per-site installs are covered by
+migration 19 (bumped in `AdminInit`): on multisite it deactivates the
+plugin's rules in every `uploads/sites/<id>/.htaccess` that carries our
+marker (they would shadow the main uploads rules - cf. #478) and schedules
+a config + rules regeneration (the migrate14-16 cron pattern), which
+refreshes the stored defs to the main-rooted form. Verified 2026-12-28:
+**all eight multisite docker scenarios pass 11/11** (pre-fix the
+image-roots ones failed 6/11 or 7/11; the doc-root ones stay green), and
+the unit suite is green on Windows and Linux with the PHP 5.6 scan clean.
+#612 closed with the fix.
 
 Analysis posted on #612 (2026-12-23). The root cause: the uploads image root
 is the only context-dependent image root - `wp_upload_dir()` includes
@@ -401,7 +426,7 @@ only the abs-path-only defs (the #335 fallback) would still be frozen.
 | #335 symlinked wp-content, physical path | 2 (closed) | the abs-path fallback works; verified and pinned; known degradation noted (phase 6) |
 | image-root drift after platform change | 3 (#659, closed) | detection on any page visit + automatic regeneration; live-tested |
 | move-resilient image-roots rules | 6 | investigation - REQUEST_URI capture + token-OR-abs checks; would cover both resilience axes |
-| #612 multisite destination | 4 | analyzed (#612 comment); convention settled (sites/&lt;id&gt; in path, main-uploads root); environments before the fix |
+| #612 multisite destination | 4 (closed) | convention settled and implemented: sites/&lt;id&gt; in cache path via main-uploads root; `destinationRoot` append removed; migration 19 regenerates legacy per-site configs/rules and deactivates stale sub-site `.htaccess` rules; all eight docker scenarios 11/11 |
 | #557 Windows separators | 5 | review with the join fix |
 
 ## Verification strategy
