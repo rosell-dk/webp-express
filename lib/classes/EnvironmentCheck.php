@@ -5,7 +5,6 @@ namespace WebPExpress;
 use \WebPExpress\CacheMover;
 use \WebPExpress\Config;
 use \WebPExpress\DismissableGlobalMessages;
-use \WebPExpress\Option;
 use \WebPExpress\PathHelper;
 use \WebPExpress\Paths;
 
@@ -254,6 +253,14 @@ class EnvironmentCheck
         );
     }
 
+    public static function storePlatformChangeEvent($event) {
+        return update_site_option('webp-express-platform-change-event', $event);
+    }
+
+    public static function getPlatformChangeEvent() {
+        return get_site_option('webp-express-platform-change-event', false);
+    }
+
     /**
      * Cron callback (hooked as "webp_express_task_platform_change_check",
      * scheduled daily). Detects drift and recovers by regenerating config,
@@ -270,12 +277,12 @@ class EnvironmentCheck
      * (see lib/options/page-messages.php) - success as well as failure.
      */
     public static function runCheckAndRecover() {
-        // multisite needs the destination convention work (#612) - do not
-        // risk false positives there for now
-
-        if (function_exists('is_multisite') && is_multisite()) {
-            return;
-        }
+        // No multisite exclusion (#666): the destination convention work
+        // (#612) made the snapshot blog-independent - the uploads root is
+        // always the main site's uploads dir, so a snapshot saved from
+        // any blog compares equal in any other blog's context, and the
+        // recovery (one shared config, one set of rules) is idempotent
+        // no matter which blog's cron or request triggers it.
 
         if (!Config::hasStoredConfig()) {
             return;
@@ -328,18 +335,14 @@ class EnvironmentCheck
             list($numMoved, $numFailedMoving) = CacheMover::move($config, $oldConfig);
         }
 
-        Option::updateOption(
-            'webp-express-platform-change-event',
-            [
-                'time' => time(),
-                'changes' => $result['changes'],
-                'recovered' => $recovered,
-                'structure-flipped' => $structureFlipped,
-                'moved' => $numMoved,
-                'failed-moving' => $numFailedMoving,
-            ],
-            false
-        );
+        self::storePlatformChangeEvent([
+            'time' => time(),
+            'changes' => $result['changes'],
+            'recovered' => $recovered,
+            'structure-flipped' => $structureFlipped,
+            'moved' => $numMoved,
+            'failed-moving' => $numFailedMoving,
+        ]);
 
         // Show a dismissable admin notice about it (all admin pages, #659).
         // Re-adding the same id after a previous dismissal re-queues it, and

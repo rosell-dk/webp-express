@@ -137,7 +137,10 @@ automatically and regenerating is Phase 3 of
 conversion scripts plant a recovery flag on delivery failures, the next
 page visit runs the check directly, and a daily cron baseline covers hosts
 with a working spawn - the comparison is location-based and reports
-human-readable root causes.
+human-readable root causes. The check also runs on multisite (#666):
+since #612 the snapshot does not vary with the blog context, and the
+event it records is stored in the `webp-express-platform-change-event`
+site option, because the recovered config and rules are network-wide.
 
 **Move resilience matrix** (a site move where the document root follows
 the site):

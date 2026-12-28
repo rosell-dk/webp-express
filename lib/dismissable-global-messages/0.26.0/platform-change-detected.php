@@ -6,14 +6,14 @@ namespace WebPExpress;
 Displays the result of the platform-change recovery (#659).
 
 The check (EnvironmentCheck::runCheckAndRecover) records what it found in the
-"webp-express-platform-change-event" option and queues this message. The event
-data is read here at display time, so the notice always reflects the latest
-event - and re-adding the id after a dismissal re-queues it.
+"webp-express-platform-change-event" site option and queues this message. The
+event data is read here at display time, so the notice always reflects the
+latest event - and re-adding the id after a dismissal re-queues it.
 */
 
 $msgId = '0.26.0/platform-change-detected';
 
-$event = Option::getOption('webp-express-platform-change-event', false);
+$event = EnvironmentCheck::getPlatformChangeEvent();
 if (!is_array($event) || !isset($event['changes']) || !is_array($event['changes'])) {
     // nothing to report after all - remove the message so it is not run again
     DismissableGlobalMessages::dismissMessage($msgId);
