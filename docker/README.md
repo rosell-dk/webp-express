@@ -10,16 +10,19 @@ your machine's PHP, Apache or MySQL setup.
 
 | Folder | Aspect | URL |
 | --- | --- | --- |
-| `dev` | Everyday development (Apache + PHP 8.3). The plugin checkout is bind-mounted into WordPress. | http://localhost:8080 |
+| `apache` | Everyday development (Apache + PHP 8.3). The plugin checkout is bind-mounted into WordPress. | http://localhost:8080 |
 | `release-test` | Final check before a release (Apache + PHP 8.3). Nothing is mounted: install the plugin as a zip, like a real user. | http://localhost:8081 |
 | `nginx` | Development on nginx, including the nginx rewrite rules. | http://localhost:8082 |
+| `litespeed` | LiteSpeed Web Server 6.3.7 + LiteSpeed PHP 8.3 - the `.htaccess`/rewrite behaviour of the server most shared hosts run (phase 6 testing). | http://localhost:8083 |
 | `multisite-*` (8) | The full multisite scenario matrix, see below. | http://localhost:8090-8097 |
 
-(`php56` is planned as a fourth base environment.)
+(`php56` is planned as another base environment.)
 
 The folders were renamed from the longer earlier names (`apache-php83-dev`,
 `apache-php83-prerelease`, `nginx-fpm-php8.3-dev`) - each keeps its compose
 project name, so existing installations and their volumes carry over.
+`dev` was later renamed to `apache` when the `litespeed` environment was
+added; it likewise keeps its compose project name (`wordpress-apache`).
 
 ## Requirements
 
@@ -29,7 +32,7 @@ WordPress or database is needed.
 ## Starting an environment
 
 ```powershell
-cd docker\dev
+cd docker\apache
 Copy-Item .env.example .env    # first time only
 docker compose up -d
 ```

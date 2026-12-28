@@ -419,6 +419,18 @@ quirks are pinned.
 
 ### Phase 6 — move-resilient image-roots rules (investigation)
 
+First sub-step (2026-12-28): the `docker/litespeed` environment exists
+(built for this phase - LiteSpeed's rewrite engine is the second
+`.htaccess` implementation whose behaviour the redesigned rules must
+survive). It runs LiteSpeed Web Server 6.3.7 Enterprise (trial key,
+auto-downloaded on first start) with LiteSpeed PHP 8.3 on port 8083;
+docroot `/var/www/vhosts/localhost/html`, PHP as uid 1000. Baseline
+proven live: the current image-roots rules work under LiteSpeed -
+direct delivery (`X-WebP-Express: Redirected directly to existing webp`)
+and on-demand conversion both work, no rewrite errors in its log. (The
+`docker/dev` environment was renamed to `docker/apache` alongside, keeping
+its compose project name.)
+
 All three abs-anchored spots in image-roots mode have a plausible
 non-absolute design, which would make that structure resilient on both
 axes of the resilience matrix at once ([../paths.md](../paths.md)):
