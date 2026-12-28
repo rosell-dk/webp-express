@@ -63,7 +63,8 @@ class EnvironmentCheck
         }
         $stored = $config['environment-when-config-was-saved'];
         if (!isset($stored['document-root']) && isset($config['document-root'])) {
-            // legacy placement (todo 013)
+            // Legacy top-level placement (todo 013): migration 21 moves
+            // these into the group; tolerate configs it has not reached yet.
             $stored['document-root'] = $config['document-root'];
         }
         return $stored;

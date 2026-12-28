@@ -341,7 +341,10 @@ if (Config::isConfigFileThere()) {
                 'needs updating! (click <i>Save settings</i> to do so)<br><br>' .
                 'The following have changed:<br>';
 
-            foreach ($config2['paths-used-in-htaccess'] as $prop => $value) {
+            // Tolerant reader (todo 013): inside the environment snapshot
+            // group since migration 21, at the top level in older configs.
+            $storedPathsUsed = Config::getStoredPathsUsedInHtaccess($config2);
+            foreach ((is_array($storedPathsUsed) ? $storedPathsUsed : []) as $prop => $value) {
                 if (isset($pathsGoingToBeUsedInHtaccess[$prop])) {
                     if ($value != $pathsGoingToBeUsedInHtaccess[$prop]) {
                         if (is_array($value) || is_array($pathsGoingToBeUsedInHtaccess[$prop])) {

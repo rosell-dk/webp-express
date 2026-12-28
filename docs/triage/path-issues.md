@@ -254,7 +254,9 @@ files** - a warning alone is not enough. The work:
    `paths-used-in-htaccess` sits at the config root as well. Both
    placements are deferred to the next forced config migration
    ([todos/013](../todos/013-config-file-debt.md)) - until then the drift
-   check must read both placements tolerantly.
+   check must read both placements tolerantly. (Executed in migration 21,
+#665: the values are moved into the group, writes use only the new
+placement, and the readers keep tolerating the legacy one.)
 2. Recover by regenerating, not by nagging: on a mismatch, run the same
    code path as a settings save with forced rules
    (`Config::saveConfigurationAndHTAccess()`), so that `config.json`,

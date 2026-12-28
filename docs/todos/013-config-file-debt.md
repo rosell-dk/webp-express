@@ -1,9 +1,19 @@
 # 013 — Config file debt: changes deferred to the next forced config migration
 
 **Priority:** P1
-**Status:** open
+**Status:** done
 **Type:** code, docs
 **Opened:** 2026-12-22
+
+**Executed 2026-12-28 (#665):** migration 21 moves both entries into
+`environment-when-config-was-saved` (values moved, not re-stamped, so drift
+detection keeps comparing against the actual last-save environment across
+the update), `Config::saveConfigurationFile()` writes only the new
+placement and unsets the legacy top-level keys, and the readers
+(`Config::getStoredPathsUsedInHtaccess()`, `EnvironmentCheck::getStoredSnapshot()`)
+read tolerantly - group placement first, legacy top-level as fallback - for
+configs that reach the new code before the migration has run. Nothing
+writes the legacy placement anymore.
 
 ## Problem
 

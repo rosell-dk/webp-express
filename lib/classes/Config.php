@@ -519,20 +519,92 @@ class Config
     }
 
     /**
+     * The "paths-used-in-htaccess" set stored in the config: the paths the
+     * .htaccess rules embedded when the config was last saved.
+     *
+     * Tolerant reader (todo 013, #665): since migration 21 the set lives
+     * inside the "environment-when-config-was-saved" group; older configs
+     * carry it at the config top level. The group placement wins when both
+     * are present.
+     *
+     * @param  array|mixed  $config   Loaded config
+     *
+     * @return array|false   The stored set, or false when neither placement exists
+     */
+    public static function getStoredPathsUsedInHtaccess($config)
+    {
+        if (!is_array($config)) {
+            return false;
+        }
+        if (isset($config['environment-when-config-was-saved']['paths-used-in-htaccess']) &&
+            is_array($config['environment-when-config-was-saved']['paths-used-in-htaccess'])) {
+            return $config['environment-when-config-was-saved']['paths-used-in-htaccess'];
+        }
+        if (isset($config['paths-used-in-htaccess']) && is_array($config['paths-used-in-htaccess'])) {
+            return $config['paths-used-in-htaccess'];
+        }
+        return false;
+    }
+
+    /**
+     * Move the legacy top-level snapshot entries ("document-root" and
+     * "paths-used-in-htaccess", todo 013) into the
+     * "environment-when-config-was-saved" group.
+     *
+     * Pure array transform, used by migration 21: the values are moved,
+     * not re-stamped, so the drift check keeps comparing against the
+     * actual last-save environment across the update. When the group
+     * already carries an entry (a non-null one), it wins and the legacy
+     * top-level entry is dropped. Idempotent, and a no-op when the config
+     * is already in the new placement.
+     *
+     * @param  array  $config   Loaded config (raw, as stored)
+     *
+     * @return array   The config with the legacy placements eliminated
+     */
+    public static function moveLegacySnapshotKeysToEnvironmentGroup($config)
+    {
+        if (!is_array($config)) {
+            return $config;
+        }
+        foreach (['document-root', 'paths-used-in-htaccess'] as $key) {
+            if (!array_key_exists($key, $config)) {
+                continue;
+            }
+            if (!isset($config['environment-when-config-was-saved']) || !is_array($config['environment-when-config-was-saved'])) {
+                $config['environment-when-config-was-saved'] = [];
+            }
+            if (!isset($config['environment-when-config-was-saved'][$key])) {
+                $config['environment-when-config-was-saved'][$key] = $config[$key];
+            }
+            unset($config[$key]);
+        }
+        return $config;
+    }
+
+    /**
      * Save configuration file. Also updates autoloaded options (such as alter html options)
      */
     public static function saveConfigurationFile($config)
     {
+        // The legacy top-level snapshot placements (todo 013) are never
+        // written anymore. Unset them here, so a loaded old config does
+        // not carry them along stale on every save.
+        unset($config['document-root']);
+        unset($config['paths-used-in-htaccess']);
+
         // Stamp the save-time environment snapshot, so that drift can be
         // detected later (#659). This is the single place it is written -
         // the environment comparison and the regeneration recovery both
-        // rely on it reflecting the config's actual save time.
-        $config['environment-when-config-was-saved'] = EnvironmentCheck::getEnvironmentSnapshot();
-
-        $config['paths-used-in-htaccess'] = [
+        // rely on it reflecting the config's actual save time. The set of
+        // paths the generated rules embed is part of that snapshot
+        // (todo 013: it used to live at the config top level).
+        $environment = EnvironmentCheck::getEnvironmentSnapshot();
+        $environment['paths-used-in-htaccess'] = [
             'wod-url-path' => Paths::getWodUrlPath(),
             'image-roots' => Paths::getImageRootsDef(),
         ];
+        $config['environment-when-config-was-saved'] = $environment;
 
         if (Paths::createConfigDirIfMissing()) {
             $success = FileHelper::saveJSONOptions(Paths::getConfigFileName(), $config);

@@ -88,7 +88,11 @@ class HTAccessRules
      */
     public static function arePathsUsedInHTAccessOutdated2($oldConfig, $pathsGoingToBeUsedInHtaccess = null)
     {
-        if (!isset($oldConfig['paths-used-in-htaccess'])) {
+        // Tolerant reader (todo 013): the stored set lives inside the
+        // environment snapshot group since migration 21; older configs
+        // carry it at the config top level.
+        $storedPathsUsedInHtaccess = Config::getStoredPathsUsedInHtaccess($oldConfig);
+        if ($storedPathsUsedInHtaccess === false) {
             return true;
         }
 
@@ -105,10 +109,10 @@ class HTAccessRules
         // predate the property are covered by the environment snapshot
         // comparison in the daily platform-change check (#659) instead.
         foreach ($pathsGoingToBeUsedInHtaccess as $prop => $value) {
-            if (!isset($oldConfig['paths-used-in-htaccess'][$prop])) {
+            if (!isset($storedPathsUsedInHtaccess[$prop])) {
                 continue;
             }
-            if ($oldConfig['paths-used-in-htaccess'][$prop] != $value) {
+            if ($storedPathsUsedInHtaccess[$prop] != $value) {
                 return true;
             }
         }
