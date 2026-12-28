@@ -182,8 +182,8 @@ class SelfTestRedirectToWebPRealizer extends SelfTestRedirectAbstract
         $log[] = '# Testing redirection to converter';
 
         $createdTestFiles = false;
-        if (!file_exists(Paths::getConfigFileName())) {
-            $log[] = 'Hold on. You need to save options before you can run this test. There is no config file yet.';
+        if (!Config::hasStoredConfig()) {
+            $log[] = 'Hold on. You need to save options before you can run this test. There is no configuration stored yet.';
             return [true, $log, $createdTestFiles];
         }
 

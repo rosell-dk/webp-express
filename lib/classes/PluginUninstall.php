@@ -27,6 +27,14 @@ class PluginUninstall
             Option::deleteOption($optionName);
         }
 
+        // The main configuration (todo 014) is a site option - delete it
+        // as such, so it is also removed when the plugin was activated
+        // per-site on multisite (Option::deleteOption would only delete
+        // the current blog's option then).
+        if (function_exists('delete_site_option')) {
+            delete_site_option('webp-express-config');
+        }
+
         // remove content dir (config plus images plus htaccess-tests)
         FileHelper::rrmdir(Paths::getWebPExpressContentDirAbs());
     }

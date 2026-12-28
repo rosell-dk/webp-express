@@ -59,7 +59,7 @@ class HTAccessRules
     }
 
     public static function arePathsUsedInHTAccessOutdated() {
-        if (!Config::isConfigFileThere()) {
+        if (!Config::hasStoredConfig()) {
             // this properly means that rewrite rules have never been generated
             return false;
         }
@@ -194,7 +194,7 @@ class HTAccessRules
      *
      */
     public static function doesRewriteRulesNeedUpdate($newConfig) {
-        if (!Config::isConfigFileThere()) {
+        if (!Config::hasStoredConfig()) {
             // this properly means that rewrite rules have never been generated
             return true;
         }

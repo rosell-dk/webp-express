@@ -93,8 +93,8 @@ abstract class SelfTestRedirectAbstract
             return [false, $result];
         }
 
-        if (!file_exists(Paths::getConfigFileName())) {
-            $result[] = 'Hold on. You need to save options before you can run this test. There is no config file yet.';
+        if (!Config::hasStoredConfig()) {
+            $result[] = 'Hold on. You need to save options before you can run this test. There is no configuration stored yet.';
             return [true, $result];
         }
 

@@ -197,14 +197,20 @@ if (!Paths::createContentDirIfMissing()) {
     }
 }
 
-if (Config::isConfigFileThere()) {
+if (Config::hasStoredConfig()) {
     if (!Config::isConfigFileThereAndOk()) {
+        // Neither the database option nor the legacy file yielded a
+        // readable configuration (todo 014). Point at whichever store
+        // actually has something.
         $json = FileHelper::loadFile(Paths::getConfigFileName());
         if ($json === false) {
             Messenger::printMessage(
                 'warning',
-                'Warning: The configuration file is not ok! (cant be read).<br>' .
-                    'file: "' . esc_html(Paths::getConfigFileName()) . '"'
+                file_exists(Paths::getConfigFileName())
+                    ? 'Warning: The configuration file is not ok! (cant be read).<br>' .
+                        'file: "' . esc_html(Paths::getConfigFileName()) . '"'
+                    : 'Warning: The stored configuration could not be read from the database<br>' .
+                        'option: "webp-express-config"'
             );
         } else {
             Messenger::printMessage(

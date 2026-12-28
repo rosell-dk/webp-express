@@ -1,0 +1,214 @@
+<?php
+
+namespace {
+    /*
+     * Minimal WordPress site-option stubs for the config storage layer
+     * (todo 014, #283). The main configuration is stored as the
+     * "webp-express-config" site option; the stubs mirror the WordPress
+     * semantics that matter here - in particular update_site_option()
+     * returning false when the value did not change.
+     *
+     * This test needs its own WP_CONTENT_DIR fixture (for the legacy
+     * file fallback), so each method runs in a separate process - the
+     * same pattern as MultisiteUploadsRootTest.
+     */
+    if (!function_exists('is_multisite')) {
+        function is_multisite()
+        {
+            return false;
+        }
+    }
+
+    if (!function_exists('get_site_option')) {
+        function get_site_option($option, $default = false)
+        {
+            return isset($GLOBALS['we_test_site_options'][$option]) ? $GLOBALS['we_test_site_options'][$option] : $default;
+        }
+    }
+
+    if (!function_exists('update_site_option')) {
+        function update_site_option($option, $value)
+        {
+            if (isset($GLOBALS['we_test_site_options'][$option]) && $GLOBALS['we_test_site_options'][$option] === $value) {
+                // WordPress: false when the value did not change
+                return false;
+            }
+            $GLOBALS['we_test_site_options'][$option] = $value;
+            $GLOBALS['we_test_site_option_writes'] = isset($GLOBALS['we_test_site_option_writes']) ? $GLOBALS['we_test_site_option_writes'] + 1 : 1;
+            return true;
+        }
+    }
+
+    if (!function_exists('delete_site_option')) {
+        function delete_site_option($option)
+        {
+            unset($GLOBALS['we_test_site_options'][$option]);
+            return true;
+        }
+    }
+
+    if (!function_exists('get_option')) {
+        function get_option($option, $default = false)
+        {
+            return isset($GLOBALS['we_test_options'][$option]) ? $GLOBALS['we_test_options'][$option] : $default;
+        }
+    }
+
+    if (!function_exists('update_option')) {
+        function update_option($option, $value, $autoload = null)
+        {
+            $GLOBALS['we_test_options'][$option] = $value;
+            return true;
+        }
+    }
+
+    if (!function_exists('delete_option')) {
+        function delete_option($option)
+        {
+            unset($GLOBALS['we_test_options'][$option]);
+            return true;
+        }
+    }
+}
+
+namespace WebPExpressTests {
+
+    use PHPUnit\Framework\TestCase;
+    use WebPExpress\Config;
+    use WebPExpress\Paths;
+
+    class ConfigDatabaseStorageTest extends TestCase
+    {
+        private function setUpFixtures()
+        {
+            $GLOBALS['we_test_site_options'] = [];
+            $GLOBALS['we_test_site_option_writes'] = 0;
+            $GLOBALS['we_test_options'] = [
+                // deterministic legacy filename (Paths::getConfigHash reads this)
+                'webp-express-config-hash' => '0123456789abcdef0123456789abcdef',
+                'webp-express-config-migrated-cve-2025-11379' => true,
+            ];
+
+            $base = rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/we-configdb-' . uniqid();
+            $content = $base . '/wp-content';
+            mkdir($content . '/webp-express/config', 0777, true);
+
+            if (!defined('WP_CONTENT_DIR')) {
+                define('WP_CONTENT_DIR', $content);
+            }
+        }
+
+        private function writeLegacyConfigFile($config)
+        {
+            file_put_contents(Paths::getConfigFileName(), json_encode($config));
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testLoadConfigPrefersDatabaseOverLegacyFile()
+        {
+            $this->setUpFixtures();
+            $GLOBALS['we_test_site_options']['webp-express-config'] = ['marker' => 'database', 'operation-mode' => 'cdn-friendly'];
+            $this->writeLegacyConfigFile(['marker' => 'file', 'operation-mode' => 'cdn-friendly']);
+
+            $loaded = Config::loadConfig();
+            $this->assertSame('database', $loaded['marker']);
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testLoadConfigFallsBackToLegacyFileWhenDatabaseIsEmpty()
+        {
+            // The transition window (todo 014): configs written by older
+            // versions, before migration 22 has copied them, must still load.
+            $this->setUpFixtures();
+            $this->writeLegacyConfigFile(['marker' => 'file', 'operation-mode' => 'cdn-friendly']);
+
+            $loaded = Config::loadConfig();
+            $this->assertSame('file', $loaded['marker']);
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testLoadConfigReturnsFalseWhenNeitherStoreHasAConfig()
+        {
+            $this->setUpFixtures();
+
+            $this->assertFalse(Config::loadConfig());
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testLoadConfigFromDatabaseReturnsFalseWhenAbsentOrNotAnArray()
+        {
+            $this->setUpFixtures();
+
+            $this->assertFalse(Config::loadConfigFromDatabase());
+
+            $GLOBALS['we_test_site_options']['webp-express-config'] = 'not-an-array';
+            $this->assertFalse(Config::loadConfigFromDatabase());
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testSaveConfigToDatabaseStoresTheConfigArray()
+        {
+            $this->setUpFixtures();
+            $config = ['operation-mode' => 'cdn-friendly', 'scope' => ['uploads'], 'nested' => ['a' => 1]];
+
+            $this->assertTrue(Config::saveConfigToDatabase($config));
+            $this->assertSame($config, $GLOBALS['we_test_site_options']['webp-express-config']);
+            $this->assertSame($config, Config::loadConfigFromDatabase());
+
+            $changed = $config;
+            $changed['nested']['a'] = 2;
+            $this->assertTrue(Config::saveConfigToDatabase($changed));
+            $this->assertSame(2, $GLOBALS['we_test_site_options']['webp-express-config']['nested']['a']);
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testSaveConfigToDatabaseTreatsAnUnchangedValueAsSuccess()
+        {
+            // update_site_option() returns false when nothing changed -
+            // that is success for a save, not a failure.
+            $this->setUpFixtures();
+            $GLOBALS['we_test_site_options']['webp-express-config'] = ['a' => 1];
+
+            $this->assertTrue(Config::saveConfigToDatabase(['a' => 1]));
+            $this->assertSame(0, $GLOBALS['we_test_site_option_writes']);
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testHasStoredConfigAcrossBothStores()
+        {
+            $this->setUpFixtures();
+            $this->assertFalse(Config::hasStoredConfig());
+
+            $this->writeLegacyConfigFile(['operation-mode' => 'cdn-friendly']);
+            $this->assertTrue(Config::hasStoredConfig());
+
+            // Database-only (the post-transition state: no legacy file)
+            unlink(Paths::getConfigFileName());
+            $GLOBALS['we_test_site_options']['webp-express-config'] = ['operation-mode' => 'cdn-friendly'];
+            $this->assertTrue(Config::hasStoredConfig());
+            // The legacy-named gate follows the same semantics
+            $this->assertTrue(Config::isConfigFileThere());
+        }
+    }
+}

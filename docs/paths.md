@@ -85,7 +85,9 @@ usable and `abs-path` otherwise; `ImageRoot::getAbsPath()` re-joins
 
 ## Fresh vs stored image roots
 
-The image roots in `config.json` / `wod-options.json` are a snapshot from the
+The image roots in the stored configuration (the `webp-express-config`
+database option since 0.26.0 - previously the `config.json` file, todo 014) /
+`wod-options.json` are a snapshot from the
 last settings save - but not everything in that snapshot is equally fragile,
 and the storage form is chosen for resilience:
 

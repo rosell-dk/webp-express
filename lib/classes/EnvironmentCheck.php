@@ -277,7 +277,7 @@ class EnvironmentCheck
             return;
         }
 
-        if (!Config::isConfigFileThere()) {
+        if (!Config::hasStoredConfig()) {
             return;
         }
         $oldConfig = Config::loadConfig();

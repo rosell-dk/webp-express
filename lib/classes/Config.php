@@ -89,14 +89,72 @@ class Config
     }
 
     /**
-     *  @return  object|false   Returns config object if config file exists and can be read. Otherwise it returns false
+     *  @return  array|false   Returns the stored config if there is one and it can be read. Otherwise it returns false
      */
     public static function loadConfig()
     {
+        // Primary store: the "webp-express-config" site option (todo 014).
+        $config = self::loadConfigFromDatabase();
+        if ($config !== false) {
+            return $config;
+        }
+
+        // Legacy fallback: configs written by older versions to the
+        // (randomized) config file - including the window between
+        // updating the plugin and migration 22 having copied the config
+        // into the database (front-end requests run before the
+        // admin-side migration).
         // Attempt migration before loading config
         self::checkAndMigrateConfigIfNeeded();
 
         return FileHelper::loadJSONOptions(Paths::getConfigFileName());
+    }
+
+    /**
+     * The main configuration as stored in the database (todo 014, #283):
+     * the "webp-express-config" site option, so there is one shared
+     * config for the whole network in both network-activated and
+     * per-site-activated multisite - exactly like the legacy file.
+     *
+     * @return  array|false   The stored config array, or false when the
+     *                        database holds none (or something unusable)
+     */
+    public static function loadConfigFromDatabase()
+    {
+        $config = get_site_option('webp-express-config', false);
+        return is_array($config) ? $config : false;
+    }
+
+    /**
+     * Persist the main configuration to the database (todo 014).
+     * An unchanged value counts as success: update_site_option()
+     * returns false in that case, which is not a failure.
+     *
+     * @param  array  $config   The configuration to store
+     *
+     * @return boolean
+     */
+    public static function saveConfigToDatabase($config)
+    {
+        $existing = get_site_option('webp-express-config', false);
+        if (is_array($existing) && ($existing == $config)) {
+            return true;
+        }
+        return (update_site_option('webp-express-config', $config) !== false);
+    }
+
+    /**
+     * Is a main configuration stored anywhere - database first, then the
+     * legacy file (todo 014)?
+     *
+     * @return boolean
+     */
+    public static function hasStoredConfig()
+    {
+        if (self::loadConfigFromDatabase() !== false) {
+            return true;
+        }
+        return FileHelper::fileExists(Paths::getConfigFileName());
     }
 
     public static function getDefaultConfig($skipQualityAuto = false) {
@@ -471,9 +529,14 @@ class Config
         return $config;
     }
 
+    /**
+     * Legacy name for hasStoredConfig(): the config may live in the
+     * database (todo 014), not necessarily in a file. Kept so existing
+     * callers keep working.
+     */
     public static function isConfigFileThere()
     {
-        return (FileHelper::fileExists(Paths::getConfigFileName()));
+        return self::hasStoredConfig();
     }
 
     public static function isConfigFileThereAndOk()
@@ -606,16 +669,16 @@ class Config
         ];
         $config['environment-when-config-was-saved'] = $environment;
 
-        if (Paths::createConfigDirIfMissing()) {
-            $success = FileHelper::saveJSONOptions(Paths::getConfigFileName(), $config);
-            if ($success) {
-                State::setState('configured', true);
-                self::updateAutoloadedOptions($config);
-            }
-
-            return $success;
+        // Persist to the database (todo 014). The legacy config file is
+        // no longer written: migration 22 copies it into the database
+        // once, and a 0.27.0 migration removes the dormant file.
+        $success = self::saveConfigToDatabase($config);
+        if ($success) {
+            State::setState('configured', true);
+            self::updateAutoloadedOptions($config);
         }
-        return false;
+
+        return $success;
     }
 
     public static function getCacheControlHeader($config) {
@@ -828,14 +891,14 @@ class Config
     /**
      * Regenerate config and .htaccess files
      *
-     * It will only happen if configuration file exists. So the method is meant for updating - ie upon migration.
+     * It will only happen if a configuration has been stored. So the method is meant for updating - ie upon migration.
      * It updates:
-     * - config files (both) - and ensures that capability tests have been run
+     * - the stored configuration (database, todo 014) and the wod options file - and ensures that capability tests have been run
      * - autoloaded options (such as alter html options)
      * - .htaccess files (all)
      *
      * @return  array|void   The result of Config::saveConfigurationAndHTAccess(), or nothing
-     *                       when there was no config file to regenerate from.
+     *                       when there was no stored configuration to regenerate from.
      */
     public static function regenerateConfigAndHtaccessFiles() {
         return self::regenerateConfig(true);
@@ -844,9 +907,9 @@ class Config
     /**
      * Regenerate config and .htaccess files
      *
-     * It will only happen if configuration file exists. So the method is meant for updating - ie upon migration.
+     * It will only happen if a configuration has been stored. So the method is meant for updating - ie upon migration.
      * It updates:
-     * - config files (both) - and ensures that capability tests have been run
+     * - the stored configuration (database, todo 014) and the wod options file - and ensures that capability tests have been run
      * - autoloaded options (such as alter html options)
      * - .htaccess files - but only if needed due to configuration changes
      *
@@ -855,10 +918,10 @@ class Config
      * resolves drift (#659).
      *
      * @return  array|void   The result of Config::saveConfigurationAndHTAccess(), or nothing
-     *                       when there was no config file to regenerate from.
+     *                       when there was no stored configuration to regenerate from.
      */
     public static function regenerateConfig($forceRuleUpdating = false) {
-        if (!self::isConfigFileThere()) {
+        if (!self::hasStoredConfig()) {
             return;
         }
         $config = self::loadConfig();

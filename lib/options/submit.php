@@ -716,8 +716,9 @@ if (!$result['saved-both-config']) {
     if (!$result['saved-main-config']) {
         Messenger::addMessage(
             'error',
-            'Failed saving configuration file.<br>' .
-                'Current file permissions are preventing WebP Express to save configuration to: "' . Paths::getConfigFileName() . '"'
+            'Failed saving configuration to the database.<br>' .
+                'The "webp-express-config" database option could not be written. ' .
+                'This is usually a database permissions problem - please contact your host.'
         );
     } else {
         Messenger::addMessage(
