@@ -108,16 +108,17 @@ class PathHelperDocRootTest extends TestCase
     }
 
     /**
-     * Documents a pre-existing quirk (not introduced by the #654 fix): the
-     * prefix match is a plain strpos(), with no path-separator boundary
-     * check. A directory whose name merely *starts* with the resolved
-     * document root gets the unresolved spelling substituted into it.
+     * Phase 5 (#557 review): the prefix match in
+     * fixAbsPathToUseUnresolvedDocRoot() now requires a path-separator
+     * boundary. A directory whose name merely *starts* with the resolved
+     * document root is NOT substituted into - the path is returned
+     * unchanged. (This used to substitute, pinned as a known quirk.)
      *
      * The callers only pass image-root dirs, which really are below the
-     * document root, so this does not bite in practice. Flip the expectation
-     * if a boundary check is ever added.
+     * document root, so this never bit in practice - but the boundary
+     * check makes the function honest.
      */
-    public function testNaivePrefixMatchAlsoSubstitutesIntoSiblingDirectory()
+    public function testSiblingDirectorySharingDocumentRootPrefixIsLeftUnchanged()
     {
         if (DIRECTORY_SEPARATOR !== '/') {
             $this->markTestSkipped('This symlink fixture requires a Unix-like filesystem.');
@@ -133,7 +134,7 @@ class PathHelperDocRootTest extends TestCase
             $sibling = $this->root . '-extra/wp-content/uploads';
 
             $this->assertSame(
-                $alias . '-extra/wp-content/uploads',
+                $sibling,
                 PathHelper::fixAbsPathToUseUnresolvedDocRoot($sibling)
             );
         } finally {
@@ -142,14 +143,13 @@ class PathHelperDocRootTest extends TestCase
     }
 
     /**
-     * Documents a known gap in the #654 fix: the join only untrails forward
-     * slashes. On Windows, when DOCUMENT_ROOT and the path both use
-     * backslashes, a trailing backslash still produces a doubled separator -
-     * the same failure class as #654, pre-existing on both old and new code.
-     *
-     * Update this expectation when the join learns about DIRECTORY_SEPARATOR.
+     * Phase 5 (#557 review): the join in fixAbsPathToUseUnresolvedDocRoot()
+     * now untrails backslashes as well as forward slashes, so a Windows
+     * DOCUMENT_ROOT ending in a backslash no longer produces a doubled
+     * separator - the same failure class as #654. (This used to double
+     * the backslash, pinned as a known gap.)
      */
-    public function testWindowsBackslashDocumentRootStillDoublesTheBackslash()
+    public function testWindowsBackslashDocumentRootDoesNotDoubleTheBackslash()
     {
         if (DIRECTORY_SEPARATOR !== '\\') {
             $this->markTestSkipped('Windows path separator behaviour.');
@@ -159,7 +159,7 @@ class PathHelperDocRootTest extends TestCase
         $uploads = $this->root . '\\wp-content\\uploads';
 
         $this->assertSame(
-            $this->root . '\\\\wp-content\\uploads',
+            $uploads,
             PathHelper::fixAbsPathToUseUnresolvedDocRoot($uploads)
         );
     }

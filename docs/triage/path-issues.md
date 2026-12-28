@@ -371,7 +371,41 @@ could create the cache dir before writing its rules (a first save via
 CLI/API otherwise silently drops them; the browser flow is unaffected
 because the options page creates the dir first).
 
-### Phase 5 — Windows and prefix-matching polish
+### Phase 5 — Windows and prefix-matching polish (done; #557)
+
+Landed 2026-12-28. Analysis posted on #557. What changed:
+
+- `fixAbsPathToUseUnresolvedDocRoot()` learned about backslashes: the join
+  untrails both separators (`untrailSlash()` strips `/` and `\`) and the
+  suffix-boundary check recognises a `\` suffix - a Windows document root
+  ending in a backslash no longer produces a doubled separator in the
+  generated rules. The flipped pin:
+  `testWindowsBackslashDocumentRootDoesNotDoubleTheBackslash`.
+- The sibling-dir quirk is fixed in the same function: the prefix match now
+  requires a path-separator boundary (empty suffix, suffix starting with
+  `/` or `\`, or a resolved root that itself ends with a separator), so a
+  directory merely starting with the resolved document root is left
+  unchanged. Flipped pin:
+  `testSiblingDirectorySharingDocumentRootPrefixIsLeftUnchanged`.
+- The four destination root loops (`Destination`, `ConvertHelperIndependent`,
+  `BiggerThanSourceDummyFiles::pathToDummyFile()`,
+  `Paths::getRootAndRelPathForDestination()`) test membership with the new
+  boundary-aware `PathHelper::isPathBelowResolvedDir()` instead of
+  `strpos(...) !== false`. Pinned by
+  `testSiblingDirectorySharingRootPrefixGetsNoDestination` (pre-fix, the
+  sibling source produced a corrupted `.../uploads/private/photo.jpg.webp`).
+- #557 proper: `isPathWithinExistingDirPath()` and
+  `isFilePathWithinDirPath()` now compare in forward-slash form, so mixed
+  separators (backslash `realpath()` output next to forward-slash WP
+  constants - the reporter's XAMPP shape) match. `isAbsPath()` recognises
+  Windows absolute paths. Pinned by the mixed-separator tests in
+  `PathHelperTest` (string logic, runs on any OS).
+
+Verified 2026-12-28: unit suite green on Windows and Linux (422 tests),
+PHP 5.6 scan clean, and the imageroots + docroot docker scenarios still
+pass 11/11 end to end. #557 closed with the fix.
+
+The three bullets as originally planned:
 
 - Teach the `fixAbsPathToUseUnresolvedDocRoot()` join about
   `DIRECTORY_SEPARATOR` (the pinned Windows backslash gap).
@@ -427,7 +461,7 @@ only the abs-path-only defs (the #335 fallback) would still be frozen.
 | image-root drift after platform change | 3 (#659, closed) | detection on any page visit + automatic regeneration; live-tested |
 | move-resilient image-roots rules | 6 | investigation - REQUEST_URI capture + token-OR-abs checks; would cover both resilience axes |
 | #612 multisite destination | 4 (closed) | convention settled and implemented: sites/&lt;id&gt; in cache path via main-uploads root; `destinationRoot` append removed; migration 19 regenerates legacy per-site configs/rules and deactivates stale sub-site `.htaccess` rules; all eight docker scenarios 11/11 |
-| #557 Windows separators | 5 | review with the join fix |
+| #557 Windows separators | 5 (closed) | separator-blind membership checks fixed (mixed backslash/forward-slash paths now match); prefix matches now require a separator boundary (doc-root substitution + all four destination root loops); Windows backslash join fixed |
 
 ## Verification strategy
 

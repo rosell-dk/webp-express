@@ -760,8 +760,13 @@ APACHE
     public static function getRootAndRelPathForDestination($destinationPath, $imageRoots) {
         foreach ($imageRoots->getArray() as $i => $imageRoot) {
             $rootPath = $imageRoot->getAbsPath();
-            if (strpos($destinationPath, realpath($rootPath)) !== false) {
-                $relPath = substr($destinationPath, strlen(realpath($rootPath)) + 1);
+            // Boundary-aware prefix test (#557): a bare strpos() also matched
+            // sibling dirs sharing the root's prefix. The helper compares in
+            // forward-slash form, so a destination path built with WP-style
+            // forward slashes still matches a backslash realpath() on Windows.
+            $rootPathResolved = realpath($rootPath);
+            if (PathHelper::isPathBelowResolvedDir($destinationPath, $rootPathResolved)) {
+                $relPath = substr($destinationPath, strlen($rootPathResolved) + 1);
                 return [$imageRoot->id, $relPath];
             }
         }

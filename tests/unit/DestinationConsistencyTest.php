@@ -1,10 +1,12 @@
 <?php
 
 use PHPUnit\Framework\TestCase;
+use WebPExpress\BiggerThanSourceDummyFiles;
 use WebPExpress\ConvertHelperIndependent;
 use WebPExpress\Destination;
 use WebPExpress\DestinationOptions;
 use WebPExpress\ImageRoots;
+use WebPExpress\Paths;
 
 /**
  * Two implementations calculate where a converted file goes:
@@ -264,5 +266,79 @@ class DestinationConsistencyTest extends TestCase
             $this->cache . '/webp-images/doc-root/wp-content/uploads/sites/4/2024/01/photo.jpg.webp',
             str_replace('\\', '/', $fromConvertHelperDocRoot)
         );
+    }
+
+    /**
+     * Phase 5 (#557 review): the destination root loops used to test
+     * membership with strpos(...) !== false - a substring match with no
+     * path-separator boundary. A sibling directory sharing the root's
+     * prefix ("uploads-private" next to "uploads") matched, and the
+     * rel-path came out corrupted ("rivate/..."). All four loops that
+     * share the pattern are pinned here: both getDestination()
+     * implementations, BiggerThanSourceDummyFiles::pathToDummyFile() and
+     * Paths::getRootAndRelPathForDestination().
+     */
+    public function testSiblingDirectorySharingRootPrefixGetsNoDestination()
+    {
+        $siblingUploads = $this->content . '/uploads-private';
+        mkdir($siblingUploads, 0777, true);
+        $siblingSource = $siblingUploads . '/photo.jpg';
+        file_put_contents($siblingSource, 'x');
+
+        $singleRoot = new ImageRoots([
+            ['id' => 'uploads', 'url' => 'http://example.com/wp-content/uploads', 'abs-path' => $this->uploads],
+        ]);
+
+        // Both getDestination() implementations must refuse the sibling source.
+        $this->assertFalse(ConvertHelperIndependent::getDestination(
+            $siblingSource,
+            'separate',
+            'append',
+            $this->cache,
+            $this->uploads,
+            false,
+            $singleRoot
+        ));
+        $this->assertFalse(Destination::getDestinationPathCorrespondingToSource(
+            $siblingSource,
+            $this->cache,
+            $this->uploads,
+            new DestinationOptions(false, false, false, 'uploads'),
+            $singleRoot
+        ));
+
+        // The bigger-than-source dummy path must refuse it too...
+        $dummyBase = $this->base . '/dummy';
+        $this->assertFalse(BiggerThanSourceDummyFiles::pathToDummyFile(
+            $siblingSource,
+            $dummyBase,
+            $singleRoot,
+            'separate',
+            'append'
+        ));
+        // ...while a genuine nested source still maps correctly.
+        $this->assertSame(
+            $dummyBase . '/uploads/2024/01/photo.jpg.webp',
+            str_replace('\\', '/', BiggerThanSourceDummyFiles::pathToDummyFile(
+                $this->uploads . '/2024/01/photo.jpg',
+                $dummyBase,
+                $singleRoot,
+                'separate',
+                'append'
+            ))
+        );
+
+        // Checking a destination path: sibling - no root; genuine - root + rel.
+        // (Resolved spellings are passed, as the real caller passes paths
+        // built from the same roots.)
+        list($rootId, $relPath) = Paths::getRootAndRelPathForDestination(realpath($siblingSource), $singleRoot);
+        $this->assertSame(['', ''], [$rootId, $relPath]);
+
+        list($rootId, $relPath) = Paths::getRootAndRelPathForDestination(
+            realpath($this->uploads . '/2024/01/photo.jpg'),
+            $singleRoot
+        );
+        $this->assertSame('uploads', $rootId);
+        $this->assertSame('2024/01/photo.jpg', str_replace('\\', '/', $relPath));
     }
 }

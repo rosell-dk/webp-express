@@ -321,12 +321,14 @@ tracked in #657.
 - **Windows**: `realpath()` returns backslash paths while WordPress path
   constants usually use forward slashes, so byte-wise prefix comparisons
   (`strpos`) silently fail - several helpers become no-ops rather than
-  doing the wrong thing. One real gap remains: the join in
-  `fixAbsPathToUseUnresolvedDocRoot()` untrails forward slashes only, so a
-  backslash-style `DOCUMENT_ROOT` with a trailing backslash still produces a
-  doubled separator. Pinned by
-  `PathHelperDocRootTest::testWindowsBackslashDocumentRootStillDoublesTheBackslash`
-  - flip that test when fixing.
+  doing the wrong thing. The membership helpers (`isPathWithinExistingDirPath()`,
+  `isFilePathWithinDirPath()`) and the boundary helper
+  (`isPathBelowResolvedDir()`) therefore compare in forward-slash form, and
+  the join in `fixAbsPathToUseUnresolvedDocRoot()` untrails both separators,
+  so a backslash-style `DOCUMENT_ROOT` with a trailing backslash no longer
+  produces a doubled separator (#557, phase 5). Pinned by
+  `PathHelperDocRootTest::testWindowsBackslashDocumentRootDoesNotDoubleTheBackslash`
+  and the mixed-separator tests in `PathHelperTest`.
 - **Unix**: symlinks everywhere; `realpath()` fails under `open_basedir` and
   the helpers treat that as "doc root unavailable" (clean passthrough or
   fallback, never a wrong path).
@@ -343,14 +345,20 @@ tracked in #657.
 
 Each of these is pinned by a test; change it deliberately and flip the pin.
 
-1. `fixAbsPathToUseUnresolvedDocRoot()` matches the resolved doc root with a
+1. ~~`fixAbsPathToUseUnresolvedDocRoot()` matches the resolved doc root with a
    plain `strpos` prefix - a sibling directory whose name merely starts with
    the doc root (`/var/www/site-extra`) gets the unresolved spelling
-   substituted into it. Callers only pass image-root dirs, so it does not
-   bite in practice.
-   (`PathHelperDocRootTest::testNaivePrefixMatchAlsoSubstitutesIntoSiblingDirectory`)
-2. `Destination`/`ConvertHelperIndependent` test root membership with
-   `strpos(...) !== false` - a substring match, not a prefix match.
+   substituted into it.~~ Resolved in phase 5 (#557): the match now requires
+   a path-separator boundary, so sibling dirs are left unchanged. Pinned by
+   `PathHelperDocRootTest::testSiblingDirectorySharingDocumentRootPrefixIsLeftUnchanged`.
+2. ~~`Destination`/`ConvertHelperIndependent` test root membership with
+   `strpos(...) !== false` - a substring match, not a prefix match.~~
+   Resolved in phase 5 (#557): all four destination root loops (both
+   `getDestination()` implementations, `BiggerThanSourceDummyFiles::pathToDummyFile()`,
+   `Paths::getRootAndRelPathForDestination()`) now use the boundary-aware
+   `PathHelper::isPathBelowResolvedDir()`. Pinned by
+   `DestinationConsistencyTest::testSiblingDirectorySharingRootPrefixGetsNoDestination`
+   and the helper tests in `PathHelperTest`.
 3. The exact-match case of `fixAbsPathToUseUnresolvedDocRoot()` used to keep
    the trailing slash (fixed with #654's follow-up - see the test there for
    the history).
@@ -359,20 +367,24 @@ Each of these is pinned by a test; change it deliberately and flip the pin.
    through the rel-path, and `destinationRoot()` no longer appends it. Pinned
    by `MultisiteUploadsRootTest` and the updated `DestinationConsistencyTest`
    multisite case.
-5. The Windows backslash join gap (pinned as above).
+5. ~~The Windows backslash join gap.~~ Resolved in phase 5 (#557):
+   `untrailSlash()` strips both separators and the boundary check in
+   `fixAbsPathToUseUnresolvedDocRoot()` recognises a backslash suffix, so a
+   backslash `DOCUMENT_ROOT` with a trailing backslash joins with a single
+   separator.
 
 ## Where the path tests live
 
 | File | Pins |
 | --- | --- |
-| `tests/unit/PathHelperTest.php` | the doc-root substitution join: trailing slash, symlinked doc root, filesystem root, exact match |
-| `tests/unit/PathHelperDocRootTest.php` | the environment matrix: missing/empty/unresolvable doc root, trailing/double slashes, subfolder installs, rel-path failures, `ImageRoot::getAbsPath()`, the sibling-prefix and Windows quirks |
+| `tests/unit/PathHelperTest.php` | the doc-root substitution join: trailing slash, symlinked doc root, filesystem root, exact match; mixed-separator membership and `isAbsPath()` (#557); the `isPathBelowResolvedDir()` boundary helper |
+| `tests/unit/PathHelperDocRootTest.php` | the environment matrix: missing/empty/unresolvable doc root, trailing/double slashes, subfolder installs, rel-path failures, `ImageRoot::getAbsPath()`, the (now fixed) sibling-prefix and Windows backslash cases |
 | `tests/unit/SanityCheckTest.php` | the lexical checks + the `absPathIsInDocRoot` matrix (accepts, skips, rejects - the #344/#584/#614 behaviour) |
 | `tests/unit/SanityCheckFilesInRootsTest.php` | `absFileInOneOfTheseRoots` and `filePathWithinOneOfTheseRoots`, including symlink spellings and traversal |
 | `tests/unit/ConvertRootsAnchoringTest.php` | the #656 re-anchoring end to end: converting, log naming and the realizer all accept paths beneath the image roots / cache root when the document root does not match the install - and still reject paths outside them |
 | `tests/unit/SymlinkedContentDirTest.php` | the #335 shape (symlinked `wp-content`, physical `WP_CONTENT_DIR`): abs-path defs, image-roots structure fallback, symlink-spelled sources accepted - and the pinned degradation that the rules cannot match the symlink spelling |
 | `tests/unit/HTAccessRulesTest.php` | which rules embed absolute paths (and that mingled rules embed none), escaping, the index-dir rules |
-| `tests/unit/DestinationConsistencyTest.php` | destination agreement across the option matrix, trailing-slash doc roots, the multisite `sites/<id>` convention |
+| `tests/unit/DestinationConsistencyTest.php` | destination agreement across the option matrix, trailing-slash doc roots, the multisite `sites/<id>` convention, sibling-prefix rejection in all four destination root loops (#557) |
 | `tests/unit/MultisiteUploadsRootTest.php` | the #612 convention: on multisite, the uploads root (def, url, destination root) is the main site's in any blog context, and sub-site conversions land at the `sites/<id>` cache path |
 
 The symlink-dependent tests skip on Windows and run on Linux (docker or a

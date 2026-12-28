@@ -59,11 +59,11 @@ which aims to clear this whole cluster (and #612/#557 alongside it).
 Path-handling mechanics: [../paths.md](../paths.md). Phase 0 (the regression
 safety net), Phase 1 (re-anchoring the conversion-time checks at image
 roots), Phase 2 (verifying and pinning the #335 fallback), Phase 3
-(drift discovery + automatic regeneration, #659) and Phase 4 (the multisite
-destination convention, #612) have landed; #344, #584, #585, #614, #299,
-#305, #335, #658, #659 and #612 are closed. What remains of the plan is
-Windows polish (#557, phase 5) and the move-resilient-rules investigation
-(phase 6).
+(drift discovery + automatic regeneration, #659), Phase 4 (the multisite
+destination convention, #612) and Phase 5 (Windows separators and
+prefix-matching polish, #557) have landed; #344, #584, #585, #614, #299,
+#305, #335, #658, #659, #612 and #557 are closed. What remains of the plan
+is the move-resilient-rules investigation (phase 6).
 
 ### Multisite
 
@@ -91,7 +91,6 @@ Windows polish (#557, phase 5) and the move-resilient-rules investigation
 
 - **#430** an `&` in a filename breaks `webp-on-demand.php`
 - **#501** umlauts make Bulk Convert find the same files forever
-- **#557** Windows path separator handling (XAMPP)
 - **#602** `image.jpg` and `image.png` overwrite each other's `.webp` with `mingled` + `set` (verified)
 - **#416** converted image downloads with the wrong extension when redirecting
 

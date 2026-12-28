@@ -96,6 +96,84 @@ class PathHelperTest extends TestCase
         $this->assertSame($this->root, PathHelper::fixAbsPathToUseUnresolvedDocRoot($this->root));
     }
 
+    // ---- path membership with Windows separators (#557) ----
+
+    /**
+     * #557: isPathWithinExistingDirPath() compared with literal '/'
+     * suffixes, so a backslash path under a forward-slash dir (the normal
+     * XAMPP shape: realpath() output next to WP constants) never matched.
+     * The reporter's example, verbatim in shape. String logic only - the
+     * paths do not exist, and the test runs on any OS.
+     */
+    public function testIsPathWithinExistingDirPathWithMixedSeparators()
+    {
+        $this->assertTrue(PathHelper::isPathWithinExistingDirPath(
+            'C:\\xampp\\htdocs\\wp\\wp-content\\plugins\\webp-express/test/alphatest.png',
+            'C:\\xampp\\htdocs\\wp/wp-content/plugins'
+        ));
+        // and the mirror image: forward-slash path, backslash dir
+        $this->assertTrue(PathHelper::isPathWithinExistingDirPath(
+            'C:/xampp/htdocs/wp/wp-content/plugins/webp-express/test/alphatest.png',
+            'C:\\xampp\\htdocs\\wp\\wp-content\\plugins'
+        ));
+        // a sibling dir sharing the prefix is still not within, in either spelling
+        $this->assertFalse(PathHelper::isPathWithinExistingDirPath(
+            'C:\\xampp\\htdocs\\wp\\wp-content\\uploads-private\\secret.jpg',
+            'C:\\xampp\\htdocs\\wp/wp-content/uploads'
+        ));
+        $this->assertFalse(PathHelper::isPathWithinExistingDirPath(
+            'C:/xampp/htdocs/wp/wp-content/uploads-private/secret.jpg',
+            'C:\\xampp\\htdocs\\wp\\wp-content\\uploads'
+        ));
+    }
+
+    public function testIsFilePathWithinDirPathWithMixedSeparators()
+    {
+        $this->assertTrue(PathHelper::isFilePathWithinDirPath(
+            'C:\\xampp\\htdocs\\wp\\wp-content\\uploads\\2026\\01\\photo.jpg',
+            'C:/xampp/htdocs/wp/wp-content/uploads'
+        ));
+        $this->assertFalse(PathHelper::isFilePathWithinDirPath(
+            'C:\\xampp\\htdocs\\wp\\wp-content\\uploads-private\\secret.jpg',
+            'C:/xampp/htdocs/wp/wp-content/uploads'
+        ));
+    }
+
+    public function testIsAbsPathRecognisesWindowsPaths()
+    {
+        $this->assertTrue(PathHelper::isAbsPath('/var/www/html/index.php'));
+        $this->assertTrue(PathHelper::isAbsPath('\\xampp\\htdocs\\wp\\index.php'));
+        $this->assertTrue(PathHelper::isAbsPath('C:\\xampp\\htdocs\\wp\\index.php'));
+        $this->assertTrue(PathHelper::isAbsPath('C:/xampp/htdocs/wp/index.php'));
+        $this->assertTrue(PathHelper::isAbsPath('\\\\server\\share\\index.php'));
+        $this->assertFalse(PathHelper::isAbsPath('wp-content/uploads/photo.jpg'));
+        $this->assertFalse(PathHelper::isAbsPath('C:relative\\photo.jpg'));
+    }
+
+    /**
+     * The boundary-aware prefix test behind the destination root loops
+     * (phase 5): a sibling dir sharing the root's prefix must not match,
+     * and mixed separators must not defeat the match.
+     */
+    public function testIsPathBelowResolvedDirRequiresSeparatorBoundary()
+    {
+        $this->assertTrue(PathHelper::isPathBelowResolvedDir('/var/www/uploads/2026/photo.jpg', '/var/www/uploads'));
+        $this->assertFalse(PathHelper::isPathBelowResolvedDir('/var/www/uploads-private/photo.jpg', '/var/www/uploads'));
+        $this->assertFalse(PathHelper::isPathBelowResolvedDir('/var/www/uploads', '/var/www/uploads'));
+        $this->assertFalse(PathHelper::isPathBelowResolvedDir('/var/www', '/var/www/uploads'));
+        $this->assertFalse(PathHelper::isPathBelowResolvedDir('/var/www/uploads2/photo.jpg', '/var/www/uploads'));
+        // filesystem root: everything is below it, but it is not below itself
+        $this->assertTrue(PathHelper::isPathBelowResolvedDir('/photo.jpg', '/'));
+        $this->assertFalse(PathHelper::isPathBelowResolvedDir('/', '/'));
+        // Windows spellings, mixed
+        $this->assertTrue(PathHelper::isPathBelowResolvedDir('C:\\site\\uploads\\photo.jpg', 'C:/site/uploads'));
+        $this->assertTrue(PathHelper::isPathBelowResolvedDir('C:\\photo.jpg', 'C:\\'));
+        $this->assertFalse(PathHelper::isPathBelowResolvedDir('C:\\site\\uploads-private\\photo.jpg', 'C:\\site\\uploads'));
+        // unresolvable dir (realpath() failure) never matches
+        $this->assertFalse(PathHelper::isPathBelowResolvedDir('/var/www/uploads/photo.jpg', false));
+        $this->assertFalse(PathHelper::isPathBelowResolvedDir('/var/www/uploads/photo.jpg', ''));
+    }
+
     // ---- guessWebPExpressContentDir ----
 
     public function testGuessContentDirFindsItWhenTheFolderIsThere()
