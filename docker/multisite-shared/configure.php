@@ -32,8 +32,10 @@ if (!file_exists($fixture)) {
 }
 
 // Like the options page does before a save (page-messages.php): make sure
-// the dirs exist - the .htaccess writer does not create them, and without
-// this the first save would silently drop the cache-dir rules.
+// the dirs exist. Since #664 saveRules() creates missing target dirs
+// (uploads, cache) itself, the cache creation here is belt-and-braces;
+// the content dir is still needed first because the config dir creation
+// is not recursive.
 if (!Paths::createContentDirIfMissing()) {
     WP_CLI::error('could not create the webp-express content dir');
 }

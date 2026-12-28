@@ -336,6 +336,19 @@ class HTAccess
 
         $dirsToPutRewritesIn = array_unique(array_merge($rootsToPutRewritesIn, $dirsContainingWebps));
 
+        // Create any missing target dirs first (#664): the uploads dir does
+        // not exist on a brand-new installation (WordPress creates it lazily
+        // on first upload) and the cache dir is plugin-owned - neither is
+        // guaranteed to be there when settings are saved programmatically,
+        // and insert_with_markers() cannot create a file in a missing dir
+        // (the write would fail and the dir's rules would be dropped).
+        foreach ($dirsToPutRewritesIn as $rootId) {
+            $dir = Paths::getAbsDirById($rootId);
+            if (($dir !== false) && !@file_exists($dir)) {
+                Paths::createDirIfMissing($dir);
+            }
+        }
+
         $failedWrites = [];
         $successfullWrites = [];
         foreach ($dirsToPutRewritesIn as $rootId) {

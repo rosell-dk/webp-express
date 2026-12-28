@@ -136,9 +136,12 @@ time, so they are documented here for the future):
   instead of baking it into wp-config.php, so the cli service needs the same
   multisite constants as the web container - otherwise `is_multisite()` is
   false in the CLI context and every multisite WP-CLI command fails;
-- the `.htaccess` writer does not create missing directories, so the
-  scenario's configure step creates the content and cache dirs first,
-  exactly like the options page does in a real install.
+- creating the plugin's content/cache dirs before the first save used to
+  be required (the `.htaccess` writer did not create missing directories,
+  and the cache-dir rules were silently dropped otherwise); since #664
+  `HTAccess::saveRules()` creates missing target dirs itself, so the
+  configure step's pre-creation is now just belt-and-braces (the content
+  dir is still needed first, as the config dir creation is not recursive).
 
 Admin: `admin` / `admin` (created by setup.sh, not stored in this repository).
 
