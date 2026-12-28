@@ -2,9 +2,8 @@
     <div class="ewww converter-options">
       <h3>Ewww</h3>
       <p>
-        ewww is a cloud service for converting images.
-        To use it, you need to purchase a key <a target="_blank" href="https://ewww.io/plans/">here</a>.
-        They do not charge credits for webp conversions, so all you ever have to pay is the one dollar start-up fee :)
+        ewww is a paid cloud service for converting images.
+        To use it, you need to purchase a key <a target="_blank" href="https://ewww.io/plans/">here</a> (see the plans page for current pricing).
       </p>
       <h3>Options</h3>
       <div>

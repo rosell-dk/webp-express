@@ -11,6 +11,7 @@
 * Added new "auto-limit-headroom" option for a less aggressive auto-limitter. If you want to keep previous behaviour, set auto-limit-headroom to 0
 * Gd converter now supports lossless encoding on PHP 8.1+ (and falls back to lossy, with a warning, instead of failing when lossless is not supported)
 * New notification after updating: when Gd can encode lossless WebP on your system, WebP Express suggests enabling PNG conversion (if you only convert JPEGs) or reconverting existing PNGs (if Gd is first in the converter stack). The notification can be dismissed
+* Documentation: Removed the outdated claim that the ewww cloud converter only costs a one dollar start-up fee from the plugin description, the welcome screen and the ewww converter help text and added a source guard against it returning. EWWW no longer offers that pricing, so it is now described as a paid service linking to its plans page for current pricing, without stating a price that will go stale again (#661, originally reported in #557). Thanks to dartrax for reporting
 
 # 0.25.19
 

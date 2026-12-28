@@ -76,7 +76,7 @@ WebP Express has a bunch of methods available for converting images: Executing c
 
 In case no conversion methods are working out of the box, you have several options:
 - You can install this plugin on another website, which supports a local conversion method and connect to that using the "Remote WebP Express" conversion method
-- You can [purchase a key](https://ewww.io/plans/) for the ewww cloud converter. They do not charge credits for webp conversions, so all you ever have to pay is the one dollar start-up fee :)
+- You can [purchase a key](https://ewww.io/plans/) for the ewww cloud converter. It is a paid service, so check the plans page for current pricing.
 - You can set up [webp-convert-cloud-service](https://github.com/rosell-dk/webp-convert-cloud-service) on another server and connect to that. Its open source.
 - You can try to meet the server requirements of cwebp, gd, imagick or gmagick. Check out [this wiki page](https://github.com/rosell-dk/webp-convert/wiki/Meeting-the-requirements-of-the-converters) on how to do that
 
@@ -207,7 +207,7 @@ You can also look at the headers. When WebP Express has redirected to an existin
 Don't fret - you have options!
 
 - If you a controlling another WordPress site (where the local conversion methods DO work), you can set up WebP Express there, and then connect to it by configuring the “Remote WebP Express” conversion method.
-- You can also setup the ewww conversion method. To use it, you need to purchase an api key. They do not charge credits for webp conversions, so all you ever have to pay is the one dollar start-up fee 🙂 (unless they change their pricing – I have no control over that). You can buy an api key here: https://ewww.io/plans/
+- You can also setup the ewww conversion method. To use it, you need to purchase an api key. It is a paid service, so check https://ewww.io/plans/ for current pricing.
 - I have written a [template letter](https://github.com/rosell-dk/webp-convert/wiki/A-template-letter-for-shared-hosts) which you can send to your webhost
 - You can try to get one of the local converters working. Check out [this page](https://github.com/rosell-dk/webp-convert/wiki/Meeting-the-requirements-of-the-converters) on the webp-convert wiki. There is also this [test/troubleshooting script](https://github.com/rosell-dk/webp-convert/wiki/A-PHP-script-for-the-webhost) which is handy when messing around with this.
 - Finally, if you have access to another server and are comfortable with installing projects with composer, you can install [webp-convert-cloud-service](https://github.com/rosell-dk/webp-convert-cloud-service). It's open source.
@@ -821,6 +821,7 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 * Added new "auto-limit-headroom" option for a less aggressive auto-limitter. If you want to keep previous behaviour, set auto-limit-headroom to 0
 * Gd converter now supports lossless encoding on PHP 8.1+ (and falls back to lossy, with a warning, instead of failing when lossless is not supported)
 * New notification after updating: when Gd can encode lossless WebP on your system, WebP Express suggests enabling PNG conversion (if you only convert JPEGs) or reconverting existing PNGs (if Gd is first in the converter stack). The notification can be dismissed
+* Documentation: Removed the outdated claim that the ewww cloud converter only costs a one dollar start-up fee from the plugin description, the welcome screen and the ewww converter help text and added a source guard against it returning. EWWW no longer offers that pricing, so it is now described as a paid service linking to its plans page for current pricing, without stating a price that will go stale again (#661, originally reported in #557). Thanks to dartrax for reporting
 
 = 0.25.20 =
 (released 23 Dec 2026)
