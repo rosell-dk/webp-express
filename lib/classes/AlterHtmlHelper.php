@@ -40,26 +40,13 @@ class AlterHtmlHelper
     }
 */
 
+    // The grouped main configuration (see AlterHtmlInit::getConfig(), #668):
+    // alter-html settings live under ['alter-html'], the destination and
+    // scope settings at the top level. May be seeded directly by callers
+    // (SelfTestRedirectToWebPRealizer) with an override.
     public static function getOptions() {
       if (!isset(self::$options)) {
-          self::$options = json_decode(Option::getOption('webp-express-alter-html-options', null), true);
-          if (!isset(self::$options['prevent-using-webps-larger-than-original'])) {
-              self::$options['prevent-using-webps-larger-than-original'] = true;
-          }
-          // Set scope if it isn't there (it wasn't cached until 0.17.5)
-          if (!isset(self::$options['scope'])) {
-            $config = Config::loadConfig();
-            if ($config) {
-              $config = Config::fix($config, false);
-              self::$options['scope'] = $config['scope'];
-
-              Option::updateOption(
-                  'webp-express-alter-html-options',
-                  json_encode(self::$options, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK),
-                  true
-              );
-            }
-          }
+          self::$options = AlterHtmlInit::getConfig();
       }
     }
 
@@ -162,7 +149,7 @@ class AlterHtmlHelper
      * - if webp is marked as bigger than source
      *
      *  @param  string  $sourceUrl   Url of source image (ie http://example.com/wp-content/image.jpg)
-     *  @param  string  $rootId      Id (created in Config::updateAutoloadedOptions). Ie "uploads", "content" or any image root id
+     *  @param  string  $rootId      Id from the config "scope". Ie "uploads", "content" or any image root id
      *  @param  string  $baseUrl     Base url of source image (ie http://example.com/wp-content)
      *  @param  string  $baseDir     Base dir of source image (ie /var/www/example.com/wp-content)
      */
@@ -222,7 +209,7 @@ class AlterHtmlHelper
             ($rootId == 'uploads')
         );
         $destPathAbs = $destinationRoot['abs-path'] . '/' . $relPathFromImageRootToDest;
-        $webpMustExist = self::$options['only-for-webps-that-exists'];
+        $webpMustExist = self::$options['alter-html']['only-for-webps-that-exists'];
         if ($webpMustExist && (!@file_exists($destPathAbs))) {
             return false;
         }
@@ -282,7 +269,7 @@ class AlterHtmlHelper
         self::getOptions();
 
         // Fail for webp-disabled  browsers (when "only-for-webp-enabled-browsers" is set)
-        if (self::$options['only-for-webp-enabled-browsers']) {
+        if (self::$options['alter-html']['only-for-webp-enabled-browsers']) {
             if (!isset($_SERVER['HTTP_ACCEPT']) || (strpos($_SERVER['HTTP_ACCEPT'], 'image/webp') === false)) {
                 return $returnValueOnFail;
             }
@@ -333,10 +320,10 @@ class AlterHtmlHelper
             }
 
             // Try the hostname aliases.
-            if (!isset(self::$options['hostname-aliases'])) {
+            if (!isset(self::$options['alter-html']['hostname-aliases'])) {
                 continue;
             }
-            $hostnameAliases = self::$options['hostname-aliases'];
+            $hostnameAliases = self::$options['alter-html']['hostname-aliases'];
 
             $hostname = Paths::getHostNameOfUrl($baseUrl);
             $baseUrlComponents = parse_url($baseUrl);

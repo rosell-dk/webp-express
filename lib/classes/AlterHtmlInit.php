@@ -10,6 +10,36 @@ class AlterHtmlInit
 {
     public static $options = null;
 
+    // The grouped main configuration (#668), loaded once per request.
+    // The autoloaded alter-html mirrors that used to duplicate parts of
+    // it are gone: since #283 the config lives in the
+    // "webp-express-config" site option, shared across a multisite
+    // network in every activation mode.
+    public static $config = null;
+    private static $configLoaded = false;
+
+    public static function getConfig()
+    {
+        if (!self::$configLoaded) {
+            self::$configLoaded = true;
+            $config = \WebPExpress\Config::loadConfig();
+            if (is_array($config)) {
+                $defaultConfig = \WebPExpress\Config::getDefaultConfig(true);
+                $config = array_merge($defaultConfig, $config);
+                $existingAlterHtml = isset($config['alter-html']) && is_array($config['alter-html']) ? $config['alter-html'] : [];
+                $config['alter-html'] = array_replace_recursive($defaultConfig['alter-html'], $existingAlterHtml);
+                self::$config = $config;
+            }
+        }
+        return self::$config;
+    }
+
+    public static function isEnabled()
+    {
+        $config = self::getConfig();
+        return is_array($config) && !empty($config['alter-html']['enabled']);
+    }
+
     public static function startOutputBuffer()
     {
         if (!is_admin() || (function_exists("wp_doing_ajax") && wp_doing_ajax()) || (defined( 'DOING_AJAX' ) && DOING_AJAX)) {
@@ -34,7 +64,12 @@ class AlterHtmlInit
             return $content;
         }
 
-        if (Option::getOption('webp-express-alter-html-replacement') == 'picture') {
+        $config = self::getConfig();
+        if (!is_array($config)) {
+            return $content;
+        }
+
+        if ($config['alter-html']['replacement'] == 'picture') {
             if(function_exists('is_amp_endpoint') && is_amp_endpoint()) {
                 //for AMP pages the <picture> tag is not allowed
                 return $content;
@@ -42,15 +77,10 @@ class AlterHtmlInit
         }
 
         if (!isset(self::$options)) {
-            self::$options = json_decode(Option::getOption('webp-express-alter-html-options', null), true);
-            //AlterHtmlHelper::$options = self::$options;
+            self::$options = $config;
         }
 
-        if (self::$options == null) {
-            return $content;
-        }
-
-        if (Option::getOption('webp-express-alter-html-replacement') == 'picture') {
+        if ($config['alter-html']['replacement'] == 'picture') {
             require_once __DIR__ . "/../../vendor/autoload.php";
             require_once __DIR__ . '/AlterHtmlHelper.php';
             require_once __DIR__ . '/AlterHtmlPicture.php';
@@ -101,11 +131,14 @@ class AlterHtmlInit
 
     public static function setHooks() {
 
-        if (Option::getOption('webp-express-alter-html-add-picturefill-js')) {
+        $config = self::getConfig();
+        $alterHtml = is_array($config) ? $config['alter-html'] : [];
+
+        if (!empty($alterHtml['alter-html-add-picturefill-js']) && ($alterHtml['replacement'] == 'picture')) {
             add_action( 'wp_head', '\\WebPExpress\\AlterHtmlInit::addPictureFillJs');
         }
 
-        if (Option::getOption('webp-express-alter-html-hooks', 'ob') == 'ob') {
+        if (!isset($alterHtml['hooks']) || ($alterHtml['hooks'] == 'ob')) {
             /* TODO:
                Which hook should we use, and should we make it optional?
                - Cache enabler uses 'template_redirect'

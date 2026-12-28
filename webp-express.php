@@ -57,7 +57,7 @@ if (!function_exists('webp_express_process_post')) {
 add_action( 'init', 'webp_express_process_post' );
 //add_action( 'parse_request', 'webp_express_process_post' );
 
-if (\WebPExpress\Option::getOption('webp-express-alter-html', false)) {
+if (\WebPExpress\AlterHtmlInit::isEnabled()) {
     require_once __DIR__ . '/lib/classes/AlterHtmlInit.php';
     \WebPExpress\AlterHtmlInit::setHooks();
 }

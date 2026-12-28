@@ -482,7 +482,16 @@ class Paths
      */
     public static function getConfigHash()
     {
-        $hash = \WebPExpress\Option::getOption('webp-express-config-hash', false);
+        // Always the site option (#670, like the main config in #283): the
+        // hash names the shared wod-options file and is embedded in the
+        // generated rules, so it must not diverge per blog on per-site
+        // multisite activation.
+        $hash = get_site_option('webp-express-config-hash', false);
+        if (!$hash) {
+            // Adopt the current blog's legacy per-blog hash, so existing
+            // wod files and rules keep matching after the switch.
+            $hash = \WebPExpress\Option::getOption('webp-express-config-hash', false);
+        }
         if (!$hash) {
             // Generate a cryptographically secure random hash
             if (function_exists('random_bytes')) {
@@ -492,7 +501,9 @@ class Paths
                 // Fallback for older PHP versions
                 $hash = md5(uniqid(mt_rand(), true) . microtime(true));
             }
-            \WebPExpress\Option::updateOption('webp-express-config-hash', $hash, true);
+        }
+        if (get_site_option('webp-express-config-hash', false) !== $hash) {
+            update_site_option('webp-express-config-hash', $hash);
         }
         return $hash;
     }

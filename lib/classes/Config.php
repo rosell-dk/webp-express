@@ -554,38 +554,6 @@ class Config
     }
 
     /**
-     *  Some of the options in config needs to be quickly accessible
-     *  These are stored in wordpress autoloaded options
-     */
-    public static function updateAutoloadedOptions($config)
-    {
-        $config = self::fix($config, false);
-
-        Option::updateOption('webp-express-alter-html', $config['alter-html']['enabled'], true);
-        Option::updateOption('webp-express-alter-html-hooks', $config['alter-html']['hooks'], true);
-        Option::updateOption('webp-express-alter-html-replacement', $config['alter-html']['replacement'], true);
-        Option::updateOption('webp-express-alter-html-add-picturefill-js', (($config['alter-html']['replacement'] == 'picture') && (isset($config['alter-html']['alter-html-add-picturefill-js']) && $config['alter-html']['alter-html-add-picturefill-js'])), true);
-
-
-        //Option::updateOption('webp-express-alter-html', $config['alter-html']['enabled'], true);
-
-        $obj = $config['alter-html'];
-        unset($obj['enabled']);
-        $obj['destination-folder'] = $config['destination-folder'];
-        $obj['destination-extension'] = $config['destination-extension'];
-        $obj['destination-structure'] = $config['destination-structure'];
-        $obj['scope'] = $config['scope'];
-        $obj['image-types'] = $config['image-types'];   // 0=none,1=jpg, 2=png, 3=both
-        $obj['prevent-using-webps-larger-than-original'] = $config['prevent-using-webps-larger-than-original'];
-
-        Option::updateOption(
-            'webp-express-alter-html-options',
-            json_encode($obj, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK),
-            true
-        );
-    }
-
-    /**
      * The "paths-used-in-htaccess" set stored in the config: the paths the
      * .htaccess rules embedded when the config was last saved.
      *
@@ -650,7 +618,7 @@ class Config
     }
 
     /**
-     * Save configuration file. Also updates autoloaded options (such as alter html options)
+     * Save configuration file.
      */
     public static function saveConfigurationFile($config)
     {
@@ -679,7 +647,8 @@ class Config
         $success = self::saveConfigToDatabase($config);
         if ($success) {
             State::setState('configured', true);
-            self::updateAutoloadedOptions($config);
+            // No alter-html mirrors to update anymore (#668): the front-end
+            // reads the grouped config from the site option directly.
         }
 
         return $success;

@@ -57,7 +57,7 @@ class DestinationUrl
      *  - or source file is found but webp file isn't there and the `only-for-webps-that-exists` option is set
      *
      *  @param  string  $sourceUrl   Url of source image (ie http://example.com/wp-content/image.jpg)
-     *  @param  string  $rootId      Id (created in Config::updateAutoloadedOptions). Ie "uploads", "content" or any image root id
+     *  @param  string  $rootId      Id from the config "scope". Ie "uploads", "content" or any image root id
      *  @param  string  $baseUrl     Base url of source image (ie http://example.com/wp-content)
      *  @param  string  $baseDir     Base dir of source image (ie /var/www/example.com/wp-content)
      *  @param  object  $destinationOptions
@@ -106,7 +106,7 @@ class DestinationUrl
             ($rootId == 'uploads')
         );
         $destPathAbs = $destinationRoot['abs-path'] . '/' . $relPathFromImageRootToDest;
-        $webpMustExist = self::$options['only-for-webps-that-exists'];
+        $webpMustExist = self::$options['alter-html']['only-for-webps-that-exists'];
         if ($webpMustExist && (!@file_exists($destPathAbs))) {
             return false;
         }
@@ -134,7 +134,7 @@ class DestinationUrl
         self::getOptions();
 
         // Fail for webp-disabled  browsers (when "only-for-webp-enabled-browsers" is set)
-        if (self::$options['only-for-webp-enabled-browsers']) {
+        if (self::$options['alter-html']['only-for-webp-enabled-browsers']) {
             if (!isset($_SERVER['HTTP_ACCEPT']) || (strpos($_SERVER['HTTP_ACCEPT'], 'image/webp') === false)) {
                 return $returnValueOnFail;
             }
@@ -185,10 +185,10 @@ class DestinationUrl
             }
 
             // Try the hostname aliases.
-            if (!isset(self::$options['hostname-aliases'])) {
+            if (!isset(self::$options['alter-html']['hostname-aliases'])) {
                 continue;
             }
-            $hostnameAliases = self::$options['hostname-aliases'];
+            $hostnameAliases = self::$options['alter-html']['hostname-aliases'];
 
             $hostname = Paths::getHostNameOfUrl($baseUrl);
             $baseUrlComponents = parse_url($baseUrl);

@@ -33,6 +33,24 @@ class PluginUninstall
         // the current blog's option then).
         if (function_exists('delete_site_option')) {
             delete_site_option('webp-express-config');
+            delete_site_option('webp-express-config-hash');
+        }
+        Option::deleteOption('webp-express-config-hash');
+
+        // The pre-#668 autoloaded alter-html mirrors: delete from both
+        // stores, in case leftovers exist on either.
+        $mirrorsToDelete = [
+            'webp-express-alter-html',
+            'webp-express-alter-html-hooks',
+            'webp-express-alter-html-replacement',
+            'webp-express-alter-html-add-picturefill-js',
+            'webp-express-alter-html-options',
+        ];
+        foreach ($mirrorsToDelete as $i => $optionName) {
+            Option::deleteOption($optionName);
+            if (function_exists('delete_site_option')) {
+                delete_site_option($optionName);
+            }
         }
 
         // remove content dir (config plus images plus htaccess-tests)

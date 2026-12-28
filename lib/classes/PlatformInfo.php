@@ -7,7 +7,7 @@ class PlatformInfo
 
     public static function isMicrosoftIis()
     {
-        $server = strtolower($_SERVER['SERVER_SOFTWARE']);
+        $server = isset($_SERVER['SERVER_SOFTWARE']) ? strtolower($_SERVER['SERVER_SOFTWARE']) : '';
         return ( strpos( $server, 'microsoft-iis') !== false );
     }
 
@@ -16,18 +16,18 @@ class PlatformInfo
      */
     public static function isApache()
     {
-        return (stripos($_SERVER['SERVER_SOFTWARE'], 'apache') !== false);
+        return isset($_SERVER['SERVER_SOFTWARE']) && (stripos($_SERVER['SERVER_SOFTWARE'], 'apache') !== false);
     }
 
     public static function isLiteSpeed()
     {
-        $server = strtolower($_SERVER['SERVER_SOFTWARE']);
+        $server = isset($_SERVER['SERVER_SOFTWARE']) ? strtolower($_SERVER['SERVER_SOFTWARE']) : '';
         return ( strpos( $server, 'litespeed') !== false );
     }
 
     public static function isNginx()
     {
-        return (stripos($_SERVER["SERVER_SOFTWARE"], 'nginx') !== false);
+        return isset($_SERVER['SERVER_SOFTWARE']) && (stripos($_SERVER["SERVER_SOFTWARE"], 'nginx') !== false);
     }
 
     public static function isApacheOrLiteSpeed()
