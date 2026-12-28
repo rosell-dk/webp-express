@@ -411,6 +411,10 @@ class Config
         $config['base-htaccess-on-these-capability-tests'] = [
             'passThroughHeaderWorking' => HTAccessCapabilityTestRunner::passThroughHeaderWorking(),
             'passThroughEnvWorking' => HTAccessCapabilityTestRunner::passThroughEnvWorking(),
+            // Stored since the conditional wod-options file (todo 014):
+            // positive proof, together with the env passthrough probe,
+            // that the .htaccess serving stack actually runs.
+            'modRewriteWorking' => HTAccessCapabilityTestRunner::modRewriteWorking(),
             'modHeaderWorking' => HTAccessCapabilityTestRunner::modHeaderWorking(),
             //'grantAllAllowed' => HTAccessCapabilityTestRunner::grantAllAllowed(),
             'canRunTestScriptInWOD' => HTAccessCapabilityTestRunner::canRunTestScriptInWOD(),
@@ -871,6 +875,82 @@ class Config
         return false;
     }
 
+    /**
+     * Is the generated wod-options file needed at all (todo 014)?
+     *
+     * Only the standalone scripts read it - webp-on-demand.php
+     * ("redirection to converter") and webp-realizer.php ("create webp
+     * upon request") - and it contains converter API keys, so when
+     * neither redirection is enabled we only keep it when we cannot
+     * positively prove that our .htaccess rules are what serves image
+     * requests:
+     *
+     * - either redirection option enabled -> needed, always.
+     * - server software not positively Apache/LiteSpeed -> needed.
+     *   Nginx installs use hand-written rules pointing at the wod
+     *   scripts that the plugin cannot see (the scripts even waive
+     *   their option check there), and in dual setups (Apache/PHP
+     *   handling requests, nginx serving images) the save request
+     *   cannot identify the image server.
+     * - capability probes not both positively true -> needed
+     *   (fail-safe). modRewriteWorking and passThroughEnvWorking are
+     *   HTTP loopback probes that can only pass when the serving stack
+     *   actually processes our .htaccess rewrite rules.
+     *
+     * @param  array       $config
+     * @param  string|null $serverSoftware   Injectable for tests; null
+     *                                       reads $_SERVER['SERVER_SOFTWARE']
+     *
+     * @return boolean
+     */
+    public static function isWodOptionsFileNeeded($config, $serverSoftware = null)
+    {
+        if (!empty($config['enable-redirection-to-converter']) || !empty($config['enable-redirection-to-webp-realizer'])) {
+            return true;
+        }
+        if (is_null($serverSoftware)) {
+            $serverSoftware = isset($_SERVER['SERVER_SOFTWARE']) ? $_SERVER['SERVER_SOFTWARE'] : '';
+        }
+        $serverSoftware = strtolower((string) $serverSoftware);
+        $isHtaccessServer = ((strpos($serverSoftware, 'apache') !== false) || (strpos($serverSoftware, 'litespeed') !== false));
+        if (!$isHtaccessServer) {
+            return true;
+        }
+        $capTests = (isset($config['base-htaccess-on-these-capability-tests']) && is_array($config['base-htaccess-on-these-capability-tests']))
+            ? $config['base-htaccess-on-these-capability-tests']
+            : [];
+        $htaccessStackProven = (
+            isset($capTests['modRewriteWorking']) && ($capTests['modRewriteWorking'] === true) &&
+            isset($capTests['passThroughEnvWorking']) && ($capTests['passThroughEnvWorking'] === true)
+        );
+        return !$htaccessStackProven;
+    }
+
+    /**
+     * Write the wod-options file when it is needed (see
+     * isWodOptionsFileNeeded()); otherwise remove any wod-options
+     * files (the current randomized name and the legacy predictable
+     * one - the glob covers both), best effort: a failed unlink must
+     * not fail the settings save.
+     *
+     * @return boolean   True when the wod side is in its intended state
+     *                   (written, or removed/not needed)
+     */
+    public static function saveWodOptionsFileIfNeeded($config)
+    {
+        if (!self::isWodOptionsFileNeeded($config)) {
+            $files = @glob(Paths::getConfigDirAbs() . '/wod-options*.json');
+            if (is_array($files)) {
+                foreach ($files as $file) {
+                    @unlink($file);
+                }
+            }
+            return true;
+        }
+        $options = self::generateWodOptionsFromConfigObj($config);
+        return self::saveWodOptionsFile($options);
+    }
+
 
     /**
      *  Save both configuration files, but do not update htaccess
@@ -884,8 +964,7 @@ class Config
         if (!(self::saveConfigurationFile($config))) {
             return false;
         }
-        $options = self::generateWodOptionsFromConfigObj($config);
-        return (self::saveWodOptionsFile($options));
+        return self::saveWodOptionsFileIfNeeded($config);
     }
 
     /**
@@ -952,8 +1031,7 @@ class Config
         }
 
         if (self::saveConfigurationFile($config)) {
-            $options = self::generateWodOptionsFromConfigObj($config);
-            if (self::saveWodOptionsFile($options)) {
+            if (self::saveWodOptionsFileIfNeeded($config)) {
                 if ($rewriteRulesNeedsUpdate) {
                     $rulesResult = HTAccess::saveRules($config, false);
                     return [

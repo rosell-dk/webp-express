@@ -303,7 +303,11 @@ WordPress. Two ways to locate everything:
 
 Which mode is used was decided when the rules were written; the options are
 found through the config hash passed by the rules (`wod-options.<hash>.json`,
-CVE-2025-11379 hardening) or by inspecting the config dir.
+CVE-2025-11379 hardening) or by inspecting the config dir. The file is only
+generated when the standalone scripts can actually be called (either
+redirection option enabled) - or kept when the .htaccess serving stack is
+not positively proven by the capability probes; see
+`Config::isWodOptionsFileNeeded()` (todo 014).
 
 ## Sanity checks (`SanityCheck`)
 

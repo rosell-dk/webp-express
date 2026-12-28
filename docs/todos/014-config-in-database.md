@@ -72,6 +72,22 @@ web service, which is included from an `init` hook).
 
 ## Notes
 
+- Implemented 2026-12-28: `wod-options.json` is only generated when
+  actually needed (`Config::isWodOptionsFileNeeded()`, used by both save
+  funnels; otherwise any wod-options files are removed best-effort).
+  The identification problem (which server serves *images* - dual
+  Apache-PHP/nginx-images setups cannot be proven from the save
+  request's server variables, and the existing
+  `WodConfigLoader::isNginxHandlingImages()` / script waivers /
+  `PlatformInfo` are request-time heuristics) is solved fail-safe:
+  the file is kept unless both redirection options are off, the server
+  software is positively Apache/LiteSpeed, **and** the stored HTTP
+  capability probes (`modRewriteWorking` - now stored too - and
+  `passThroughEnvWorking`) both positively pass, which proves the
+  serving stack processes our `.htaccess` rules. Residual: installs
+  with a redirection enabled still carry converter API keys in the
+  file (unavoidable without a WordPress bootstrap in the wod scripts);
+  randomized filename + config-dir guards remain the mitigation there.
 - Out of scope: Pantheon-style read-only `wp-content` (#481) - the wod
   snapshot, cache and logs still need a writable directory.
 - Out of scope: the stale `EwwwTools` direct writes to the old
