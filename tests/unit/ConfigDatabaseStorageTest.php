@@ -3,7 +3,7 @@
 namespace {
     /*
      * Minimal WordPress site-option stubs for the config storage layer
-     * (todo 014, #283). The main configuration is stored as the
+     * (#283). The main configuration is stored as the
      * "webp-express-config" site option; the stubs mirror the WordPress
      * semantics that matter here - in particular update_site_option()
      * returning false when the value did not change.
@@ -123,7 +123,7 @@ namespace WebPExpressTests {
          */
         public function testLoadConfigFallsBackToLegacyFileWhenDatabaseIsEmpty()
         {
-            // The transition window (todo 014): configs written by older
+            // The transition window (#283): configs written by older
             // versions, before migration 22 has copied them, must still load.
             $this->setUpFixtures();
             $this->writeLegacyConfigFile(['marker' => 'file', 'operation-mode' => 'cdn-friendly']);

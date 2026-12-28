@@ -12,7 +12,7 @@ function webpexpress_migrate21() {
     // Update migrate version right away to minimize risk of running the update twice in a multithreaded environment
     Option::updateOption('webp-express-migration-version', '21');
 
-    // Todo 013 (#665): execute the deferred config-structure cleanup. The
+    // #665: execute the deferred config-structure cleanup. The
     // save-time snapshot entries "document-root" and
     // "paths-used-in-htaccess" move from the config top level into the
     // "environment-when-config-was-saved" group, where they belong next

@@ -179,7 +179,7 @@ live. The two layers complement each other:
 
 Because each scenario is `docker compose up` + one command, wiring them
 into CI later is trivial (a GitHub Actions workflow running compose + the
-verify script per scenario). There is no CI yet (todo 002 / docs/future.md).
+verify script per scenario). There is no CI yet (#673 / docs/future.md).
 
 ## Credentials
 

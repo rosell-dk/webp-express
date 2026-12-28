@@ -88,7 +88,7 @@ class HTAccessRules
      */
     public static function arePathsUsedInHTAccessOutdated2($oldConfig, $pathsGoingToBeUsedInHtaccess = null)
     {
-        // Tolerant reader (todo 013): the stored set lives inside the
+        // Tolerant reader (#665): the stored set lives inside the
         // environment snapshot group since migration 21; older configs
         // carry it at the config top level.
         $storedPathsUsedInHtaccess = Config::getStoredPathsUsedInHtaccess($oldConfig);

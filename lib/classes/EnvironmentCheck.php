@@ -49,7 +49,7 @@ class EnvironmentCheck
     /**
      * The stored environment group, read tolerantly: configs saved before
      * the document-root entry was moved into the group may carry it at the
-     * config top level (see docs/todos/013-config-file-debt.md).
+     * config top level (see #665).
      *
      * @param  array  $config   Loaded config
      *
@@ -62,7 +62,7 @@ class EnvironmentCheck
         }
         $stored = $config['environment-when-config-was-saved'];
         if (!isset($stored['document-root']) && isset($config['document-root'])) {
-            // Legacy top-level placement (todo 013): migration 21 moves
+            // Legacy top-level placement (#665): migration 21 moves
             // these into the group; tolerate configs it has not reached yet.
             $stored['document-root'] = $config['document-root'];
         }

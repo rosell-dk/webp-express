@@ -173,7 +173,7 @@ class EnvironmentCheckTest extends TestCase
 
     public function testGetStoredSnapshotReadsLegacyDocumentRootPlacement()
     {
-        // todo 013: configs saved before the #659 work may carry the
+        // #665: configs saved before the #659 work may carry the
         // document-root at the config top level instead of inside the group
         $config = [
             'environment-when-config-was-saved' => [

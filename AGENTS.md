@@ -76,7 +76,7 @@ affected file when practical, especially when you are already working in that
 area. Prefer writing the failing test case first, then the code/fix.
 
 The suite includes `Php56CompatibilityTest`, a source guard keeping the runtime
-tree PHP 5.6-compatible (todo 001). `composer phpcompat` runs a deeper PHPCS +
+tree PHP 5.6-compatible (#672). `composer phpcompat` runs a deeper PHPCS +
 PHPCompatibility scan; `docs/development.md` also documents a real PHP 5.6
 Docker lint.
 
@@ -102,7 +102,7 @@ and makes the change easy to link from release notes. Changes to the committed
 Use this workflow for bug reports and compatibility issues. Only do one step at
 a time:
 
-1. **Analyse first.** Read the issue and any linked issues or todos. Locate the
+1. **Analyse first.** Read the issue and any linked issues. Locate the
    failing code, check when it was introduced (`git log` / `git blame`), and
    reproduce the problem with the relevant PHP version. Determine the blast
    radius.
@@ -113,7 +113,7 @@ a time:
    it fails for the right reason (red) before fixing. Tests live in `tests/`
    and run on dev PHP; if the bug cannot be reproduced there (for example a
    PHP 5.6 parse error while tests run on PHP 8), a source-level compatibility
-   guard is needed instead (see todo 001).
+   guard is needed instead (see #672).
 4. **Fix the code.** Make the smallest change that addresses the root cause,
    preserve existing behaviour, keep runtime code PHP 5.6-compatible, and
    follow the surrounding style.
@@ -142,7 +142,7 @@ a time:
 
 Priorities come from `docs/triage/README.md` (P0 before P1; P2 only when those
 are clear). If the fix needs an engineering decision rather than just a code
-change, open a todo in `docs/todos/` and link the GitHub issue from both sides.
+change, record the decision on the GitHub issue itself.
 
 When writing in forums or on GitHub (issue comments, PR descriptions,
 discussions, release notes, etc.), end the message with a brief disclosure that
@@ -182,7 +182,7 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
   300,000+ active installs and about 1.27% still run 5.6. Do not use `<=>`,
   `??`, scalar or return type declarations, arrow functions, `match`, nullsafe
   operators, or any later syntax. Committed `vendor/` also ships and runs on the
-  host, so keep dependency updates 5.6-compatible too (todo 001). Tests are
+  host, so keep dependency updates 5.6-compatible too (#672). Tests are
   development-only and may use newer PHP.
 - Do not introduce a build system, bundler, or new top-level layout without an
   explicit decision. The no-build-step property is intentional.
@@ -223,23 +223,23 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
 | `docs/paths.md` | touching anything that handles absolute paths, `DOCUMENT_ROOT`, image roots or the sanity checks |
 | `docker/README.md` | verifying against a real WordPress (rewrite rules, direct delivery, multisite, LiteSpeed): the `apache`/`release-test`/`nginx`/`litespeed` environments and the eight multisite scenarios |
 | `docs/future.md` | packaging, CI and structure ideas; not yet implemented |
-| `docs/todos/README.md` | internal engineering decisions, in priority order |
+| GitHub issues (labels `P0`/`P1`/`P2`) | internal engineering decisions and open work; `docs/todos/README.md` is only the old-todo-number index |
 | `docs/triage/README.md` | the GitHub issue queue: priorities, clusters and dispositions |
 
-If a document and the code disagree, trust the code, and open a todo in
-`docs/todos/` rather than silently rewriting the document. Keep design rationale
+If a document and the code disagree, trust the code, and open a GitHub
+issue rather than silently rewriting the document. Keep design rationale
 in `docs/future.md`.
 
 ## Known inconsistencies (do not silently "fix")
 
-These are tracked in `docs/todos/` and explained in `docs/future.md`:
+These are tracked in the linked issues and explained in `docs/future.md`:
 
-- The plugin version appears in several places (todo 004). The publishing
+- The plugin version appears in several places (#674). The publishing
   checklist also lists `lib/options/enqueue_scripts.php`, but that file uses an
   unrelated `$ver = '3'` cache-buster, not the plugin version.
 - `composer.json` says MIT, the plugin header says GPL2, and `LICENSE` is GPLv3
-  (todo 005).
-- `tests/` (development) versus `test/` (runtime fixtures) (todo 010).
+  (#675).
+- `tests/` (development) versus `test/` (runtime fixtures) (decided: do not rename; see `docs/todos/README.md`).
 
 ## For AI agents
 
@@ -251,8 +251,7 @@ routing, facts an agent needs that are not written anywhere else - but keep
 it lean: do not bloat it, and do not move content here that belongs in a
 topic document.
 
-Open issues are tracked in `docs/todos/README.md`. Check the P0/P1 list before
-release or compatibility work.
+Open issues are tracked in the GitHub issue queue (labels `P0`/`P1`/`P2`); `docs/todos/README.md` only maps old todo numbers to issues. Check the P0/P1 issues before release or compatibility work.
 
 OpenCode does not use Claude Code's `@path` import syntax in `AGENTS.md`. Its
 documented mechanisms are: plain "read this before…" instructions (best

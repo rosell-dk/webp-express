@@ -13,7 +13,7 @@ use WebPExpress\HTAccessRules;
  * method takes the fresh set as an optional argument, so these tests are
  * pure array comparisons without WordPress.
  *
- * Since migration 21 (todo 013, #665) the stored set lives inside the
+ * Since migration 21 (#665) the stored set lives inside the
  * "environment-when-config-was-saved" group; configs saved before that
  * carry it at the config top level and are still read (tolerant reader).
  */
@@ -31,7 +31,7 @@ class HTAccessPathsUsedTest extends TestCase
 
     private function oldConfig()
     {
-        // The current placement (since migration 21, todo 013): inside the
+        // The current placement (since migration 21, #665): inside the
         // environment snapshot group.
         return [
             'environment-when-config-was-saved' => [
@@ -97,7 +97,7 @@ class HTAccessPathsUsedTest extends TestCase
 
     /**
      * Configs saved before migration 21 carry the stored set at the config
-     * top level (todo 013) - they must still compare correctly until the
+     * top level (#665) - they must still compare correctly until the
      * migration (or the next save) moves them.
      */
     public function testNotOutdatedWhenIdenticalInLegacyPlacement()

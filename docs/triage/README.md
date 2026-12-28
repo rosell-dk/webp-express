@@ -16,7 +16,7 @@ Last reviewed: **2026-12-12** — 185 open issues, 4 open pull requests.
 2. Pick work from P0, then P1. P2 is feature work and only starts when P0/P1 are clear.
 3. When an issue closes, remove its row here. When a new hot report arrives, add it.
 4. If an issue needs an engineering decision (not just a fix), open a file in
-   [`docs/todos/`](../todos/README.md) and link the GitHub issue from both sides.
+   the GitHub issue (see [../todos/README.md](../todos/README.md) for the old-todo-number index).
 
 Rules:
 
@@ -40,7 +40,7 @@ Rules:
 
 | Issue | Problem | Status |
 | --- | --- | --- |
-| #635 | `webp-convert`'s `Wpc.php` uses PHP 7 syntax, so opening the File Manager is fatal on PHP 5.6. | Fixed upstream in 2.9.7; vendor update prepared 2026-12-14, closes on push. See [todo 001](../todos/001-php-56-compatibility.md). |
+| #635 | `webp-convert`'s `Wpc.php` uses PHP 7 syntax, so opening the File Manager is fatal on PHP 5.6. | Fixed upstream in 2.9.7; vendor update prepared 2026-12-14, closes on push. See [#672](https://github.com/rosell-dk/webp-express/issues/672). |
 | #626 | JPEG uploads fail until the plugin is deactivated (Jan 2026). | Diagnostic steps sent 2026-12-12; likely upload-time conversion rather than #620. |
 | #606 | Report of original PNGs being deleted from the server. | Verified that no code path deletes originals; waiting for the reporter to reply to the findings. |
 

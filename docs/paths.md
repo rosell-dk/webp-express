@@ -86,7 +86,7 @@ usable and `abs-path` otherwise; `ImageRoot::getAbsPath()` re-joins
 ## Fresh vs stored image roots
 
 The image roots in the stored configuration (the `webp-express-config`
-database option since 0.26.0 - previously the `config.json` file, todo 014) /
+database option since 0.26.0 - previously the `config.json` file, #283) /
 `wod-options.json` are a snapshot from the
 last settings save - but not everything in that snapshot is equally fragile,
 and the storage form is chosen for resilience:
@@ -128,7 +128,7 @@ and the storage form is chosen for resilience:
 
 So a platform change spells trouble only for the pieces frozen at save
 time: abs-path-only defs, `paths-used-in-htaccess` (inside the environment
-snapshot group since migration 21, todo 013), and - on setups where
+snapshot group since migration 21, #665), and - on setups where
 no doc-root rel-path could be calculated at save time, so no token arm
 was emitted - the image-roots redirect-to-existing and bigger-than-source
 checks. Discovering that
@@ -310,7 +310,7 @@ CVE-2025-11379 hardening) or by inspecting the config dir. The file is only
 generated when the standalone scripts can actually be called (either
 redirection option enabled) - or kept when the .htaccess serving stack is
 not positively proven by the capability probes; see
-`Config::isWodOptionsFileNeeded()` (todo 014).
+`Config::isWodOptionsFileNeeded()` (#283).
 
 ## Sanity checks (`SanityCheck`)
 

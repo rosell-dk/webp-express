@@ -121,7 +121,7 @@ node --test "tests/js/*.test.js"
 ## PHP 5.6 compatibility checks
 
 The runtime tree (plugin root, `lib/`, `wod/`, `wod2/`, `web-service/` and the
-committed `vendor/`) must parse and run on PHP 5.6 (todo 001). Three layers
+committed `vendor/`) must parse and run on PHP 5.6 (#672). Three layers
 (`composer ci` runs the first two plus `composer validate`):
 
 1. `composer test` includes `tests/unit/Php56CompatibilityTest.php`, a

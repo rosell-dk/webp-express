@@ -18,7 +18,7 @@ namespace WebPExpress;
  * - utf8Encode(): a byte-for-byte drop-in replacement for utf8_encode().
  *
  * Neither method requires mbstring or iconv, which are not guaranteed to be
- * available on all hosts. Both are PHP 5.6-compatible (todo 001).
+ * available on all hosts. Both are PHP 5.6-compatible (#672).
  *
  * @see https://github.com/rosell-dk/webp-express/issues/642
  */

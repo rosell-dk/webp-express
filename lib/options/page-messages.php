@@ -200,7 +200,7 @@ if (!Paths::createContentDirIfMissing()) {
 if (Config::hasStoredConfig()) {
     if (!Config::isConfigFileThereAndOk()) {
         // Neither the database option nor the legacy file yielded a
-        // readable configuration (todo 014). Point at whichever store
+        // readable configuration (#283). Point at whichever store
         // actually has something.
         $json = FileHelper::loadFile(Paths::getConfigFileName());
         if ($json === false) {
@@ -347,7 +347,7 @@ if (Config::hasStoredConfig()) {
                 'needs updating! (click <i>Save settings</i> to do so)<br><br>' .
                 'The following have changed:<br>';
 
-            // Tolerant reader (todo 013): inside the environment snapshot
+            // Tolerant reader (#665): inside the environment snapshot
             // group since migration 21, at the top level in older configs.
             $storedPathsUsed = Config::getStoredPathsUsedInHtaccess($config2);
             foreach ((is_array($storedPathsUsed) ? $storedPathsUsed : []) as $prop => $value) {

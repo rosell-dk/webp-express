@@ -6,7 +6,7 @@ use PHPUnit\Framework\TestCase;
 use WebPExpress\Config;
 
 /**
- * Todo 013 (#665): the save-time snapshot entries in config.json -
+ * #665: the save-time snapshot entries in config.json -
  * "document-root" and "paths-used-in-htaccess" - belong inside the
  * "environment-when-config-was-saved" group. Migration 21 physically
  * moves the legacy top-level values there (preserving the save-time

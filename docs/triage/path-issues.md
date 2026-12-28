@@ -253,7 +253,7 @@ files** - a warning alone is not enough. The work:
    `$config['environment-when-config-was-saved']['document-root']`), and
    `paths-used-in-htaccess` sits at the config root as well. Both
    placements are deferred to the next forced config migration
-   ([todos/013](../todos/013-config-file-debt.md)) - until then the drift
+   [#665](https://github.com/rosell-dk/webp-express/issues/665) - until then the drift
    check must read both placements tolerantly. (Executed in migration 21,
 #665: the values are moved into the group, writes use only the new
 placement, and the readers keep tolerating the legacy one.)

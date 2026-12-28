@@ -4,7 +4,7 @@ Status: **partially implemented.** The SVN sync step of option A is done
 (`scripts/sync-to-svn.ps1`, issue #640); the rest is still options and decisions.
 This records them so they are not re-litigated from scratch. Update it when a
 direction is chosen or an item is done. Actionable items and their priority live
-in `docs/todos/`.
+in the GitHub issue queue (labels `P0`/`P1`/`P2`).
 
 ## Decisions so far
 
@@ -119,7 +119,7 @@ step that reads the header instead of duplicating the version.
 - PHP: 5.6 is the hard floor (300,000+ active installs, about 1.27% on 5.6). A
   `<=>` in `WodConfigLoader.php` was a violation and has been fixed. The
   committed `webp-convert` copy also ships a PHP 7-only file (`Wpc.php`) despite
-  declaring 5.6 support; see todo 001. Add a PHPCompatibility check so neither
+  declaring 5.6 support; see #672. Add a PHPCompatibility check so neither
   can return.
 - License: `composer.json` says MIT, the plugin header says GPL2, and `LICENSE`
   is GPLv3. Pick one and align the metadata.

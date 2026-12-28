@@ -12,7 +12,7 @@ function webpexpress_migrate22() {
     // Update migrate version right away to minimize risk of running the update twice in a multithreaded environment
     Option::updateOption('webp-express-migration-version', '22');
 
-    // Todo 014 (#283): the main configuration moves from the randomized
+    // #283: the main configuration moves from the randomized
     // config file to the "webp-express-config" site option. This
     // migration copies the legacy file config into the database, values
     // preserved verbatim (placement normalized for safety - migration 21

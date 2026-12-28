@@ -93,7 +93,7 @@ class Config
      */
     public static function loadConfig()
     {
-        // Primary store: the "webp-express-config" site option (todo 014).
+        // Primary store: the "webp-express-config" site option (#283).
         $config = self::loadConfigFromDatabase();
         if ($config !== false) {
             return $config;
@@ -111,7 +111,7 @@ class Config
     }
 
     /**
-     * The main configuration as stored in the database (todo 014, #283):
+     * The main configuration as stored in the database (#283):
      * the "webp-express-config" site option, so there is one shared
      * config for the whole network in both network-activated and
      * per-site-activated multisite - exactly like the legacy file.
@@ -126,7 +126,7 @@ class Config
     }
 
     /**
-     * Persist the main configuration to the database (todo 014).
+     * Persist the main configuration to the database (#283).
      * An unchanged value counts as success: update_site_option()
      * returns false in that case, which is not a failure.
      *
@@ -145,7 +145,7 @@ class Config
 
     /**
      * Is a main configuration stored anywhere - database first, then the
-     * legacy file (todo 014)?
+     * legacy file (#283)?
      *
      * @return boolean
      */
@@ -411,7 +411,7 @@ class Config
         $config['base-htaccess-on-these-capability-tests'] = [
             'passThroughHeaderWorking' => HTAccessCapabilityTestRunner::passThroughHeaderWorking(),
             'passThroughEnvWorking' => HTAccessCapabilityTestRunner::passThroughEnvWorking(),
-            // Stored since the conditional wod-options file (todo 014):
+            // Stored since the conditional wod-options file (#283):
             // positive proof, together with the env passthrough probe,
             // that the .htaccess serving stack actually runs.
             'modRewriteWorking' => HTAccessCapabilityTestRunner::modRewriteWorking(),
@@ -535,7 +535,7 @@ class Config
 
     /**
      * Legacy name for hasStoredConfig(): the config may live in the
-     * database (todo 014), not necessarily in a file. Kept so existing
+     * database (#283), not necessarily in a file. Kept so existing
      * callers keep working.
      */
     public static function isConfigFileThere()
@@ -557,7 +557,7 @@ class Config
      * The "paths-used-in-htaccess" set stored in the config: the paths the
      * .htaccess rules embedded when the config was last saved.
      *
-     * Tolerant reader (todo 013, #665): since migration 21 the set lives
+     * Tolerant reader (#665): since migration 21 the set lives
      * inside the "environment-when-config-was-saved" group; older configs
      * carry it at the config top level. The group placement wins when both
      * are present.
@@ -583,7 +583,7 @@ class Config
 
     /**
      * Move the legacy top-level snapshot entries ("document-root" and
-     * "paths-used-in-htaccess", todo 013) into the
+     * "paths-used-in-htaccess", #665) into the
      * "environment-when-config-was-saved" group.
      *
      * Pure array transform, used by migration 21: the values are moved,
@@ -622,7 +622,7 @@ class Config
      */
     public static function saveConfigurationFile($config)
     {
-        // The legacy top-level snapshot placements (todo 013) are never
+        // The legacy top-level snapshot placements (#665) are never
         // written anymore. Unset them here, so a loaded old config does
         // not carry them along stale on every save.
         unset($config['document-root']);
@@ -633,7 +633,7 @@ class Config
         // the environment comparison and the regeneration recovery both
         // rely on it reflecting the config's actual save time. The set of
         // paths the generated rules embed is part of that snapshot
-        // (todo 013: it used to live at the config top level).
+        // (#665: it used to live at the config top level).
         $environment = EnvironmentCheck::getEnvironmentSnapshot();
         $environment['paths-used-in-htaccess'] = [
             'wod-url-path' => Paths::getWodUrlPath(),
@@ -641,7 +641,7 @@ class Config
         ];
         $config['environment-when-config-was-saved'] = $environment;
 
-        // Persist to the database (todo 014). The legacy config file is
+        // Persist to the database (#283). The legacy config file is
         // no longer written: migration 22 copies it into the database
         // once, and a 0.27.0 migration removes the dormant file.
         $success = self::saveConfigToDatabase($config);
@@ -845,7 +845,7 @@ class Config
     }
 
     /**
-     * Is the generated wod-options file needed at all (todo 014)?
+     * Is the generated wod-options file needed at all (#283)?
      *
      * Only the standalone scripts read it - webp-on-demand.php
      * ("redirection to converter") and webp-realizer.php ("create webp
@@ -941,7 +941,7 @@ class Config
      *
      * It will only happen if a configuration has been stored. So the method is meant for updating - ie upon migration.
      * It updates:
-     * - the stored configuration (database, todo 014) and the wod options file - and ensures that capability tests have been run
+     * - the stored configuration (database, #283) and the wod options file - and ensures that capability tests have been run
      * - autoloaded options (such as alter html options)
      * - .htaccess files (all)
      *
@@ -957,7 +957,7 @@ class Config
      *
      * It will only happen if a configuration has been stored. So the method is meant for updating - ie upon migration.
      * It updates:
-     * - the stored configuration (database, todo 014) and the wod options file - and ensures that capability tests have been run
+     * - the stored configuration (database, #283) and the wod options file - and ensures that capability tests have been run
      * - autoloaded options (such as alter html options)
      * - .htaccess files - but only if needed due to configuration changes
      *

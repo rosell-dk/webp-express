@@ -6,7 +6,7 @@ use PHPUnit\Framework\TestCase;
 use WebPExpress\Config;
 
 /**
- * When is the generated wod-options file needed at all (todo 014
+ * When is the generated wod-options file needed at all (#283
  * follow-up)? Only the standalone converter scripts read it (redirection
  * to converter / create-webp-upon-request), and it contains converter
  * API keys - so when neither redirection is enabled, it is only written

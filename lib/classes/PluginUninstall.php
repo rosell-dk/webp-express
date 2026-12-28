@@ -27,7 +27,7 @@ class PluginUninstall
             Option::deleteOption($optionName);
         }
 
-        // The main configuration (todo 014) is a site option - delete it
+        // The main configuration (#283) is a site option - delete it
         // as such, so it is also removed when the plugin was activated
         // per-site on multisite (Option::deleteOption would only delete
         // the current blog's option then).

@@ -7,7 +7,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Guards the runtime tree against syntax that requires PHP 7 or newer.
  *
- * The plugin must parse and run on PHP 5.6 (todo 001), but the test suite runs
+ * The plugin must parse and run on PHP 5.6 (#672), but the test suite runs
  * on a newer PHP version, so a PHP 5.6 parse error cannot be triggered
  * directly. This test inspects the source tokens instead. Ported from
  * webp-convert's tests/Php56CompatibilityTest.php.
