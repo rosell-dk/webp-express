@@ -250,6 +250,11 @@ These are tracked in `docs/todos/` and explained in `docs/future.md`:
 Treat the "Where to look" table as routing: before changing an area, read its
 topic document. This file is the map, not the manual.
 
+You are invited to improve this file when you see real value - clearer
+routing, facts an agent needs that are not written anywhere else - but keep
+it lean: do not bloat it, and do not move content here that belongs in a
+topic document.
+
 Open issues are tracked in `docs/todos/README.md`. Check the P0/P1 list before
 release or compatibility work.
 
