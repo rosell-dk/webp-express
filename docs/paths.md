@@ -63,7 +63,7 @@ first: `Paths::findImageRootOfPath()`).
 | --- | --- | --- |
 | Cache layout | `webp-images/doc-root/<rel from doc root>` | `webp-images/<root-id>/<rel from root>` |
 | Requires | doc root available, resolvable, and all image roots beneath it | nothing beyond the image roots existing |
-| `.htaccess` embeds | the `%{DOCUMENT_ROOT}` token + rel path | absolute paths (unresolved doc-root spelling) |
+| `.htaccess` embeds | the `%{DOCUMENT_ROOT}` token + rel path | URL-anchored capture + token-OR-absolute `-f` checks (phase 6) |
 | Fallback | auto-falls back to image-roots when the requirements fail (`canUseDocRootForStructuringCacheDir()`) | - |
 
 This is the user-facing **"Destination structure"** option
@@ -219,9 +219,11 @@ Apache with `escapePathForHTAccess()` (spaces, #634). Mingled mode redirects
 relative to `%{REQUEST_FILENAME}` and embeds no absolute path at all.
 
 Note that regenerating rules requires either a config change that matters to
-them (`HTAccessRules::doesRewriteRulesNeedUpdate()`) or the user action
-"Save settings and force new .htaccess rules" - shipping a code fix does not
-rewrite the rules users already have on disk.
+them (`HTAccessRules::doesRewriteRulesNeedUpdate()`), the user action
+"Save settings and force new .htaccess rules", a phase-3 drift recovery, or
+a migration that schedules regeneration (migrations 19/20 do this for their
+rule-shape changes) - a plain code fix on its own does not rewrite the
+rules users already have on disk.
 
 One thing out of our reach: in doc-root mode the rules contain the
 `%{DOCUMENT_ROOT}` *token*, whose runtime value is whatever the server says.
@@ -259,9 +261,11 @@ Consequences for the code:
   scripts accept those only when nginx is handling the images
   (`WodConfigLoader::isNginxHandlingImages()`). A source arriving that way is
   still gated by the image-roots membership check. A destination arriving
-  that way (`WebPRealizer::getDestinationDocRoot()`) is gated by
-  `absPathIsInDocRoot` - the anchor behind #614, which is exactly an nginx
-  user running the README rules on a symlinked release directory.
+  that way (`WebPRealizer::getDestinationDocRoot()`) is gated by membership
+  in the cache root / uploads root since the #656 re-anchoring (it was
+  gated by `absPathIsInDocRoot` before - the anchor behind #614, which is
+  exactly an nginx user running the README rules on a symlinked release
+  directory).
 - The nginx docker environment (`docker/nginx/nginx.conf`)
   mirrors the README rules and is the place to test these flows.
 
@@ -332,11 +336,12 @@ structure-conditional gate in `Convert::findSource` - a
 without the doc root. Everywhere else it would only add failure modes on
 hosts where the document root does not match the install (#344/#584/#585/#614).
 
-The log file layout still mirrors the doc-root structure for sources beneath
-the document root (`log/conversions/doc-root/<source-rel>.md`, unchanged for
-compatibility); sources outside it are named after their image root
-(`log/conversions/image-roots/<root-id>/<rel>.md`). Unifying the layouts is
-tracked in #657.
+The log file layout is unified on the image-roots naming for all sources
+(`log/conversions/image-roots/<root-id>/<rel>.md`, #657) - it no longer
+depends on the document root at all. Logs written before the unification
+live under `log/conversions/doc-root/<source-rel>.md`; they are not moved,
+and the File Manager log view falls back to that location when no log
+exists at the unified one (`ConvertHelperIndependent::getLegacyLogFilename()`).
 
 ## Platform quirks
 
@@ -405,7 +410,7 @@ Each of these is pinned by a test; change it deliberately and flip the pin.
 | `tests/unit/SanityCheckFilesInRootsTest.php` | `absFileInOneOfTheseRoots` and `filePathWithinOneOfTheseRoots`, including symlink spellings and traversal |
 | `tests/unit/ConvertRootsAnchoringTest.php` | the #656 re-anchoring end to end: converting, log naming and the realizer all accept paths beneath the image roots / cache root when the document root does not match the install - and still reject paths outside them |
 | `tests/unit/SymlinkedContentDirTest.php` | the #335 shape (symlinked `wp-content`, physical `WP_CONTENT_DIR`): abs-path defs, image-roots structure fallback, symlink-spelled sources accepted (the direct-delivery degradation this used to pin was lifted by phase 6's URL-anchored capture) |
-| `tests/unit/HTAccessRulesTest.php` | which rules embed absolute paths (and that mingled rules embed none), escaping, the index-dir rules |
+| `tests/unit/HTAccessRulesTest.php` | which rules embed absolute paths (and that mingled rules embed none), escaping, the index-dir rules, the URL-anchored capture and token-OR-absolute `-f` checks (phase 6) |
 | `tests/unit/DestinationConsistencyTest.php` | destination agreement across the option matrix, trailing-slash doc roots, the multisite `sites/<id>` convention, sibling-prefix rejection in all four destination root loops (#557) |
 | `tests/unit/MultisiteUploadsRootTest.php` | the #612 convention: on multisite, the uploads root (def, url, destination root) is the main site's in any blog context, and sub-site conversions land at the `sites/<id>` cache path |
 

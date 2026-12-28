@@ -63,8 +63,9 @@ roots), Phase 2 (verifying and pinning the #335 fallback), Phase 3
 destination convention, #612), Phase 5 (Windows separators and
 prefix-matching polish, #557) and Phase 6 (move-resilient image-roots
 rules, #663) have landed; #344, #584, #585, #614, #299, #305, #335, #658,
-#659, #612, #557 and #663 are closed. The path plan is complete; what
-remains under #656 is follow-up polish as reports come in.
+#659, #612, #557 and #663 are closed; #657 (log layout unification) is
+closed as well. The path
+plan is complete; what remains under #656 is follow-up polish as reports come in.
 
 ### Multisite
 

@@ -200,7 +200,7 @@ class ConvertRootsAnchoringTest extends TestCase
         $this->assertSame($this->logDir . '/conversions/image-roots/uploads/img.jpg.md', $logFile);
     }
 
-    public function testGetLogFilenameInsideDocRootKeepsDocRootNaming()
+    public function testGetLogFilenameInsideDocRootUsesImageRootNaming()
     {
         file_put_contents($this->docRoot . '/inside.jpg', 'x');
 
@@ -210,9 +210,50 @@ class ConvertRootsAnchoringTest extends TestCase
             $this->allowedRoots()
         );
 
-        // Compatibility: log filenames for sources beneath the document root
-        // are unchanged.
-        $this->assertSame($this->logDir . '/conversions/doc-root/inside.jpg.md', $logFile);
+        // #657: the layout is unified on the image-roots naming - also for
+        // sources beneath the document root (here they sit in the "index"
+        // root, which is the document root in this fixture). The old
+        // doc-root naming is only produced by the legacy no-roots path and
+        // read back through the fallback (see below).
+        $this->assertSame($this->logDir . '/conversions/image-roots/index/inside.jpg.md', $logFile);
+    }
+
+    public function testGetLogFilenameWithoutRootsKeepsLegacyDocRootNaming()
+    {
+        file_put_contents($this->docRoot . '/inside.jpg', 'x');
+
+        // Without allowed roots (the pre-#656 call path), the doc-root
+        // anchored checks and naming are preserved for compatibility -
+        // including requiring the log dir beneath the document root.
+        // (The log dir is created, as it is in real installs after the
+        // first conversion - the doc-root check needs it to exist on
+        // Windows.)
+        $legacyLogDir = $this->docRoot . '/log';
+        mkdir($legacyLogDir, 0777, true);
+        $logFile = ConvertHelperIndependent::getLogFilename(
+            $this->docRoot . '/inside.jpg',
+            $legacyLogDir
+        );
+        $this->assertSame($legacyLogDir . '/conversions/doc-root/inside.jpg.md', $logFile);
+    }
+
+    public function testLegacyLogFilenameFindsPreUnificationLogs()
+    {
+        file_put_contents($this->docRoot . '/inside.jpg', 'x');
+
+        // The legacy helper computes the pre-#657 location, so readers can
+        // still find logs written before the unification.
+        $legacyLogDir = $this->docRoot . '/log';
+        mkdir($legacyLogDir, 0777, true); // as in real installs (see above)
+        $this->assertSame(
+            $legacyLogDir . '/conversions/doc-root/inside.jpg.md',
+            ConvertHelperIndependent::getLegacyLogFilename($this->docRoot . '/inside.jpg', $legacyLogDir)
+        );
+
+        // Sources outside the document root have no legacy location.
+        $this->assertFalse(
+            ConvertHelperIndependent::getLegacyLogFilename($this->uploadsRoot . '/img.jpg', $legacyLogDir)
+        );
     }
 
     public function testGetLogFilenameStillRejectsSourceOutsideAllRoots()

@@ -357,7 +357,15 @@ class WCFMApi
                 Paths::getLogDirAbs(),
                 ConvertHelperIndependent::buildAllowedRoots($imageRoots, Paths::getWebPExpressContentDirAbs())
             );
-            if (@file_exists($logFile)) {
+            if (($logFile === false) || !@file_exists($logFile)) {
+                // Fall back to the pre-unification doc-root location (#657),
+                // where logs written before the unification still live.
+                $legacyLogFile = ConvertHelperIndependent::getLegacyLogFilename($absPath, Paths::getLogDirAbs());
+                if (($legacyLogFile !== false) && @file_exists($legacyLogFile)) {
+                    $logFile = $legacyLogFile;
+                }
+            }
+            if (($logFile !== false) && @file_exists($logFile)) {
                 $logContent = file_get_contents($logFile);
                 if ($log !== false) {
                     $log = $logContent;

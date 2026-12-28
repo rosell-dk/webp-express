@@ -121,7 +121,9 @@ compatibility - sources beneath the document root keep their exact current
 log filenames, and the rel-path for sources outside it is derived from the
 matched image root instead, under a parallel `image-roots/<root-id>/`
 folder. Unifying the layout (and migrating existing log files) is deferred
-to #657.
+to #657. (Done in #657: writes unified on the image-roots layout; existing
+`doc-root/` logs stay in place and are found via a reader fallback - no
+file migration.)
 
 Outcome: #344, #584 and the #614 realizer case no longer fail; #299's
 request is satisfied without a bypass constant; #585 (`Alias`) is fully

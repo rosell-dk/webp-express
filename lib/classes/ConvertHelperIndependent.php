@@ -529,61 +529,88 @@ class ConvertHelperIndependent
      * @param  string  $source  Path to source file
      * @param  string  $logDir  The folder where log files are kept
      * @param  array   $allowedRoots  (optional) Roots the paths must reside beneath - see buildAllowedRoots().
-     *                                When provided, log files for sources outside the document root are
-     *                                named after the image root instead. Log file names for sources
-     *                                beneath the document root are unchanged (see #657 for the eventual
-     *                                unification of the two layouts).
+     *                                When provided, the log is always named after the image root
+     *                                ("image-roots/<root-id>/<rel>.md") - the unified layout (#657);
+     *                                the document root is not involved. When omitted, the legacy
+     *                                doc-root anchored checks and naming are used (see
+     *                                getLegacyLogFilename()).
      *
      * @return string|false   Returns computed filename of log - or false if a path is not sane
      *
      */
     public static function getLogFilename($source, $logDir, $allowedRoots = null)
     {
+        if (is_null($allowedRoots)) {
+            // Legacy call path without roots: doc-root anchored (pre-#656 behaviour).
+            return self::getLegacyLogFilename($source, $logDir);
+        }
+
         try {
 
             // Check that source path is sane and is inside a valid root
             // -------------------------------------------------------
-            if (!is_null($allowedRoots)) {
-                $source = SanityCheck::absFileInOneOfTheseRoots($source, $allowedRoots['source']);
-            } else {
-                $source = SanityCheck::absPathIsInDocRoot($source);
-            }
-
+            $source = SanityCheck::absFileInOneOfTheseRoots($source, $allowedRoots['source']);
 
             // Check that log path is sane and is inside a valid root
             // -------------------------------------------------------
-            if (!is_null($allowedRoots)) {
-                $logDir = SanityCheck::filePathWithinOneOfTheseRoots($logDir, $allowedRoots['log-dir']);
-            } else {
-                $logDir = SanityCheck::absPathIsInDocRoot($logDir);
-            }
+            $logDir = SanityCheck::filePathWithinOneOfTheseRoots($logDir, $allowedRoots['log-dir']);
 
-
-            // Compute and check log path
+            // Compute and check log path - always the unified image-roots layout (#657)
             // --------------------------
-            $logDirForConversions = $logDir .= '/conversions';
+            $logDirForConversions = $logDir . '/conversions';
 
-            $logFileName = self::getLogFilenameRelativeToDocRoot($source, $logDirForConversions);
+            $logFileName = self::getLogFilenameRelativeToImageRoot($source, $logDirForConversions, $allowedRoots);
             if ($logFileName === false) {
-                // The source is not beneath the (resolvable) document root.
-                // Name the log after the image root instead (#656, #657)
-                $logFileName = self::getLogFilenameRelativeToImageRoot($source, $logDirForConversions, $allowedRoots);
-                if ($logFileName === false) {
-                    return false;
-                }
+                return false;
             }
 
-            if (!is_null($allowedRoots)) {
-                SanityCheck::filePathWithinOneOfTheseRoots($logFileName, $allowedRoots['log-dir']);
-            } else {
-                SanityCheck::absPathIsInDocRoot($logFileName);
-            }
+            SanityCheck::filePathWithinOneOfTheseRoots($logFileName, $allowedRoots['log-dir']);
 
         } catch (SanityException $e) {
             return false;
         }
         return $logFileName;
 
+    }
+
+    /**
+     * Log filename in the legacy doc-root layout
+     * ("conversions/doc-root/<rel-from-doc-root>.md") - where logs were
+     * written before the #657 unification. Readers (the File Manager log
+     * view) fall back to this location when no log exists at the unified
+     * one, so pre-unification logs stay findable where they are.
+     *
+     * Uses the doc-root anchored sanity checks, like the pre-#656 code.
+     *
+     * @param  string  $source  Path to source file
+     * @param  string  $logDir  The folder where log files are kept
+     *
+     * @return string|false   Returns computed filename of log - or false if a path is not sane
+     *                        (which includes sources outside the document root)
+     */
+    public static function getLegacyLogFilename($source, $logDir)
+    {
+        try {
+
+            // Check that source path is sane and is inside the document root
+            // ---------------------------------------------------------------
+            $source = SanityCheck::absPathIsInDocRoot($source);
+
+            // Check that log path is sane and is inside the document root
+            // -------------------------------------------------------------
+            $logDir = SanityCheck::absPathIsInDocRoot($logDir);
+
+            $logFileName = self::getLogFilenameRelativeToDocRoot($source, $logDir . '/conversions');
+            if ($logFileName === false) {
+                return false;
+            }
+
+            SanityCheck::absPathIsInDocRoot($logFileName);
+
+        } catch (SanityException $e) {
+            return false;
+        }
+        return $logFileName;
     }
 
     /**
@@ -630,7 +657,8 @@ class ConvertHelperIndependent
 
     /**
      * Log filename based on the relative path from the image root that contains the source.
-     * Used for sources outside the document root (#656). Unifying the layouts is tracked in #657.
+     * This is the unified layout since #657 (previously only used for sources
+     * outside the document root; see getLegacyLogFilename() for the old one).
      *
      * @param  string  $source                  Path to source file
      * @param  string  $logDirForConversions    Log dir with "/conversions" appended
@@ -741,8 +769,7 @@ APACHE
      *
      * @return  array  Assoc array with "source", "destination", "log-dir" and
      *                 "image-roots" entries (the latter is the ImageRoots
-     *                 object, used for naming log files for sources outside
-     *                 the document root)
+     *                 object, used for naming log files)
      */
     public static function buildAllowedRoots($imageRoots, $webExpressContentDirAbs)
     {
