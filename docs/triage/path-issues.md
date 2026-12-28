@@ -147,12 +147,13 @@ falls back to image-roots - also when the config still says doc-root, the
 through the symlink against the physical roots (the membership checks
 expand symlinks), so converting and serving on demand works.
 
-One degradation is pinned rather than fixed: the generated rules anchor on
-the physical spelling, which cannot match the symlink-spelled
-`REQUEST_FILENAME` - so direct `.htaccess` delivery never fires on this
-setup and every image is served by the PHP converter. Lifting that is the
-phase 6 investigation (URL-anchored capture), which would benefit every
-image-roots setup, not just this one. #335 closed. The "symlink collector"
+One degradation was pinned rather than fixed: the generated rules anchored
+on the physical spelling, which cannot match the symlink-spelled
+`REQUEST_FILENAME` - so direct `.htaccess` delivery never fired on this
+setup and every image was served by the PHP converter. Phase 6 (#663)
+lifted it: the capture is now anchored on `%{REQUEST_URI}`, which matches
+however the request path is spelled (the pin was flipped in
+`SymlinkedContentDirTest`). #335 closed. The "symlink collector"
 sketched in the comments inside
 `PathHelper::getRelPathFromDocRootToDirNoDirectoryTraversalAllowed()` is
 not needed. #305 (subfolder) already works - pinned by
@@ -417,7 +418,37 @@ The three bullets as originally planned:
 Low priority: these do not correspond to open reports (except #557) and the
 quirks are pinned.
 
-### Phase 6 — move-resilient image-roots rules (investigation)
+### Phase 6 — move-resilient image-roots rules (done; #663)
+
+Landed 2026-12-28. The design from the sketch below was prototyped by
+hand in the Apache and LiteSpeed docker environments (including a
+simulated site move: docroot path change via symlink + server config),
+then implemented in `HTAccessRules`:
+
+- Source capture anchored on `%{REQUEST_URI}` with the image root's URL
+  prefix (`HTAccessRules::getImageRootUrlPrefixPattern()`) instead of the
+  absolute filesystem spelling - in redirect-to-existing (image-roots)
+  and in the bigger-than-source block (both structures). Capture group
+  numbering unchanged (%1/%2/%3).
+- Cache and dummy `-f` checks gained a `%{DOCUMENT_ROOT}`-token arm
+  OR-ed before the absolute spelling (`HTAccessRules::fileExistsCond()`),
+  emitted only when a rel-path from the document root can be calculated.
+  The long-disabled `replaceDocRootWithApacheTokenIfDocRootAvailable()`
+  TODO is removed - superseded by this.
+- Migration 20 regenerates config + rules once on update (scheduled cron
+  event, the migrate14-19 pattern), so existing installs gain the new
+  rule shape without a manual force-save.
+
+Verified live on both servers with the *generated* rules: direct
+delivery before and after a simulated move (Apache and LiteSpeed),
+spaced and uppercase file names, bigger-than-source dummy bypass,
+on-demand conversion untouched, multisite imageroots scenario still
+11/11 (the unanchored URL-prefix regex matches `/site2/wp-content/...`
+as designed). One anomaly noted: an early hand-prototype probe showed a
+spaced name falling back to PHP serving on LiteSpeed after a move; the
+final generated-rules run served it directly - worst case remains
+graceful PHP serving. Unit suite green on Windows and Linux, PHP 5.6
+scan clean. #663 closed with the fix.
 
 First sub-step (2026-12-28): the `docker/litespeed` environment exists
 (built for this phase - LiteSpeed's rewrite engine is the second
@@ -453,10 +484,12 @@ axes of the resilience matrix at once ([../paths.md](../paths.md)):
   Together they cover both axes, at the cost of longer rules.
 
 The disabled `replaceDocRootWithApacheTokenIfDocRootAvailable()` TODO in
-`HTAccessRules` shows the token direction was considered before. This needs
-real Apache testing (the docker environments) against the self-tests before
-adopting anything. If it works, Phase 3 becomes less urgent - after a move,
-only the abs-path-only defs (the #335 fallback) would still be frozen.
+`HTAccessRules` showed the token direction was considered before; it was
+tested live on Apache and LiteSpeed (see the landing note at the top of
+this section) and adopted. Phase 3 remains valuable (it regenerates
+everything else a platform change can stale - abs-path-only defs on the
+#335 shape, `paths-used-in-htaccess`, setups where no token arm could be
+emitted), but a uniform move no longer breaks direct delivery on its own.
 
 ## Issue disposition
 
@@ -469,9 +502,9 @@ only the abs-path-only defs (the #335 fallback) would still be frozen.
 | #585 Apache `Alias` | 1 (closed) | works in image-roots mode |
 | #305 WP in subfolder | none (closed) | already worked, pinned by test |
 | #658 realizer converted non-uploads webp URLs in place | 1 (closed) | nginx edge case, URLs the plugin never produces; found in review, pinned by ConvertRootsAnchoringTest |
-| #335 symlinked wp-content, physical path | 2 (closed) | the abs-path fallback works; verified and pinned; known degradation noted (phase 6) |
+| #335 symlinked wp-content, physical path | 2 (closed) | the abs-path fallback works; verified and pinned; the direct-delivery degradation was lifted in phase 6 (#663) |
 | image-root drift after platform change | 3 (#659, closed) | detection on any page visit + automatic regeneration; live-tested |
-| move-resilient image-roots rules | 6 | investigation - REQUEST_URI capture + token-OR-abs checks; would cover both resilience axes |
+| move-resilient image-roots rules | 6 (#663, closed) | REQUEST_URI capture + token-OR-abs `-f` checks, prototyped and verified live on Apache + LiteSpeed incl. simulated moves; migration 20 rolls the new rule shape out |
 | #612 multisite destination | 4 (closed) | convention settled and implemented: sites/&lt;id&gt; in cache path via main-uploads root; `destinationRoot` append removed; migration 19 regenerates legacy per-site configs/rules and deactivates stale sub-site `.htaccess` rules; all eight docker scenarios 11/11 |
 | #557 Windows separators | 5 (closed) | separator-blind membership checks fixed (mixed backslash/forward-slash paths now match); prefix matches now require a separator boundary (doc-root substitution + all four destination root loops); Windows backslash join fixed |
 

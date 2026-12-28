@@ -229,20 +229,27 @@ namespace WebPExpressTests {
             $this->assertStringNotContainsString('Local Sites', $rules);
             $this->assertStringContainsString('Local\\ Sites', $rules);
 
-            // The cache hit rule matches the source path, then checks for the converted file.
-            $uploadsDir = self::escape(self::$siteRoot . '/wp-content/uploads');
+            // Phase 6 (#663): the capture is anchored on %{REQUEST_URI} + the
+            // root's URL prefix (move-resilient), and the cache check has a
+            // %{DOCUMENT_ROOT}-token arm OR-ed with the absolute spelling.
+            // The absolute arm is still escaped (the site root has a space).
             $cacheDir = self::escape(self::$siteRoot . '/wp-content/webp-express/webp-images/uploads');
             $this->assertStringContainsString(
-                'RewriteCond %{REQUEST_FILENAME} (?i)(' . $uploadsDir . '/)(.*)(\.jpe?g|\.png)$' . "\n" .
+                'RewriteCond %{REQUEST_URI} (?i)(/' . preg_quote('wp-content/uploads') . '/)(.*)(\.jpe?g|\.png)$' . "\n" .
+                '  RewriteCond %{DOCUMENT_ROOT}/wp-content/webp-express/webp-images/uploads/%2%3.webp -f [OR]' . "\n" .
                 '  RewriteCond ' . $cacheDir . '/%2%3.webp -f',
                 $rules
             );
 
-            // Path used by the "webps bigger than source" check.
+            // Path used by the "webps bigger than source" check (token arm + absolute arm).
             $biggerThanSourceDir = self::escape(
                 self::$siteRoot . '/wp-content/webp-express/webp-images-bigger-than-source/uploads'
             );
-            $this->assertStringContainsString('RewriteCond ' . $biggerThanSourceDir . '/%2%3.webp -f', $rules);
+            $this->assertStringContainsString(
+                'RewriteCond %{DOCUMENT_ROOT}/wp-content/webp-express/webp-images-bigger-than-source/uploads/%2%3.webp -f [OR]' . "\n" .
+                '  RewriteCond ' . $biggerThanSourceDir . '/%2%3.webp -f',
+                $rules
+            );
         }
 
         public function documentRootSuffixProvider()
@@ -273,20 +280,29 @@ namespace WebPExpressTests {
                 $_SERVER['DOCUMENT_ROOT'] = $previousDocumentRoot;
             }
 
-            // The source-image regex is anchored at the site root here.
-            $siteRoot = self::escape(self::$siteRoot);
+            // Phase 6 (#663): the capture is anchored on %{REQUEST_URI}. For
+            // the index root of a domain-root install the URL prefix is
+            // just "/" (the home url path is empty in the stubs).
             $this->assertStringContainsString(
-                'RewriteCond %{REQUEST_FILENAME} (?i)(' . $siteRoot . '/)(.*)(\.jpe?g|\.png)$',
+                'RewriteCond %{REQUEST_URI} (?i)(/)(.*)(\.jpe?g|\.png)$',
                 $rules
             );
 
             $cacheDir = self::escape(self::$siteRoot . '/wp-content/webp-express/webp-images/index');
-            $this->assertStringContainsString('RewriteCond ' . $cacheDir . '/%2%3.webp -f', $rules);
+            $this->assertStringContainsString(
+                'RewriteCond %{DOCUMENT_ROOT}/wp-content/webp-express/webp-images/index/%2%3.webp -f [OR]' . "\n" .
+                '  RewriteCond ' . $cacheDir . '/%2%3.webp -f',
+                $rules
+            );
 
             $biggerThanSourceDir = self::escape(
                 self::$siteRoot . '/wp-content/webp-express/webp-images-bigger-than-source/index'
             );
-            $this->assertStringContainsString('RewriteCond ' . $biggerThanSourceDir . '/%2%3.webp -f', $rules);
+            $this->assertStringContainsString(
+                'RewriteCond %{DOCUMENT_ROOT}/wp-content/webp-express/webp-images-bigger-than-source/index/%2%3.webp -f [OR]' . "\n" .
+                '  RewriteCond ' . $biggerThanSourceDir . '/%2%3.webp -f',
+                $rules
+            );
         }
 
         /**
@@ -324,17 +340,22 @@ namespace WebPExpressTests {
                 $rules
             );
 
-            // The "webps bigger than source" rule still uses absolute paths.
-            $uploadsDir = self::escape(self::$siteRoot . '/wp-content/uploads');
+            // The "webps bigger than source" rule (phase 6, #663): capture on
+            // %{REQUEST_URI}, dummy check with a %{DOCUMENT_ROOT}-token arm
+            // OR-ed with the (escaped) absolute spelling.
             $this->assertStringContainsString(
-                'RewriteCond %{REQUEST_FILENAME} (?i)(' . $uploadsDir . '/)(.*)(\.jpe?g|\.png)$',
+                'RewriteCond %{REQUEST_URI} (?i)(/' . preg_quote('wp-content/uploads') . '/)(.*)(\.jpe?g|\.png)$',
                 $rules
             );
 
             $biggerThanSourceDir = self::escape(
                 self::$siteRoot . '/wp-content/webp-express/webp-images-bigger-than-source/uploads'
             );
-            $this->assertStringContainsString('RewriteCond ' . $biggerThanSourceDir . '/%2%3.webp -f', $rules);
+            $this->assertStringContainsString(
+                'RewriteCond %{DOCUMENT_ROOT}/wp-content/webp-express/webp-images-bigger-than-source/uploads/%2%3.webp -f [OR]' . "\n" .
+                '  RewriteCond ' . $biggerThanSourceDir . '/%2%3.webp -f',
+                $rules
+            );
         }
 
         public function testConverterRulesAreStillGenerated()

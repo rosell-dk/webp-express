@@ -60,10 +60,11 @@ Path-handling mechanics: [../paths.md](../paths.md). Phase 0 (the regression
 safety net), Phase 1 (re-anchoring the conversion-time checks at image
 roots), Phase 2 (verifying and pinning the #335 fallback), Phase 3
 (drift discovery + automatic regeneration, #659), Phase 4 (the multisite
-destination convention, #612) and Phase 5 (Windows separators and
-prefix-matching polish, #557) have landed; #344, #584, #585, #614, #299,
-#305, #335, #658, #659, #612 and #557 are closed. What remains of the plan
-is the move-resilient-rules investigation (phase 6).
+destination convention, #612), Phase 5 (Windows separators and
+prefix-matching polish, #557) and Phase 6 (move-resilient image-roots
+rules, #663) have landed; #344, #584, #585, #614, #299, #305, #335, #658,
+#659, #612, #557 and #663 are closed. The path plan is complete; what
+remains under #656 is follow-up polish as reports come in.
 
 ### Multisite
 

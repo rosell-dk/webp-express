@@ -94,8 +94,10 @@ namespace WebPExpressTests {
      * symlink is"). It is now handled by design: no rel-path can be computed
      * for the physical dirs, so the image-root definitions fall back to
      * abs-path and the destination structure falls back to image-roots.
-     * These tests verify that fallback end to end and pin the one known
-     * degradation (see the comments in the test).
+     * These tests verify that fallback end to end. (The one known
+     * degradation this test used to pin - direct delivery never firing
+     * because the rules anchored on the physical spelling - was lifted by
+     * phase 6's URL-anchored capture; see the comments in section 2.)
      *
      * The test defines its own WordPress constants (HTAccessRulesTest defines
      * different values for the same ones), so the test method runs in a
@@ -203,25 +205,38 @@ namespace WebPExpressTests {
             ];
             $rules = HTAccessRules::generateHTAccessRulesFromConfigObj($config, 'uploads', true, true);
 
-            // Image-roots rules were generated, anchored on the physical spelling
-            $escapedPhysical = str_replace(' ', '\\ ', $this->uploadsPhysical);
+            // Phase 6 (#663): the source capture is anchored on %{REQUEST_URI}
+            // with the uploads URL prefix - no absolute filesystem spelling,
+            // so it matches however the request path is spelled (here: through
+            // the symlink). This replaces the old abs-anchored capture, which
+            // could never match on this setup (the pinned degradation this
+            // test used to document - now lifted).
             $this->assertStringContainsString(
-                'RewriteCond %{REQUEST_FILENAME} (?i)(' . $escapedPhysical . '/)(.*)(\.jpe?g|\.png)$',
+                'RewriteCond %{REQUEST_URI} (?i)(/' . preg_quote('wp-content/uploads') . '/)(.*)(\.jpe?g|\.png)$',
                 $rules
             );
-            // ... and not the doc-root shape
+            // ... but the cache check's absolute arm still carries the physical
+            // spelling (that is what the -f test needs here: the file exists
+            // at the physical path), and no %{DOCUMENT_ROOT} token arm is
+            // emitted (no rel-path from the document root can be calculated).
+            $escapedPhysicalCache = str_replace(' ', '\\ ', $this->contentPhysical . '/webp-express/webp-images/uploads');
+            $this->assertStringContainsString(
+                'RewriteCond ' . $escapedPhysicalCache . '/%2%3.webp -f',
+                $rules
+            );
+            $this->assertStringNotContainsString(
+                '%{DOCUMENT_ROOT}/wp-content/webp-express/webp-images/uploads/',
+                $rules
+            );
+            // ... and not the doc-root shape either
             $this->assertStringNotContainsString(
                 '%{DOCUMENT_ROOT}/wp-content/webp-express/webp-images/doc-root/',
                 $rules
             );
 
-            // Known degradation, pinned: the rules carry the physical spelling,
-            // but requests arrive through the symlink, so REQUEST_FILENAME is
-            // symlink-spelled and this regex can never match. Direct .htaccess
-            // delivery therefore never fires on this setup - every image is
-            // served by the PHP converter instead (which works, see below).
-            // Lifting this is the plan's phase 6 (URL-anchored capture), which
-            // would benefit every image-roots setup, not just this one.
+            // The docroot spelling itself is not embedded anywhere (it could
+            // not be matched by REQUEST_FILENAME - which no longer matters
+            // for the capture, but the absolute arms keep the physical one).
             $this->assertStringNotContainsString($this->docRoot . '/wp-content', $rules);
 
             // ---- 3. The PHP chain compensates ----

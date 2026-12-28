@@ -113,17 +113,22 @@ and the storage form is chosen for resilience:
   mirrors the document-root rel-path likewise.
 - Of the rules, the converter and the realizer rules are rel-based in both
   structures and survive a move. The **redirect-to-existing** rules survive
-  it in the doc-root structure only, where the cache check uses the
-  `%{DOCUMENT_ROOT}` token. In the image-roots structure that check must
-  be anchored on the **absolute** spelling of the image root and the cache
-  dir, because Apache does not allow server variables inside a CondPattern
-  regex (see the comment in `HTAccessRules`) - those rules need
-  regeneration after a move. The **"bigger than source"** block anchors on
-  the absolute image-root path in *both* structures and goes stale in both.
+  it in the doc-root structure (cache check uses the `%{DOCUMENT_ROOT}`
+  token), and since phase 6 (#663) also in the image-roots structure: the
+  capture anchors on `%{REQUEST_URI}` + the root's URL prefix, and the
+  cache `-f` check ORs a `%{DOCUMENT_ROOT}`-token arm with the absolute
+  spelling (the token arm is only emitted when a rel-path from the
+  document root can be calculated; without one, the absolute arm is all
+  there is, as before). The **"bigger than source"** block got the same
+  treatment in both structures. Worst case after a move on a setup
+  without the token arm: delivery falls back to PHP serving until the
+  rules are regenerated (phase 3), never to wrong files.
 
 So a platform change spells trouble only for the pieces frozen at save
-time: abs-path-only defs, the image-roots redirect-to-existing rules, the
-bigger-than-source block and `paths-used-in-htaccess`. Discovering that
+time: abs-path-only defs, `paths-used-in-htaccess`, and - on setups where
+no doc-root rel-path could be calculated at save time, so no token arm
+was emitted - the image-roots redirect-to-existing and bigger-than-source
+checks. Discovering that
 automatically and regenerating is Phase 3 of
 [triage/path-issues.md](triage/path-issues.md) (#659, done): the
 conversion scripts plant a recovery flag on delivery failures, the next
@@ -140,8 +145,8 @@ the site):
 | Stored rel-path defs | re-join with the current document root | same |
 | Converter (on-demand) rules | `%{DOCUMENT_ROOT}` / rel based | rel based, no absolute paths |
 | Realizer rules | rel based (`DESTINATIONREL`) | rel based (`WE_DESTINATION_REL_HTACCESS`) |
-| Redirect-to-existing rules | `%{DOCUMENT_ROOT}` token | absolute anchored (Apache forbids server variables in a CondPattern) |
-| "Bigger than source" block | absolute anchored | absolute anchored |
+| Redirect-to-existing rules | `%{DOCUMENT_ROOT}` token | URL-anchored capture + token-OR-absolute `-f` checks (phase 6; absolute only when no doc-root rel-path could be calculated) |
+| "Bigger than source" block | URL-anchored capture + token-OR-absolute dummy check (phase 6) | same |
 
 That is only half the picture. Resilience has two axes, and the structures
 win on different ones:
@@ -159,10 +164,11 @@ win on different ones:
   realizer chains are rel based, so delivery falls back to PHP instead of
   breaking.
 
-Neither option dominates. Phase 3 regenerates whatever a change left
-stale, and Phase 6 of the plan investigates making the image-roots rules
-themselves move-resilient - which would make that structure resilient on
-both axes at once.
+Neither option dominates overall - but phase 6 made the image-roots
+rules themselves move-resilient (URL-anchored capture, token-OR-absolute
+checks), so that structure now survives uniform moves *and* unreliable
+document roots, with phase 3 regenerating whatever a change left stale
+on setups where no token arm could be emitted.
 
 When adding new consumers, prefer the fresh calculation wherever WordPress
 is available; use the stored def only in the wod runtime, and pass the same
@@ -170,13 +176,30 @@ def through the whole request so the flow stays internally consistent.
 
 ## `.htaccess` generation (`HTAccessRules`)
 
-In image-roots mode, absolute paths appear in exactly three places, all
-passed through `PathHelper::fixAbsPathToUseUnresolvedDocRoot()`:
+Absolute paths appear in the image-roots rules in the `-f` existence
+checks (cache dir for redirect-to-existing, dummy dir for
+bigger-than-source), all passed through
+`PathHelper::fixAbsPathToUseUnresolvedDocRoot()`, each OR-ed with a
+`%{DOCUMENT_ROOT}`-token arm when a rel-path from the document root can
+be calculated (phase 6, #663):
 
-- the `RewriteCond %{REQUEST_FILENAME} (?i)(<dir>/)...` regex that captures
-  the source's rel-path,
-- the `RewriteCond <cache-dir>/%2%3.webp -f` existence check,
-- the "bigger than source" dummy-file check.
+- the cache `-f` check for redirect-to-existing: token arm first
+  (`%{DOCUMENT_ROOT}/<content-rel>/webp-images/<root-id>/%2%3.webp`),
+  then the absolute spelling,
+- the "bigger than source" dummy-file check: same shape, in both
+  destination structures.
+
+The source-capture regexes no longer embed absolute paths at all: they
+anchor on `%{REQUEST_URI}` with the image root's URL prefix
+(`/wp-content/uploads/`, or `/` for the index root), keeping the capture
+group numbering (%1 prefix, %2 rel-path, %3 extension). URL space
+survives moves and does not involve the document root; it also matches
+on symlinked-content setups where an absolute-spelling capture could
+not (#335 shape, degradation lifted in phase 6). One observed
+limitation: on LiteSpeed, an early hand-prototype probe showed a spaced
+file name falling back to PHP serving after a move (the final
+generated-rules run served it directly) - worst case is graceful PHP
+serving, never a wrong file.
 
 That function's contract: return the path unchanged when the doc root is
 unavailable/unresolvable or the path is not beneath it; otherwise substitute
@@ -185,12 +208,11 @@ working in the rules). It untrails the substituted doc root at the join and
 on an exact match, but never touches a filesystem root (`/`, `C:\`), which
 already ends in its separator.
 
-Note that the "bigger than source" check is the one absolute-anchored block
-that is emitted in doc-root mode too - Apache forbids server variables in a
-CondPattern, so its regex cannot use the `%{DOCUMENT_ROOT}` token either.
-That is also why the image-roots-mode redirect-to-existing regex must embed
-the absolute image-root spelling: it captures the within-root rel-path, and
-there is no token form available for that position.
+Note that the "bigger than source" capture is emitted in doc-root mode
+too, and got the same URL anchoring. Server variables are still not
+allowed inside a CondPattern regex - but the token *is* allowed in the
+test-string position of an `-f` check, which is where the token arm
+lives (the doc-root structure's cache check already relied on that).
 
 Afterwards the paths are converted to forward slashes (#512) and escaped for
 Apache with `escapePathForHTAccess()` (spaces, #634). Mingled mode redirects
@@ -382,7 +404,7 @@ Each of these is pinned by a test; change it deliberately and flip the pin.
 | `tests/unit/SanityCheckTest.php` | the lexical checks + the `absPathIsInDocRoot` matrix (accepts, skips, rejects - the #344/#584/#614 behaviour) |
 | `tests/unit/SanityCheckFilesInRootsTest.php` | `absFileInOneOfTheseRoots` and `filePathWithinOneOfTheseRoots`, including symlink spellings and traversal |
 | `tests/unit/ConvertRootsAnchoringTest.php` | the #656 re-anchoring end to end: converting, log naming and the realizer all accept paths beneath the image roots / cache root when the document root does not match the install - and still reject paths outside them |
-| `tests/unit/SymlinkedContentDirTest.php` | the #335 shape (symlinked `wp-content`, physical `WP_CONTENT_DIR`): abs-path defs, image-roots structure fallback, symlink-spelled sources accepted - and the pinned degradation that the rules cannot match the symlink spelling |
+| `tests/unit/SymlinkedContentDirTest.php` | the #335 shape (symlinked `wp-content`, physical `WP_CONTENT_DIR`): abs-path defs, image-roots structure fallback, symlink-spelled sources accepted (the direct-delivery degradation this used to pin was lifted by phase 6's URL-anchored capture) |
 | `tests/unit/HTAccessRulesTest.php` | which rules embed absolute paths (and that mingled rules embed none), escaping, the index-dir rules |
 | `tests/unit/DestinationConsistencyTest.php` | destination agreement across the option matrix, trailing-slash doc roots, the multisite `sites/<id>` convention, sibling-prefix rejection in all four destination root loops (#557) |
 | `tests/unit/MultisiteUploadsRootTest.php` | the #612 convention: on multisite, the uploads root (def, url, destination root) is the main site's in any blog context, and sub-site conversions land at the `sites/<id>` cache path |

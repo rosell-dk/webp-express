@@ -116,22 +116,59 @@ class HTAccessRules
     }
 
     /**
+     * The URL prefix (leading and trailing slash included) that source
+     * images under the given image root are served under, regex-escaped
+     * for use in a RewriteCond pattern - just "/" for a root served from
+     * the domain root (the "index" root of a domain-root install).
      *
-     *  Note that server variables are only allowed some places in the .htaccess.
-     *  It is for example not allowed in CondPattern so something like this will not work:
-     *  RewriteCond %{REQUEST_FILENAME} (?i)(%{DOCUMENT_ROOT}/wordpress/wp-content/themes/)(.*)(\.jpe?g|\.png)$
+     * Anchoring the source-capture regex on %{REQUEST_URI} with this
+     * prefix (instead of on the absolute filesystem spelling in
+     * %{REQUEST_FILENAME}) is what makes the redirect-to-existing and
+     * bigger-than-source rules survive a site move without regeneration
+     * (phase 6, #663): URL space does not change when the installation
+     * directory does, and it does not involve the document root at all.
+     * The capture groups keep their numbering (%1 prefix, %2 rel-path,
+     * %3 extension), so the consuming rules are unchanged.
      */
-    private static function replaceDocRootWithApacheTokenIfDocRootAvailable($absPath)
+    private static function getImageRootUrlPrefixPattern($rootId)
     {
-        // TODO: I would like to test this thoroughly before using so we do nothing now:
-        return $absPath;
-
-        if (PathHelper::isDocRootAvailable()) {
-            if (strpos($absPath, $_SERVER['DOCUMENT_ROOT']) === 0) {
-                return "%{DOCUMENT_ROOT}" . substr($absPath, strlen($_SERVER['DOCUMENT_ROOT']));
-            }
+        $urlPath = Paths::getUrlPathById($rootId);
+        if ($urlPath === false || $urlPath === '') {
+            return '/';
         }
-        return $absPath;
+        return '/' . preg_quote($urlPath) . '/';
+    }
+
+    /**
+     * Build the RewriteCond line(s) testing that a file exists at the given
+     * absolute path (+ suffix, which may contain %2/%3 backreferences).
+     *
+     * When the path's rel-path from the document root can be calculated, a
+     * %{DOCUMENT_ROOT}-token arm is emitted first, OR-ed with the absolute
+     * spelling: server variables are not allowed inside a CondPattern, but
+     * the token *is* allowed in the test-string position (the doc-root
+     * structure relies on the same fact). The token arm survives a uniform
+     * site move (the document root follows the site, so the token expands
+     * to the new location); the absolute arm keeps working when the
+     * document root is unreliable, because it was written from the
+     * WordPress paths. Together they cover both resilience axes (#663).
+     *
+     * @param  string  $absPath  Absolute dir path, already fixed up for use
+     *                           in rules (unresolved docroot spelling,
+     *                           forward slashes) by the caller's existing
+     *                           transformations.
+     * @param  string  $suffix   Appended to the dir (ie "/%2%3.webp").
+     * @return string  One or two RewriteCond lines.
+     */
+    private static function fileExistsCond($absPath, $suffix)
+    {
+        $lines = '';
+        if (PathHelper::canCalculateRelPathFromDocRootToDir($absPath)) {
+            $relPath = PathHelper::getRelPathFromDocRootToDirNoDirectoryTraversalAllowed($absPath);
+            $lines .= '  RewriteCond ' . self::escapePathForHTAccess(self::$docRootString . '/' . $relPath . $suffix) . " -f [OR]\n";
+        }
+        $lines .= '  RewriteCond ' . self::escapePathForHTAccess($absPath) . $suffix . " -f\n";
+        return $lines;
     }
 
     /**
@@ -428,10 +465,14 @@ class HTAccessRules
                 // Make sure source image exists
                 $rules .= "  RewriteCond %{REQUEST_FILENAME} -f\n";
 
-                // Find relative path of source (accessible as %2%3)
-                $rules .= "  RewriteCond %{REQUEST_FILENAME} (?i)(" . self::escapePathForHTAccess(self::$htaccessDirAbs) . "/)(.*)(" . self::$fileExtIncludingDot . ")$\n";
+                // Find relative path of source (accessible as %2%3).
+                // Anchored on %{REQUEST_URI} + the root's URL prefix rather
+                // than on the absolute filesystem spelling, so the capture
+                // survives site moves (phase 6, #663).
+                $rules .= "  RewriteCond %{REQUEST_URI} (?i)(" . self::getImageRootUrlPrefixPattern(self::$htaccessDir) . ")(.*)(" . self::$fileExtIncludingDot . ")$\n";
 
                 // Make sure there is a webp in the cache-dir
+                // (%{DOCUMENT_ROOT} token arm OR-ed with the absolute spelling, phase 6).
                 $cacheDirForThisRoot = Paths::getCacheDirForImageRoot(
                     self::$config['destination-folder'],
                     'image-roots',
@@ -439,7 +480,7 @@ class HTAccessRules
                 );
                 $cacheDirForThisRoot = PathHelper::fixAbsPathToUseUnresolvedDocRoot($cacheDirForThisRoot);
                 $cacheDirForThisRoot = PathHelper::backslashesToForwardSlashes($cacheDirForThisRoot); #512
-                $rules .= "  RewriteCond " . self::escapePathForHTAccess($cacheDirForThisRoot) . "/%2%3.webp -f\n";
+                $rules .= self::fileExistsCond($cacheDirForThisRoot, '/%2%3.webp');
                 //RewriteCond /var/www/webp-express-tests/we0/wp-content-moved/webp-express/webp-images/uploads/%2%3.webp -f
 
                 $urlPath = '/' . Paths::getContentUrlPath() . "/webp-express/webp-images/" . self::$htaccessDir . "/%2" . (self::$appendWebP ? "%3" : "") . "\.webp";
@@ -1132,20 +1173,20 @@ class HTAccessRules
                 $rules .= "  # Avoid redirecting to webp files that are bigger than the original\n";
                 $rules .= "  RewriteCond %{REQUEST_FILENAME} -f\n";
 
-                // Find relative path of source (accessible as %2%3)
-                $rules .= "  RewriteCond %{REQUEST_FILENAME} (?i)(" . self::escapePathForHTAccess(self::$htaccessDirAbs) . "/)(.*)(" .self::$fileExtIncludingDot . ")$\n";
+                // Find relative path of source (accessible as %2%3).
+                // Anchored on %{REQUEST_URI} + the root's URL prefix rather
+                // than on the absolute filesystem spelling, so the capture
+                // survives site moves (phase 6, #663). Applies to both
+                // destination structures: the URL prefix is structure-independent.
+                $rules .= "  RewriteCond %{REQUEST_URI} (?i)(" . self::getImageRootUrlPrefixPattern(self::$htaccessDir) . ")(.*)(" .self::$fileExtIncludingDot . ")$\n";
 
                 // Check if dummy file exists
+                // (%{DOCUMENT_ROOT} token arm OR-ed with the absolute spelling, phase 6).
                 $cacheDirForThisRoot = PathHelper::fixAbsPathToUseUnresolvedDocRoot(
                     Paths::getBiggerThanSourceDirAbs() . '/' . self::$htaccessDir
                 );
-                $rules .= "  RewriteCond " .
-                    self::escapePathForHTAccess(
-                        PathHelper::backslashesToForwardSlashes(
-                            self::replaceDocRootWithApacheTokenIfDocRootAvailable($cacheDirForThisRoot)
-                        )
-                    ) .
-                    "/%2%3.webp -f\n";
+                $cacheDirForThisRoot = PathHelper::backslashesToForwardSlashes($cacheDirForThisRoot);
+                $rules .= self::fileExistsCond($cacheDirForThisRoot, '/%2%3.webp');
 
                 $rules .= "  RewriteRule . - [L]\n\n";
 
