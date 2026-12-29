@@ -11,7 +11,7 @@ event data is read here at display time, so the notice always reflects the
 latest event - and re-adding the id after a dismissal re-queues it.
 */
 
-$msgId = '0.26.0/platform-change-detected';
+$msgId = 'general/platform-change-detected';
 
 $event = EnvironmentCheck::getPlatformChangeEvent();
 if (!is_array($event) || !isset($event['changes']) || !is_array($event['changes'])) {

@@ -5,7 +5,8 @@
     "license": "MIT",
     "autoload-dev": {
         "psr-4": {
-            "WebPExpress\\": "lib/classes/"
+            "WebPExpress\\": "lib/classes/",
+            "WebPExpress\\Migrations\\": "lib/migrate/"
         }
     },
     "require": {

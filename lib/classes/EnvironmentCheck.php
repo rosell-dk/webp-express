@@ -390,7 +390,7 @@ class EnvironmentCheck
         // Re-adding the same id after a previous dismissal re-queues it, and
         // the message file reads the event option at display time, so the
         // notice always reflects the latest event.
-        DismissableGlobalMessages::addDismissableMessage('0.26.0/platform-change-detected');
+        DismissableGlobalMessages::addDismissableMessage('general/platform-change-detected');
     }
 
     /**

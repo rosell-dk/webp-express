@@ -23,8 +23,11 @@ define('WEBPEXPRESS_PLUGIN_DIR', __DIR__);
 
 // Autoload WebPExpress classes
 spl_autoload_register(function ($class) {
-    if (strpos($class, 'WebPExpress\\') === 0) {
-        require_once WEBPEXPRESS_PLUGIN_DIR . '/lib/classes/' . substr($class, 12) . '.php';
+    if (strpos($class, 'WebPExpress\\Migrations\\') === 0) {
+        // Migration pipeline classes (#683): lib/migrate/ + sub-folders
+        require_once WEBPEXPRESS_PLUGIN_DIR . '/lib/migrate/' . str_replace('\\', '/', substr($class, 23)) . '.php';
+    } elseif (strpos($class, 'WebPExpress\\') === 0) {
+        require_once WEBPEXPRESS_PLUGIN_DIR . '/lib/classes/' . str_replace('\\', '/', substr($class, 12)) . '.php';
     }
 });
 
@@ -72,7 +75,8 @@ add_filter('wp_delete_file', array('\WebPExpress\HandleDeleteFileHook', 'deleteA
 // Add hooks for tasks that might be scheduled for wp_cron
 add_action('webp_express_task_bulk_update_dummy_files', array('\WebPExpress\BiggerThanSourceDummyFilesBulk', 'updateStatus'), 10, 0);
 add_action('webp_express_task_regenerate_config', array('\WebPExpress\Config', 'regenerateConfig'), 10, 0);
-add_action('webp_express_task_regenerate_config_and_htaccess', array('\WebPExpress\Config', 'regenerateConfigAndHtaccessFiles'), 10, 0);
+require_once __DIR__ . '/lib/migrate/MigrationRegenerator.php';
+add_action('webp_express_task_regenerate_config_and_htaccess', array('\WebPExpress\MigrationRegenerator', 'regenerateFromCron'), 10, 0);
 // The platform-change check runs daily via WP-Cron where the spawn works,
 // and is pulled forward (run directly) by EnvironmentCheck::maybeScheduleCheck()
 // when the conversion scripts have planted the recovery flag - see #659

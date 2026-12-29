@@ -225,7 +225,7 @@ class Config
      *  Among other things, the config is merged with default config, to ensure all options are present
      *
      */
-    public static function fix($config, $checkQualityDetection = true)
+    public static function fix($config, $checkQualityDetection = true, $forMigration = false)
     {
         if ($config === false) {
             $config = self::getDefaultConfig(!$checkQualityDetection);
@@ -247,7 +247,11 @@ class Config
 
         }
 
-        if (!isset($config['base-htaccess-on-these-capability-tests'])) {
+        // Capability tests do HTTP loopback probes. They must never
+        // run as a side effect of loading a config in a migration
+        // (#683): the pipeline loads with $forMigration and the tests
+        // run later, inside the post-upgrade regeneration, if needed.
+        if (!$forMigration && !isset($config['base-htaccess-on-these-capability-tests'])) {
             self::runAndStoreCapabilityTests($config);
         }
 
@@ -846,7 +850,15 @@ class Config
      *                       when there was no stored configuration to regenerate from.
      */
     public static function regenerateConfigAndHtaccessFiles() {
-        return self::regenerateConfig(true);
+        $result = self::regenerateConfig(true);
+        // A completed regeneration fulfils any pending post-migration
+        // regeneration request, whichever path (next admin request or
+        // the cron backstop) performed it (#683).
+        $failed = (is_array($result) && empty($result['saved-both-config']));
+        if (!$failed && function_exists('delete_site_option')) {
+            delete_site_option('webp-express-regeneration-pending');
+        }
+        return $result;
     }
 
     /**

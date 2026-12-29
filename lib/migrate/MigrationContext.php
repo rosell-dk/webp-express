@@ -1,0 +1,148 @@
+<?php
+
+namespace WebPExpress\Migrations;
+
+use \WebPExpress\Config;
+use \WebPExpress\DismissableGlobalMessages;
+use \WebPExpress\DismissableMessages;
+use \WebPExpress\Messenger;
+use \WebPExpress\State;
+
+/**
+ * Shared state for one run of the migration pipeline (#683).
+ *
+ * The runner loads the configuration once (with a migration-safe
+ * fix: defaults merged, but no quality detection and no capability
+ * tests - those do HTTP loopback probes and have no place in an
+ * upgrade request) and hands it to each step. Steps mutate
+ * $config and declare what the finalizer must regenerate:
+ *
+ * - needsHtaccessRegeneration: .htaccess rules must be rewritten
+ * - needsWodOptionsRegeneration: wod-options.json must be rewritten
+ *
+ * Steps never load or save the config themselves, and never touch
+ * generated files directly. The runner persists the config after
+ * every step (see saveConfig()), so a crashed chain resumes from
+ * the last completed step with its changes intact.
+ */
+class MigrationContext
+{
+    /** @var array|false  The config being migrated (false when none exists yet) */
+    public $config;
+
+    /** @var array  Queued messages: [['level' => ..., 'message' => ...], ...] */
+    private $messages = [];
+
+    /** @var array  Queued dismissable message ids */
+    private $dismissableMessageIds = [];
+
+    /** @var array  Queued dismissable global message ids */
+    private $dismissableGlobalMessageIds = [];
+
+    /** @var boolean  Set by steps whose changes affect the .htaccess rules */
+    public $needsHtaccessRegeneration = false;
+
+    /** @var boolean  Set by steps whose changes affect wod-options.json */
+    public $needsWodOptionsRegeneration = false;
+
+    /** @var boolean  Steps set this to stop the chain without persisting (e.g. migrate1 folder creation failed) */
+    public $abortRequested = false;
+
+    public function __construct($config)
+    {
+        $this->config = $config;
+    }
+
+    public function requestHtaccessRegeneration()
+    {
+        $this->needsHtaccessRegeneration = true;
+    }
+
+    public function requestWodOptionsRegeneration()
+    {
+        $this->needsWodOptionsRegeneration = true;
+    }
+
+    public function abort()
+    {
+        $this->abortRequested = true;
+    }
+
+    /**
+     * Queue a message for the user. Steps queue through the context
+     * instead of calling Messenger directly: the runner flushes
+     * after the step (see flushMessages()), filtering the stale
+     * notices of intermediate steps centrally (#683).
+     */
+    public function addMessage($level, $msg)
+    {
+        $this->messages[] = ['level' => $level, 'message' => $msg];
+    }
+
+    public function addDismissableMessage($id)
+    {
+        $this->dismissableMessageIds[] = $id;
+    }
+
+    public function addGlobalDismissableMessage($id)
+    {
+        $this->dismissableGlobalMessageIds[] = $id;
+    }
+
+    /**
+     * Deliver queued messages. On intermediate steps
+     * ($isFinalStep = false) info/success messages and dismissable
+     * notices are dropped - users jumping many versions should not
+     * be flooded with notices for releases they skipped. Warnings
+     * and errors always pass.
+     *
+     * @param  boolean  $isFinalStep
+     */
+    public function flushMessages($isFinalStep = false)
+    {
+        foreach ($this->messages as $entry) {
+            if (!$isFinalStep && in_array($entry['level'], ['info', 'success'], true)) {
+                continue;
+            }
+            Messenger::addMessage($entry['level'], $entry['message']);
+        }
+        $this->messages = [];
+
+        if ($isFinalStep) {
+            foreach ($this->dismissableMessageIds as $id) {
+                DismissableMessages::addDismissableMessage($id);
+            }
+            foreach ($this->dismissableGlobalMessageIds as $id) {
+                DismissableGlobalMessages::addDismissableMessage($id);
+            }
+        }
+        $this->dismissableMessageIds = [];
+        $this->dismissableGlobalMessageIds = [];
+    }
+
+    /**
+     * Persist the config as currently mutated. Lightweight by
+     * design: database write only - no .htaccess, no wod-options,
+     * no capability tests, and the environment snapshot is left
+     * untouched (it describes when the generated files were last
+     * written, which a config-only save must not claim).
+     *
+     * @return boolean
+     */
+    public function saveConfig()
+    {
+        if (!is_array($this->config)) {
+            return false;
+        }
+        $config = $this->config;
+        unset($config['document-root']);
+        unset($config['paths-used-in-htaccess']);
+        unset($config['environment-when-config-was-saved']);
+        $success = Config::saveConfigToDatabase($config);
+        if ($success) {
+            State::setState('configured', true);
+            $this->config = $config;
+        }
+        return $success;
+    }
+}

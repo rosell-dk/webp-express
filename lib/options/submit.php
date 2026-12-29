@@ -709,6 +709,13 @@ if ($sanitized['force'] || HTAccessRules::doesRewriteRulesNeedUpdate($config)) {
 // -----
 $result = Config::saveConfigurationAndHTAccess($config, $sanitized['force']);
 
+if ($result['saved-both-config']) {
+    // A successful manual save regenerates everything, so it also
+    // heals a pending/failed post-migration regeneration (#683)
+    require_once __DIR__ . '/../migrate/MigrationRegenerator.php';
+    MigrationRegenerator::clearPendingRegeneration();
+}
+
 // Handle results
 // ---------------
 

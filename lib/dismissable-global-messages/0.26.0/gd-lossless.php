@@ -2,6 +2,8 @@
 
 namespace WebPExpress;
 
+use \WebPExpress\Migrations\GdLosslessNotice;
+
 require_once __DIR__ . '/../../migrate/GdLosslessNotice.php';
 
 $msgId = GdLosslessNotice::MESSAGE_ID;

@@ -121,7 +121,7 @@ namespace WebPExpressTests {
          */
         public function testPlatformChangeNoticeReadsEventViaSiteOptionHelper()
         {
-            $source = $this->readRepoFile('lib/dismissable-global-messages/0.26.0/platform-change-detected.php');
+            $source = $this->readRepoFile('lib/dismissable-global-messages/general/platform-change-detected.php');
             $this->assertStringContainsString('EnvironmentCheck::getPlatformChangeEvent()', $source);
             $this->assertStringNotContainsString("Option::getOption('webp-express-platform-change-event'", $source);
         }

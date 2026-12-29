@@ -39,6 +39,19 @@ class AdminInit
         // include WEBPEXPRESS_PLUGIN_DIR . '/lib/migrate/migrate15.php';
     }
 
+    /**
+     * Run a post-migration regeneration requested by an earlier
+     * request (#683). Deliberately a separate, later hook than the
+     * migration itself: regeneration does HTTP loopback capability
+     * tests, which must not run inside the request that performs
+     * the upgrade.
+     */
+    public static function runPendingRegenerationIfDue()
+    {
+        require_once WEBPEXPRESS_PLUGIN_DIR . '/lib/migrate/MigrationRegenerator.php';
+        \WebPExpress\MigrationRegenerator::runPendingRegenerationIfDue();
+    }
+
     public static function pageNowIs($pageId)
     {
         global $pagenow;
@@ -124,6 +137,9 @@ class AdminInit
         //add_action("admin_init", array('\WebPExpress\AdminInit', 'runMigrationIfNeeded'));
 
         add_action("admin_init", array('\WebPExpress\AdminInit', 'runMigrationIfNeeded'));
+        // After the migration runner, so a request that just migrated
+        // is never the one that regenerates on the same tick (#683)
+        add_action("admin_init", array('\WebPExpress\AdminInit', 'runPendingRegenerationIfDue'), 20);
 
         add_action("admin_notices", array('\WebPExpress\DismissableGlobalMessages', 'printMessages'));
 

@@ -75,7 +75,7 @@ namespace WebPExpressTests {
 
     use PHPUnit\Framework\TestCase;
     use WebPExpress\Config;
-    use WebPExpress\ConfigToDatabaseMigrator;
+    use WebPExpress\Migrations\ConfigToDatabaseMigrator;
     use WebPExpress\Paths;
 
     require_once __DIR__ . '/../../lib/migrate/ConfigToDatabaseMigrator.php';

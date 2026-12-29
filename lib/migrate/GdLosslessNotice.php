@@ -1,6 +1,8 @@
 <?php
 
-namespace WebPExpress;
+namespace WebPExpress\Migrations;
+
+use \WebPExpress\ConvertersHelper;
 
 /**
  * Decides whether - and which - notice to show about Gd now being able

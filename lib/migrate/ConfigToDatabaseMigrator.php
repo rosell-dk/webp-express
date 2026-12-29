@@ -1,8 +1,9 @@
 <?php
 
-namespace WebPExpress;
+namespace WebPExpress\Migrations;
 
 use \WebPExpress\Config;
+use \WebPExpress\EnvironmentCheck;
 use \WebPExpress\FileHelper;
 use \WebPExpress\Paths;
 

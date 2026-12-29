@@ -3,7 +3,7 @@
 namespace WebPExpressTests;
 
 use PHPUnit\Framework\TestCase;
-use WebPExpress\GdLosslessNotice;
+use WebPExpress\Migrations\GdLosslessNotice;
 
 require_once __DIR__ . '/../../lib/migrate/GdLosslessNotice.php';
 
