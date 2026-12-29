@@ -2,112 +2,205 @@
 
 namespace WebPExpress;
 
-// This class does NOT, and MAY NOT rely on Wordpress functions (it is used in WebPOnDemand)
+// This class is also used by WebPOnDemand / WebPRealizer, which do not load
+// WordPress. The flag-planting methods must therefore NOT rely on WordPress
+// functions. processFlagIfExists() is only hooked into WordPress requests.
 class EwwwTools
 {
+    const FLAG_FILENAME = 'ewww-non-functional-api-keys.flag';
+
     /**
-     *  Mark ewww api keys as non functional in config.json
+     *  Normalize a list of api keys (drop empty/non-string values and duplicates).
+     *
+     *  @return  array
+     */
+    private static function normalizeApiKeys($apiKeys)
+    {
+        if (!is_array($apiKeys)) {
+            if (is_string($apiKeys)) {
+                $apiKeys = [$apiKeys];
+            } else {
+                return [];
+            }
+        }
+        $normalized = [];
+        foreach ($apiKeys as $apiKey) {
+            if (is_string($apiKey) && ($apiKey !== '') && !in_array($apiKey, $normalized, true)) {
+                $normalized[] = $apiKey;
+            }
+        }
+        return $normalized;
+    }
+
+    /**
+     *  Get the path to the non-functional Ewww api keys flag.
+     *
+     *  @param  string  $contentDir  The WebP Express content dir (wp-content/webp-express)
+     */
+    public static function getFlagFileName($contentDir)
+    {
+        return rtrim($contentDir, '/\\') . '/' . self::FLAG_FILENAME;
+    }
+
+    /**
+     *  Mark ewww api keys as non functional by planting a flag in the
+     *  WebP Express content dir (#686).
+     *
+     *  This is safe to call from the standalone conversion scripts: it only
+     *  touches the flag file. The flag is consumed by the WordPress side
+     *  (processFlagIfExists()), which updates the database-backed config.
+     *
+     *  Keys are merged with an existing flag, so concurrent failures do not
+     *  lose keys (and requests that fail with the same key only rewrite the
+     *  same small file).
      *
      *  @return  boolean  If it went well.
      */
-    private static function markApiKeysAsNonFunctionalInConfig($apiKeysToMarkAsNonFunctional, $configDir)
+    public static function markApiKeysAsNonFunctional($apiKeysToMarkAsNonFunctional, $contentDir)
     {
-        $config = FileHelper::loadJSONOptions($configDir . '/config.json');
-        if ($config === false) {
-            return false;
-        }
-        if (!isset($config['converters'])) {
+        $keys = self::normalizeApiKeys($apiKeysToMarkAsNonFunctional);
+        if (count($keys) == 0) {
             return false;
         }
 
-        if (!is_array($config['converters'])) {
+        $flagFile = self::getFlagFileName($contentDir);
+        $existing = [];
+        if (@file_exists($flagFile)) {
+            $raw = @file_get_contents($flagFile);
+            if ($raw !== false) {
+                $decoded = json_decode($raw, true);
+                $existing = self::normalizeApiKeys($decoded);
+            }
+        }
+
+        $merged = self::normalizeApiKeys(array_merge($existing, $keys));
+        $encoded = json_encode($merged);
+        if ($encoded === false) {
             return false;
+        }
+        return (@file_put_contents($flagFile, $encoded, LOCK_EX) !== false);
+    }
+
+    /**
+     *  Apply non-functional api keys to a config array (pure - no IO).
+     *
+     *  The affected keys are recorded on the ewww converter. If the
+     *  configured primary key is one of them, the converter switches to
+     *  api-key-2 when that key is usable, otherwise it is deactivated.
+     *
+     *  A key that is not the configured primary key is only recorded. This
+     *  matters because the flag is processed asynchronously: a stale flag
+     *  must not rotate or disable a key the admin has already replaced.
+     *
+     *  @return  array  The modified config (or the input unchanged when
+     *                  there is nothing to do).
+     */
+    public static function markApiKeysAsNonFunctionalInConfig($config, $apiKeysToMarkAsNonFunctional)
+    {
+        $keys = self::normalizeApiKeys($apiKeysToMarkAsNonFunctional);
+        if (
+            count($keys) == 0 ||
+            !is_array($config) ||
+            !isset($config['converters']) ||
+            !is_array($config['converters'])
+        ) {
+            return $config;
         }
 
         foreach ($config['converters'] as &$c) {
-            if (!isset($c['converter'])) {
+            if (!isset($c['converter']) || ($c['converter'] != 'ewww')) {
                 continue;
             }
-            if ($c['converter'] == 'ewww') {
-                if (!isset($c['non-functional-api-keys'])) {
-                    $c['non-functional-api-keys'] = [];
-                }
-                $c['non-functional-api-keys'] = array_unique(
-                    array_merge($c['non-functional-api-keys'], $apiKeysToMarkAsNonFunctional)
-                );
+            if (!isset($c['options']) || !is_array($c['options'])) {
+                $c['options'] = [];
+            }
 
-                // Do we have an api-key-2 which is not "blacklisted"?
-                $haveBackupKey = (isset($c['options']['api-key-2']) && !empty($c['options']['api-key-2']));
-                $switchToBackupKey = $haveBackupKey && (!in_array($c['options']['api-key-2'], $c['non-functional-api-keys']));
+            $nonFunctional = isset($c['non-functional-api-keys'])
+                ? self::normalizeApiKeys($c['non-functional-api-keys'])
+                : [];
+            $merged = self::normalizeApiKeys(array_merge($nonFunctional, $keys));
+            if (!isset($c['non-functional-api-keys']) || ($merged !== $nonFunctional)) {
+                $c['non-functional-api-keys'] = $merged;
+            }
 
-                if ($switchToBackupKey) {
-                    $temp = $c['options']['api-key'];
-                    $c['options']['api-key'] = $c['options']['api-key-2'];
-                    $c['options']['api-key-2'] = $temp;
-                } else {
-                    // deactivate converter, we must then.
-                    $c['deactivated'] = true;
-                    $c['working'] = false;
-                }
+            $primaryKey = isset($c['options']['api-key']) ? $c['options']['api-key'] : '';
+            if (!is_string($primaryKey) || !in_array($primaryKey, $merged, true)) {
+                // The configured key is not known to be non-functional.
+                // Keep the recorded keys, but do not rotate/deactivate.
+                continue;
+            }
 
-                //$successfulWrite = Config::saveConfigurationAndWodOptions($config);
-                $successfulWrite = FileHelper::saveJSONOptions($configDir . '/config.json', $config);
-                return $successfulWrite;
+            $backupKey = isset($c['options']['api-key-2']) ? $c['options']['api-key-2'] : '';
+            $haveUsableBackup = (
+                is_string($backupKey) &&
+                ($backupKey !== '') &&
+                !in_array($backupKey, $merged, true)
+            );
+
+            if ($haveUsableBackup) {
+                $c['options']['api-key'] = $backupKey;
+                $c['options']['api-key-2'] = $primaryKey;
+            } else {
+                // No usable backup key: deactivate the converter.
+                $c['deactivated'] = true;
+                $c['working'] = false;
             }
         }
+        unset($c);
+
+        return $config;
     }
 
     /**
-     *  Remove ewww in wod-options.json
+     *  Consume the flag and update the stored configuration (WordPress side).
      *
-     *  @return  boolean  If it went well.
+     *  Hooked to WordPress "init" so failures discovered by the standalone
+     *  conversion scripts are applied on the next page view (no admin login
+     *  needed). The generated wod-options file is refreshed/removed through
+     *  the normal config save funnel.
+     *
+     *  @param  string|null  $contentDir  The WebP Express content dir.
+     *                                    Defaults to Paths::getWebPExpressContentDirAbs().
+     *
+     *  @return  boolean  True when a flag was consumed and the config saved;
+     *                    false when there was nothing to do (or saving failed).
      */
-     private static function removeEwwwFromWodOptions($apiKeysToMarkAsNonFunctional, $configDir)
-     {
-         $wodOptions = FileHelper::loadJSONOptions($configDir . '/wod-options.json');
-         if ($config === false) {
-             return false;
-         }
-         if (!isset($wodOptions['webp-convert']['convert']['converters'])) {
-             return false;
-         }
-
-         if (!is_array($wodOptions['webp-convert']['convert']['converters'])) {
-             return false;
-         }
-
-         foreach ($wodOptions['webp-convert']['convert']['converters'] as $i => $c) {
-             if (!isset($c['converter'])) {
-                 continue;
-             }
-             if ($c['converter'] == 'ewww') {
-                 //unset($wodOptions['webp-convert']['convert']['converters'][$i]);
-                 array_splice($wodOptions['webp-convert']['convert']['converters'], $i, 1);
-
-                 //$successfulWrite = Config::saveConfigurationAndWodOptions($config);
-                 $successfulWrite = FileHelper::saveJSONOptions($configDir . '/wod-options.json', $wodOptions);
-                 return $successfulWrite;
-             }
-         }
-     }
-
-    /**
-     *  Mark ewww api keys as non functional.
-     *
-     *  Current implementation simply removes ewww from wod-options.json.
-     *  It will reappear when options are saved - but be removed again upon next failure 
-     *
-     *  @return  boolean  If it went well.
-     */
-    public static function markApiKeysAsNonFunctional($apiKeysToMarkAsNonFunctional, $configDir)
+    public static function processFlagIfExists($contentDir = null)
     {
-        //self::markApiKeysAsNonFunctionalInConfig($apiKeysToMarkAsNonFunctional, $configDir);
+        if (is_null($contentDir)) {
+            $contentDir = Paths::getWebPExpressContentDirAbs();
+        }
+        $flagFile = self::getFlagFileName($contentDir);
+        if (!@file_exists($flagFile)) {
+            return false;
+        }
 
-        // TODO: We should update the key to api-key-2 the first time.
-        // But I am going to change the structure of wod-options so ewww becomes a stack converter, so
-        // I don't bother implementing this right now.
-        self::removeEwwwFromWodOptions($apiKeysToMarkAsNonFunctional, $configDir);
+        $raw = @file_get_contents($flagFile);
+        $decoded = ($raw === false) ? null : json_decode($raw, true);
+        $keys = self::normalizeApiKeys($decoded);
+        if (count($keys) == 0) {
+            // Corrupt/empty flag: clear it rather than retrying forever.
+            @unlink($flagFile);
+            return false;
+        }
 
+        if (!Config::hasStoredConfig()) {
+            @unlink($flagFile);
+            return false;
+        }
+        $config = Config::loadConfigAndFix(false);
+        $updated = self::markApiKeysAsNonFunctionalInConfig($config, $keys);
+        if ($updated === $config) {
+            // Ewww was removed, or the flagged key is no longer the
+            // configured key: nothing to save.
+            @unlink($flagFile);
+            return false;
+        }
+
+        $saved = Config::saveConfigurationAndWodOptions($updated);
+        if ($saved) {
+            @unlink($flagFile);
+        }
+        return $saved;
     }
-
 }

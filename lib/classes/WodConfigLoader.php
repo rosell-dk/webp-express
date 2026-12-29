@@ -384,7 +384,7 @@ class WodConfigLoader
             //error_log('look:' . print_r(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion, true));
             EwwwTools::markApiKeysAsNonFunctional(
                 Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion,
-                self::$webExpressContentDirAbs . '/config'
+                self::$webExpressContentDirAbs
             );
         }
 

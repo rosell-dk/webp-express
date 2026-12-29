@@ -86,3 +86,6 @@ add_action('webp_express_task_platform_change_check', array('\WebPExpress\Enviro
 // recovery must not rely on admin logins) and pull it forward when the
 // conversion scripts have planted the recovery flag (#659)
 add_action('init', array('\WebPExpress\EnvironmentCheck', 'maybeScheduleCheck'), 10, 0);
+// Apply non-functional Ewww api keys discovered by conversion requests, which
+// plant a flag in the WebP Express content dir (#686)
+add_action('init', array('\WebPExpress\EwwwTools', 'processFlagIfExists'), 10, 0);

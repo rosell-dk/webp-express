@@ -147,7 +147,7 @@ class Convert
                 //error_log('look:' . print_r(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion, true));
                 EwwwTools::markApiKeysAsNonFunctional(
                     Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion,
-                    Paths::getConfigDirAbs()
+                    Paths::getWebPExpressContentDirAbs()
                 );
             }
         //}
