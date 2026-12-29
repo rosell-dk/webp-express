@@ -32,10 +32,5 @@ class Migrate5 implements MigrationStep
         CacheMover::chmodFixSubDirs(Paths::getUploadDirAbs(), false);
 
         $ctx->requestWodOptionsRegeneration();
-
-        $ctx->addMessage(
-            'info',
-            'Successfully migrated <i>WebP Express</i> options for 0.11+'
-        );
     }
 }

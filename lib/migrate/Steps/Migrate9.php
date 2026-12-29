@@ -80,11 +80,6 @@ class Migrate9 implements MigrationStep
                 $this->moveConverterToTop($config, 'vips');
             }
 
-            if ($config['image-types'] == 1) {
-                $ctx->addDismissableMessage('0.14.0/suggest-enable-pngs');
-            }
-            $ctx->addDismissableMessage('0.14.0/suggest-wipe-because-lossless');
-            $ctx->addDismissableMessage('0.14.0/say-hello-to-vips');
         }
 
         // #235
@@ -99,11 +94,6 @@ class Migrate9 implements MigrationStep
         if (!empty($config['redirect-to-existing-in-htaccess'])) {
             $ctx->requestHtaccessRegeneration();
         }
-
-        $ctx->addMessage(
-            'info',
-            'Successfully migrated <i>WebP Express</i> options for 0.14. '
-        );
     }
 
     private function moveConverterToTop(&$config, $converterId)

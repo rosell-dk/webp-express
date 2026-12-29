@@ -32,11 +32,6 @@ class Migrate1 implements MigrationStep
         $ctx->config = $config;
         // The wod-options file is created from the new config
         $ctx->requestWodOptionsRegeneration();
-
-        $ctx->addMessage(
-            'success',
-            'WebP Express has successfully migrated its configuration to 0.5.0'
-        );
     }
 
     private function createFolders()

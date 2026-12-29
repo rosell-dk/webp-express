@@ -47,20 +47,7 @@ class Migrate11 implements MigrationStep
 
         $ctx->config['scope'] = $scope2;
 
-        if (in_array('index', $scope2)) {
-            $ctx->addDismissableMessage('0.15.0/new-scope-setting-index');
-        } elseif (in_array('wp-content', $scope2)) {
-            $ctx->addDismissableMessage('0.15.0/new-scope-setting-content');
-        } elseif (!in_array('uploads', $scope2)) {
-            $ctx->addDismissableMessage('0.15.0/new-scope-setting-no-uploads');
-        }
-
         $ctx->requestWodOptionsRegeneration();
         $ctx->requestHtaccessRegeneration();
-
-        $ctx->addMessage(
-            'info',
-            'Successfully migrated <i>WebP Express</i> options for 0.15.0.'
-        );
     }
 }

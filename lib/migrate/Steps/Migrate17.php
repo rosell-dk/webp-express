@@ -2,28 +2,18 @@
 
 namespace WebPExpress\Migrations\Steps;
 
-use \WebPExpress\Migrations\ConfigToDatabaseMigrator;
 use \WebPExpress\Migrations\MigrationContext;
 use \WebPExpress\Migrations\MigrationStep;
-use \WebPExpress\PlatformInfo;
-
-require_once __DIR__ . '/../ConfigToDatabaseMigrator.php';
 
 /**
- * 0.25.12: on Nginx, tell the user the server rewrites may need
- * the config hash. Read-only on the config.
+ * Historically told Nginx users their hand-written rewrite rules
+ * may need updating for the config hash. The hash is no longer
+ * required, so the notice is obsolete (#683) and this step is now
+ * a no-op that keeps the version sequence intact.
  */
 class Migrate17 implements MigrationStep
 {
     public function up(MigrationContext $ctx)
     {
-        if (PlatformInfo::isNginx()) {
-            $configMigrateSuccess = ConfigToDatabaseMigrator::migrateWodOptionsFileIfNeeded();
-            if ($configMigrateSuccess
-                && is_array($ctx->config)
-                && (!empty($ctx->config['enable-redirection-to-webp-realizer']) || !empty($ctx->config['enable-redirection-to-converter']))) {
-                $ctx->addGlobalDismissableMessage('0.25.12/nginx-rewrites-needs-updating');
-            }
-        }
     }
 }

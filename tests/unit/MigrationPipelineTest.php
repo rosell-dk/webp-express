@@ -95,7 +95,7 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('paths-used-in-htaccess', $stored);
         }
 
-        public function testFlushMessagesFiltersStaleNoticesOnIntermediateSteps()
+        public function testFlushMessagesDeliversAllQueuedMessages()
         {
             $GLOBALS['we_test_site_options'] = [];
             $GLOBALS['we_test_options'] = [];
@@ -104,29 +104,41 @@ namespace WebPExpressTests {
             \WebPExpress\State::setState('dismissableGlobalMessageIds', []);
 
             $ctx = new MigrationContext([]);
-            $ctx->addMessage('info', 'stale info');
-            $ctx->addMessage('success', 'stale success');
-            $ctx->addMessage('warning', 'real warning');
-            $ctx->addMessage('error', 'real error');
-            $ctx->addDismissableMessage('0.14.0/say-hello-to-vips');
-            $ctx->addGlobalDismissableMessage('0.25.10/renamed-config-file');
-            $ctx->flushMessages(false);
+            $ctx->addMessage('info', 'info');
+            $ctx->addMessage('success', 'success');
+            $ctx->addMessage('warning', 'warning');
+            $ctx->addMessage('error', 'error');
+            $ctx->addDismissableMessage('general/test-dismissable');
+            $ctx->addGlobalDismissableMessage('general/test-global');
+            $ctx->flushMessages();
 
             $pending = \WebPExpress\State::getState('pendingMessages', []);
-            $this->assertCount(2, $pending);
-            $this->assertSame('warning', $pending[0]['level']);
-            $this->assertSame('error', $pending[1]['level']);
-            $this->assertSame([], \WebPExpress\State::getState('dismissableMessageIds', []));
-            $this->assertSame([], \WebPExpress\State::getState('dismissableGlobalMessageIds', []));
+            $this->assertCount(4, $pending);
+            $this->assertSame(['info', 'success', 'warning', 'error'], array_column($pending, 'level'));
+            $this->assertSame(['general/test-dismissable'], \WebPExpress\State::getState('dismissableMessageIds', []));
+            $this->assertSame(['general/test-global'], \WebPExpress\State::getState('dismissableGlobalMessageIds', []));
+        }
 
-            $ctx->addMessage('info', 'fresh news');
-            $ctx->addDismissableMessage('0.14.0/say-hello-to-vips');
-            $ctx->flushMessages(true);
+        public function testGlobalNoticeFromAnEarlierStepSurvivesLaterFlushes()
+        {
+            $GLOBALS['we_test_site_options'] = [];
+            $GLOBALS['we_test_options'] = [];
+            \WebPExpress\State::setState('pendingMessages', []);
+            \WebPExpress\State::setState('dismissableMessageIds', []);
+            \WebPExpress\State::setState('dismissableGlobalMessageIds', []);
 
-            $pending = \WebPExpress\State::getState('pendingMessages', []);
-            $this->assertCount(3, $pending);
-            $this->assertSame('fresh news', $pending[2]['message']);
-            $this->assertSame(['0.14.0/say-hello-to-vips'], \WebPExpress\State::getState('dismissableMessageIds', []));
+            $ctx = new MigrationContext([]);
+            // Queued by Migrate18 (0.26.0); flushed before Migrate19 runs.
+            $ctx->addGlobalDismissableMessage('0.26.0/gd-lossless');
+            $ctx->flushMessages();
+
+            $ctx->addMessage('info', 'later step');
+            $ctx->flushMessages();
+
+            $this->assertSame(
+                ['0.26.0/gd-lossless'],
+                \WebPExpress\State::getState('dismissableGlobalMessageIds', [])
+            );
         }
 
         public function testContextRegenerationFlags()

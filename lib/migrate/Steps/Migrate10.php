@@ -49,10 +49,5 @@ class Migrate10 implements MigrationStep
         }
 
         $ctx->requestWodOptionsRegeneration();
-
-        $ctx->addMessage(
-            'info',
-            'Successfully migrated <i>WebP Express</i> options for 0.14.9.'
-        );
     }
 }

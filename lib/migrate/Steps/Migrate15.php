@@ -33,8 +33,8 @@ class Migrate15 implements MigrationStep
                 $ctx->requestHtaccessRegeneration();
             }
         }
-        $ctx->addGlobalDismissableMessage(
-            $configMigrateSuccess ? '0.25.10/renamed-config-file' : '0.25.10/failed-renaming-config-file'
-        );
+        if (!$configMigrateSuccess) {
+            $ctx->addGlobalDismissableMessage('0.25.10/failed-renaming-config-file');
+        }
     }
 }

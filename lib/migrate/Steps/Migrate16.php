@@ -24,7 +24,6 @@ class Migrate16 implements MigrationStep
             && is_array($ctx->config)
             && (!empty($ctx->config['enable-redirection-to-webp-realizer']) || !empty($ctx->config['enable-redirection-to-converter']))) {
             $ctx->requestHtaccessRegeneration();
-            $ctx->addGlobalDismissableMessage('0.25.11/updated-htaccess');
         }
     }
 }

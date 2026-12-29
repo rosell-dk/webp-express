@@ -70,9 +70,8 @@ class MigrationContext
 
     /**
      * Queue a message for the user. Steps queue through the context
-     * instead of calling Messenger directly: the runner flushes
-     * after the step (see flushMessages()), filtering the stale
-     * notices of intermediate steps centrally (#683).
+     * instead of calling Messenger directly; the runner flushes
+     * after the step (see flushMessages()).
      */
     public function addMessage($level, $msg)
     {
@@ -90,31 +89,22 @@ class MigrationContext
     }
 
     /**
-     * Deliver queued messages. On intermediate steps
-     * ($isFinalStep = false) info/success messages and dismissable
-     * notices are dropped - users jumping many versions should not
-     * be flooded with notices for releases they skipped. Warnings
-     * and errors always pass.
-     *
-     * @param  boolean  $isFinalStep
+     * Deliver all queued messages and dismissable notices. Steps only
+     * queue notices that remain relevant after updating (#683), so
+     * nothing is filtered here.
      */
-    public function flushMessages($isFinalStep = false)
+    public function flushMessages()
     {
         foreach ($this->messages as $entry) {
-            if (!$isFinalStep && in_array($entry['level'], ['info', 'success'], true)) {
-                continue;
-            }
             Messenger::addMessage($entry['level'], $entry['message']);
         }
         $this->messages = [];
 
-        if ($isFinalStep) {
-            foreach ($this->dismissableMessageIds as $id) {
-                DismissableMessages::addDismissableMessage($id);
-            }
-            foreach ($this->dismissableGlobalMessageIds as $id) {
-                DismissableGlobalMessages::addDismissableMessage($id);
-            }
+        foreach ($this->dismissableMessageIds as $id) {
+            DismissableMessages::addDismissableMessage($id);
+        }
+        foreach ($this->dismissableGlobalMessageIds as $id) {
+            DismissableGlobalMessages::addDismissableMessage($id);
         }
         $this->dismissableMessageIds = [];
         $this->dismissableGlobalMessageIds = [];

@@ -72,16 +72,12 @@ if (!(State::getState('configured', false))) {
         }
         $step = new $stepClass();
 
-        // Intermediate steps run with info/success messages suppressed
-        // (#683): notices about releases the user skipped long ago are
-        // noise. Warnings/errors always pass, and the final step of
-        // the chain is unsuppressed.
         $step->up($ctx);
 
-        // Deliver the step's queued messages (#683): intermediate
-        // steps have their info/success messages and dismissable
-        // notices filtered out by flushMessages().
-        $ctx->flushMessages($stepNumber === $targetMigrationVersion);
+        // Deliver the step's queued messages (#683). Steps only queue
+        // notices that remain relevant after updating, so no filtering
+        // is needed here.
+        $ctx->flushMessages();
 
         if ($ctx->abortRequested) {
             break;
