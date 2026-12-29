@@ -45,7 +45,9 @@ namespace {
 namespace WebPExpressTests {
 
     use PHPUnit\Framework\TestCase;
+    use WebPExpress\MigrationRegenerator;
     use WebPExpress\Migrations\MigrationContext;
+    use WebPExpress\Migrations\MigrationFinalizer;
     use WebPExpress\Migrations\MigrationStep;
 
     /**
@@ -215,6 +217,66 @@ namespace WebPExpressTests {
             $this->assertTrue($ctx->config['alter-html']['only-for-webps-that-exists']);
             $this->assertFalse($ctx->config['web-service']['enabled']);
             $this->assertSame(['uploads'], $ctx->config['scope']);
+        }
+
+        public function testFinalizerRequestsPendingRegenerationWhenWodWriteFails()
+        {
+            $GLOBALS['we_test_site_options'] = [];
+            $GLOBALS['we_test_options'] = [];
+
+            $ctx = new MigrationContext([
+                'base-htaccess-on-these-capability-tests' => [],
+            ]);
+            $ctx->requestWodOptionsRegeneration();
+
+            $writes = 0;
+            $complete = MigrationFinalizer::finalize($ctx, function ($config) use (&$writes) {
+                $writes++;
+                return false;
+            });
+
+            $this->assertFalse($complete);
+            $this->assertSame(1, $writes);
+            $this->assertTrue($ctx->needsWodOptionsRegeneration);
+            $this->assertNotFalse(MigrationRegenerator::getPendingRegeneration());
+        }
+
+        public function testFinalizerDoesNotRequestPendingRegenerationWhenWodWriteSucceeds()
+        {
+            $GLOBALS['we_test_site_options'] = [];
+            $GLOBALS['we_test_options'] = [];
+
+            $ctx = new MigrationContext([
+                'base-htaccess-on-these-capability-tests' => [],
+            ]);
+            $ctx->requestWodOptionsRegeneration();
+
+            $complete = MigrationFinalizer::finalize($ctx, function ($config) {
+                return true;
+            });
+
+            $this->assertTrue($complete);
+            $this->assertFalse(MigrationRegenerator::getPendingRegeneration());
+        }
+
+        public function testFinalizerStillDefersWhenHtaccessNeedsRegeneration()
+        {
+            $GLOBALS['we_test_site_options'] = [];
+            $GLOBALS['we_test_options'] = [];
+
+            $ctx = new MigrationContext([
+                'base-htaccess-on-these-capability-tests' => [],
+            ]);
+            $ctx->requestWodOptionsRegeneration();
+            $ctx->requestHtaccessRegeneration();
+
+            $complete = MigrationFinalizer::finalize($ctx, function ($config) {
+                return true;
+            });
+
+            $this->assertFalse($complete);
+            $this->assertTrue($ctx->needsWodOptionsRegeneration);
+            $this->assertNotFalse(MigrationRegenerator::getPendingRegeneration());
         }
     }
 }

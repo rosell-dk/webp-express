@@ -4,6 +4,7 @@ use \WebPExpress\Config;
 use \WebPExpress\Messenger;
 use \WebPExpress\MigrationRegenerator;
 use \WebPExpress\Migrations\MigrationContext;
+use \WebPExpress\Migrations\MigrationFinalizer;
 use \WebPExpress\Option;
 use \WebPExpress\State;
 
@@ -117,20 +118,11 @@ if (!(State::getState('configured', false))) {
     }
 
     // Finalizer (#683): regenerate what the steps declared they
-    // changed, exactly once. wod-options is a plain file write and
-    // can happen here when the capability tests are already known;
-    // .htaccess regeneration (which may need loopback capability
-    // tests) is deferred to the pending regeneration on a later
-    // request - never in the migration request itself.
-    if (is_array($ctx->config)) {
-        $capabilityTestsKnown = isset($ctx->config['base-htaccess-on-these-capability-tests']);
-        if ($ctx->needsWodOptionsRegeneration && $capabilityTestsKnown) {
-            $wodOptions = Config::generateWodOptionsFromConfigObj($ctx->config);
-            Config::saveWodOptionsFile($wodOptions);
-        }
-        if ($ctx->needsHtaccessRegeneration || ($ctx->needsWodOptionsRegeneration && !$capabilityTestsKnown)) {
-            $ctx->requestWodOptionsRegeneration();
-            MigrationRegenerator::requestRegeneration();
-        }
+    // changed, exactly once. Only act when the whole chain reached the
+    // target version: on abort, missing step or failed persist the
+    // context holds unsaved/partial changes and the chain will resume.
+    $chainCompleted = ($stepNumber > $targetMigrationVersion);
+    if ($chainCompleted) {
+        MigrationFinalizer::finalize($ctx);
     }
 }
