@@ -170,7 +170,10 @@ namespace WebPExpressTests {
                 $this->assertTrue($result);
                 $flagFile = EwwwTools::getFlagFileName($contentDir);
                 $this->assertFileExists($flagFile);
-                $this->assertSame(['bad-key', 'another-key'], json_decode(file_get_contents($flagFile), true));
+                // The flag must never contain the plaintext keys (#686 review)
+                $flag = json_decode(file_get_contents($flagFile), true);
+                $this->assertSame([hash('sha256', 'bad-key'), hash('sha256', 'another-key')], $flag);
+                $this->assertStringNotContainsString('bad-key', file_get_contents($flagFile));
             } finally {
                 FileHelper::rrmdir($contentDir);
             }
@@ -184,7 +187,7 @@ namespace WebPExpressTests {
                 EwwwTools::markApiKeysAsNonFunctional(['bad-key', 'second-key'], $contentDir);
 
                 $flag = json_decode(file_get_contents(EwwwTools::getFlagFileName($contentDir)), true);
-                $this->assertSame(['bad-key', 'second-key'], $flag);
+                $this->assertSame([hash('sha256', 'bad-key'), hash('sha256', 'second-key')], $flag);
             } finally {
                 FileHelper::rrmdir($contentDir);
             }
@@ -279,6 +282,25 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('deactivated', $ewww);
         }
 
+        public function testApplyingUnrelatedKeyDoesNotRotatePrimaryRecordedInEarlierRound()
+        {
+            // Finding 2 from the #686 review: rotation must be triggered by
+            // the keys flagged in this round, not by the merged list.
+            $config = $this->ewwwConfig(
+                [
+                    'api-key' => 'bad-primary',
+                    'api-key-2' => 'good-backup',
+                ],
+                ['non-functional-api-keys' => ['bad-primary']]
+            );
+            $updated = EwwwTools::markApiKeysAsNonFunctionalInConfig($config, ['unrelated-key']);
+
+            $ewww = $this->getEwwwConverter($updated);
+            $this->assertSame('bad-primary', $ewww['options']['api-key']);
+            $this->assertSame('good-backup', $ewww['options']['api-key-2']);
+            $this->assertArrayNotHasKey('deactivated', $ewww);
+        }
+
         public function testApplyingKeysWithoutEwwwConverterLeavesConfigUnchanged()
         {
             $config = ['converters' => [['converter' => 'gd', 'options' => []]]];
@@ -361,6 +383,63 @@ namespace WebPExpressTests {
                 }
                 $this->assertIsArray($wodEwww);
                 $this->assertSame('good-key', $wodEwww['options']['api-key']);
+            } finally {
+                FileHelper::rrmdir($base);
+            }
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testProcessingStaleFlagForReplacedKeyIsClearedWithoutChanges()
+        {
+            $base = rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/we-ewww-stale-' . uniqid();
+            $contentDir = $base . '/wp-content';
+            mkdir($contentDir . '/webp-express/config', 0777, true);
+            mkdir($contentDir . '/uploads', 0777, true);
+            mkdir($contentDir . '/themes', 0777, true);
+            mkdir($contentDir . '/plugins/webp-express', 0777, true);
+            if (!defined('WP_CONTENT_DIR')) {
+                define('WP_CONTENT_DIR', $contentDir);
+            }
+            if (!defined('ABSPATH')) {
+                define('ABSPATH', $base . '/');
+            }
+            if (!defined('WP_PLUGIN_DIR')) {
+                define('WP_PLUGIN_DIR', $contentDir . '/plugins');
+            }
+            if (!defined('WEBPEXPRESS_PLUGIN')) {
+                define('WEBPEXPRESS_PLUGIN', $contentDir . '/plugins/webp-express/webp-express.php');
+            }
+            $GLOBALS['we_test_site_options'] = [
+                'webp-express-config-hash' => '0123456789abcdef0123456789abcdef',
+                'webp-express-environment-snapshot' => [
+                    'htaccess-results' => ['modRewriteWorking' => true, 'passThroughEnvWorking' => true],
+                ],
+            ];
+            $GLOBALS['we_test_options'] = [];
+            $config = Config::fix(Config::getDefaultConfig(true), false);
+            foreach ($config['converters'] as &$converter) {
+                if ($converter['converter'] == 'ewww') {
+                    $converter['options'] = ['api-key' => 'new-good-key', 'api-key-2' => 'good-key'];
+                }
+            }
+            unset($converter);
+            $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
+
+            try {
+                // Flag planted for the key that has since been replaced
+                $this->assertTrue(EwwwTools::markApiKeysAsNonFunctional(['old-bad-key'], $contentDir . '/webp-express'));
+                $this->assertFalse(EwwwTools::processFlagIfExists($contentDir . '/webp-express'));
+                $this->assertFileDoesNotExist(EwwwTools::getFlagFileName($contentDir . '/webp-express'));
+                $ewww = $this->getEwwwConverter($GLOBALS['we_test_site_options']['webp-express-config']);
+                $this->assertSame('new-good-key', $ewww['options']['api-key']);
+                $this->assertArrayNotHasKey('deactivated', $ewww);
             } finally {
                 FileHelper::rrmdir($base);
             }

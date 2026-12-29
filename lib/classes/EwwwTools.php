@@ -43,16 +43,69 @@ class EwwwTools
     }
 
     /**
+     *  Hash an api key for storage in the flag file. The keys themselves
+     *  must never be written to the (web-accessible) content dir (#686
+     *  review): the WordPress side matches the hash against the keys
+     *  currently configured, so a stale flag for a replaced key is a no-op.
+     */
+    private static function hashApiKey($apiKey)
+    {
+        return hash('sha256', $apiKey);
+    }
+
+    private static function normalizeKeyHashes($hashes)
+    {
+        $normalized = [];
+        if (is_array($hashes)) {
+            foreach ($hashes as $hash) {
+                if (is_string($hash) && preg_match('/^[a-f0-9]{64}$/', $hash) && !in_array($hash, $normalized, true)) {
+                    $normalized[] = $hash;
+                }
+            }
+        }
+        return $normalized;
+    }
+
+    private static function getLockFileName($contentDir)
+    {
+        return rtrim($contentDir, '/\\') . '/' . self::FLAG_FILENAME . '.lock';
+    }
+
+    // Acquire an exclusive lock guarding read-modify-write of the flag.
+    // Returns the lock handle, or false when locking is unavailable
+    // (callers then proceed unlocked, as before).
+    private static function acquireFlagLock($contentDir)
+    {
+        $handle = @fopen(self::getLockFileName($contentDir), 'c');
+        if ($handle === false) {
+            return false;
+        }
+        if (!@flock($handle, LOCK_EX)) {
+            fclose($handle);
+            return false;
+        }
+        return $handle;
+    }
+
+    private static function releaseFlagLock($handle)
+    {
+        if ($handle !== false) {
+            @flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+    }
+
+    /**
      *  Mark ewww api keys as non functional by planting a flag in the
      *  WebP Express content dir (#686).
      *
      *  This is safe to call from the standalone conversion scripts: it only
-     *  touches the flag file. The flag is consumed by the WordPress side
+     *  touches the flag file. The flag contains SHA-256 hashes of the keys,
+     *  never the keys themselves. It is consumed by the WordPress side
      *  (processFlagIfExists()), which updates the database-backed config.
      *
-     *  Keys are merged with an existing flag, so concurrent failures do not
-     *  lose keys (and requests that fail with the same key only rewrite the
-     *  same small file).
+     *  Hashes are merged with an existing flag under a lock, so concurrent
+     *  failures do not lose keys.
      *
      *  @return  boolean  If it went well.
      */
@@ -62,23 +115,30 @@ class EwwwTools
         if (count($keys) == 0) {
             return false;
         }
+        $hashes = [];
+        foreach ($keys as $key) {
+            $hashes[] = self::hashApiKey($key);
+        }
 
         $flagFile = self::getFlagFileName($contentDir);
-        $existing = [];
-        if (@file_exists($flagFile)) {
-            $raw = @file_get_contents($flagFile);
-            if ($raw !== false) {
-                $decoded = json_decode($raw, true);
-                $existing = self::normalizeApiKeys($decoded);
+        $lock = self::acquireFlagLock($contentDir);
+        try {
+            $existing = [];
+            if (@file_exists($flagFile)) {
+                $raw = @file_get_contents($flagFile);
+                if ($raw !== false) {
+                    $existing = self::normalizeKeyHashes(json_decode($raw, true));
+                }
             }
+            $merged = self::normalizeKeyHashes(array_merge($existing, $hashes));
+            $encoded = json_encode($merged);
+            if ($encoded === false) {
+                return false;
+            }
+            return (@file_put_contents($flagFile, $encoded) !== false);
+        } finally {
+            self::releaseFlagLock($lock);
         }
-
-        $merged = self::normalizeApiKeys(array_merge($existing, $keys));
-        $encoded = json_encode($merged);
-        if ($encoded === false) {
-            return false;
-        }
-        return (@file_put_contents($flagFile, $encoded, LOCK_EX) !== false);
     }
 
     /**
@@ -124,9 +184,11 @@ class EwwwTools
             }
 
             $primaryKey = isset($c['options']['api-key']) ? $c['options']['api-key'] : '';
-            if (!is_string($primaryKey) || !in_array($primaryKey, $merged, true)) {
-                // The configured key is not known to be non-functional.
-                // Keep the recorded keys, but do not rotate/deactivate.
+            if (!is_string($primaryKey) || !in_array($primaryKey, $keys, true)) {
+                // The primary key is not one of the keys flagged in this
+                // round (it may merely be in the recorded list from an
+                // earlier round). Keep the recorded keys, but do not
+                // rotate/deactivate on somebody else's flag.
                 continue;
             }
 
@@ -175,32 +237,61 @@ class EwwwTools
             return false;
         }
 
-        $raw = @file_get_contents($flagFile);
-        $decoded = ($raw === false) ? null : json_decode($raw, true);
-        $keys = self::normalizeApiKeys($decoded);
-        if (count($keys) == 0) {
-            // Corrupt/empty flag: clear it rather than retrying forever.
-            @unlink($flagFile);
-            return false;
-        }
+        // Hold the flag lock across read → save → unlink, so a key merged
+        // by a conversion request meanwhile cannot be lost.
+        $lock = self::acquireFlagLock($contentDir);
+        try {
+            $raw = @file_get_contents($flagFile);
+            $decoded = ($raw === false) ? null : json_decode($raw, true);
+            $hashes = self::normalizeKeyHashes($decoded);
+            if (count($hashes) == 0) {
+                // Corrupt/empty flag: clear it rather than retrying forever.
+                @unlink($flagFile);
+                return false;
+            }
 
-        if (!Config::hasStoredConfig()) {
-            @unlink($flagFile);
-            return false;
-        }
-        $config = Config::loadConfigAndFix(false);
-        $updated = self::markApiKeysAsNonFunctionalInConfig($config, $keys);
-        if ($updated === $config) {
-            // Ewww was removed, or the flagged key is no longer the
-            // configured key: nothing to save.
-            @unlink($flagFile);
-            return false;
-        }
+            if (!Config::hasStoredConfig()) {
+                @unlink($flagFile);
+                return false;
+            }
+            $config = Config::loadConfigAndFix(false);
 
-        $saved = Config::saveConfigurationAndWodOptions($updated);
-        if ($saved) {
-            @unlink($flagFile);
+            // The flag carries only hashes: resolve them against the keys
+            // currently configured. Hashes that match nothing are stale
+            // (the key was replaced meanwhile) and are ignored.
+            $keys = [];
+            if (isset($config['converters']) && is_array($config['converters'])) {
+                foreach ($config['converters'] as $c) {
+                    if (!isset($c['converter']) || ($c['converter'] != 'ewww') || !isset($c['options']) || !is_array($c['options'])) {
+                        continue;
+                    }
+                    foreach (['api-key', 'api-key-2'] as $slot) {
+                        $candidate = isset($c['options'][$slot]) ? $c['options'][$slot] : '';
+                        if (is_string($candidate) && ($candidate !== '') && in_array(self::hashApiKey($candidate), $hashes, true)) {
+                            $keys[] = $candidate;
+                        }
+                    }
+                }
+            }
+            $keys = self::normalizeApiKeys($keys);
+            if (count($keys) == 0) {
+                @unlink($flagFile);
+                return false;
+            }
+
+            $updated = self::markApiKeysAsNonFunctionalInConfig($config, $keys);
+            if ($updated === $config) {
+                @unlink($flagFile);
+                return false;
+            }
+
+            $saved = Config::saveConfigurationAndWodOptions($updated);
+            if ($saved) {
+                @unlink($flagFile);
+            }
+            return $saved;
+        } finally {
+            self::releaseFlagLock($lock);
         }
-        return $saved;
     }
 }
