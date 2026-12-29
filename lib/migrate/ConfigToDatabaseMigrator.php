@@ -3,6 +3,7 @@
 namespace WebPExpress\Migrations;
 
 use \WebPExpress\Config;
+use \WebPExpress\DismissableGlobalMessages;
 use \WebPExpress\EnvironmentCheck;
 use \WebPExpress\FileHelper;
 use \WebPExpress\Paths;
@@ -34,26 +35,32 @@ class ConfigToDatabaseMigrator
      * must keep describing the actual last save, so that the
      * platform-change check can still detect pre-update drift).
      *
-     * @return boolean  Whether a config is stored in the database afterwards
+     * @return boolean  Whether the migration completed (config stored,
+     *                  and any legacy snapshot extracted)
      */
     public static function ensureConfigMigratedToDatabase()
     {
+        // The wod-options file stays a live file under a randomized
+        // name (#683), so a pre-CVE-2025-11379 install still carrying
+        // the predictable name gets it renamed here - even when the
+        // main config is already in the database. The config file
+        // itself is only read (below, randomized name first, then the
+        // predictable one): it is copied into the database and drained
+        // of purpose, so renaming it would be churn.
+        if (!self::migrateWodOptionsFileIfNeeded()) {
+            DismissableGlobalMessages::addDismissableMessage('0.25.10/failed-renaming-config-file');
+        }
+
         $databaseConfig = Config::loadConfigFromDatabase();
         if ($databaseConfig !== false) {
             // Already migrated. Still extract a snapshot that a
             // previous version of this migrator stored inside the
             // config, so the separation (#684) converges idempotently.
-            self::extractSnapshotToOption($databaseConfig);
-            return true;
+            if (!self::extractSnapshotToOption($databaseConfig)) {
+                return false;
+            }
+            return Config::saveConfigToDatabase($databaseConfig);
         }
-
-        // The wod-options file stays a live file under a randomized
-        // name (#683), so a pre-CVE-2025-11379 install still carrying
-        // the predictable name gets it renamed here. The config file
-        // itself is only read (below, randomized name first, then the
-        // predictable one): it is copied into the database and drained
-        // of purpose, so renaming it would be churn.
-        self::migrateWodOptionsFileIfNeeded();
 
         $configFile = Paths::getConfigFileName();
         if (!file_exists($configFile)) {
@@ -69,8 +76,9 @@ class ConfigToDatabaseMigrator
             return false;
         }
         $config = self::moveLegacySnapshotKeysToEnvironmentGroup($config);
-        self::extractSnapshotToOption($config);
-        return Config::saveConfigToDatabase($config);
+        $snapshotExtracted = self::extractSnapshotToOption($config);
+        $configSaved = Config::saveConfigToDatabase($config);
+        return $configSaved && $snapshotExtracted;
     }
 
     /**
@@ -80,18 +88,25 @@ class ConfigToDatabaseMigrator
      * comparing against when the files were actually written).
      * No-op when the config carries no snapshot.
      *
+     * The snapshot group is only removed from the config after the
+     * site-option write succeeded, so a failed write never loses it.
+     *
      * @param  array  $config   Taken by reference; the snapshot group
-     *                          is removed from it when present
+     *                          is removed from it when present and saved
+     *
+     * @return boolean  True when there was no snapshot or it was saved
      */
     private static function extractSnapshotToOption(&$config)
     {
         if (!isset($config['environment-when-config-was-saved']) || !is_array($config['environment-when-config-was-saved']) || count($config['environment-when-config-was-saved']) === 0) {
-            return;
+            return true;
         }
         $snapshot = $config['environment-when-config-was-saved'];
+        if (!EnvironmentCheck::saveEnvironmentSnapshot($snapshot)) {
+            return false;
+        }
         unset($config['environment-when-config-was-saved']);
-        EnvironmentCheck::saveEnvironmentSnapshot($snapshot);
-        Config::saveConfigToDatabase($config);
+        return true;
     }
 
     /**
@@ -113,15 +128,13 @@ class ConfigToDatabaseMigrator
         }
         $newWodFile = Paths::getWodOptionsFileName();
         if (file_exists($newWodFile)) {
-            @unlink($oldWodFile);
-            return true;
+            return @unlink($oldWodFile);
         }
         if (@rename($oldWodFile, $newWodFile)) {
             return true;
         }
         if (@copy($oldWodFile, $newWodFile)) {
-            @unlink($oldWodFile);
-            return true;
+            return @unlink($oldWodFile);
         }
         return false;
     }

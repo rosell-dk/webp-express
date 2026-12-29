@@ -29,6 +29,10 @@ namespace {
     if (!function_exists('update_site_option')) {
         function update_site_option($option, $value)
         {
+            if (!empty($GLOBALS['we_test_fail_site_option_update'])
+                && $GLOBALS['we_test_fail_site_option_update'] === $option) {
+                return false;
+            }
             if (isset($GLOBALS['we_test_site_options'][$option]) && $GLOBALS['we_test_site_options'][$option] === $value) {
                 // WordPress: false when the value did not change
                 return false;
@@ -86,6 +90,7 @@ namespace WebPExpressTests {
         {
             $GLOBALS['we_test_site_options'] = [];
             $GLOBALS['we_test_site_option_writes'] = 0;
+            $GLOBALS['we_test_fail_site_option_update'] = null;
             $GLOBALS['we_test_options'] = [
                 // deterministic legacy filename (Paths::getConfigHash reads this)
                 'webp-express-config-hash' => '0123456789abcdef0123456789abcdef',
@@ -334,6 +339,62 @@ namespace WebPExpressTests {
 
             $this->assertFalse(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
             $this->assertFalse(isset($GLOBALS['we_test_site_options']['webp-express-config']));
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testSnapshotExtractionFailureKeepsSnapshotInConfigAndCanRetry()
+        {
+            $this->setUpFixtures();
+            $this->writeLegacyConfigFile([
+                'operation-mode' => 'cdn-friendly',
+                'environment-when-config-was-saved' => [
+                    'document-root' => '/var/www/site',
+                ],
+            ]);
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-environment-snapshot';
+
+            $this->assertFalse(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
+            // Main config is preserved including its snapshot; nothing lost.
+            $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
+            $this->assertSame('/var/www/site', $stored['environment-when-config-was-saved']['document-root']);
+            $this->assertArrayNotHasKey('webp-express-environment-snapshot', $GLOBALS['we_test_site_options']);
+
+            // On the next run, extraction succeeds and strips it from the config.
+            $GLOBALS['we_test_fail_site_option_update'] = null;
+            $this->assertTrue(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
+            $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
+            $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
+            $this->assertSame(
+                ['document-root' => '/var/www/site'],
+                $GLOBALS['we_test_site_options']['webp-express-environment-snapshot']
+            );
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testFailedWodOptionsCleanupIsReportedAndWarns()
+        {
+            $this->setUpFixtures();
+            // Make removal/rename impossible: the predictable path is a
+            // directory and a randomized file already exists, so the
+            // cleanup branch tries (and fails) to unlink the directory.
+            mkdir(Paths::getOldWodOptionsFileName(), 0777, true);
+            file_put_contents(Paths::getWodOptionsFileName(), '{}');
+            $this->writeLegacyConfigFile(['operation-mode' => 'cdn-friendly']);
+
+            $this->assertFalse(ConfigToDatabaseMigrator::migrateWodOptionsFileIfNeeded());
+
+            $this->assertTrue(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
+            $this->assertDirectoryExists(Paths::getOldWodOptionsFileName());
+            $this->assertContains(
+                '0.25.10/failed-renaming-config-file',
+                \WebPExpress\State::getState('dismissableGlobalMessageIds', [])
+            );
         }
     }
 }
