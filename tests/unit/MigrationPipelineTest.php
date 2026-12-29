@@ -76,6 +76,28 @@ namespace {
             ];
         }
     }
+    if (!function_exists('get_home_path')) {
+        function get_home_path()
+        {
+            return defined('ABSPATH') ? ABSPATH : sys_get_temp_dir();
+        }
+    }
+    if (!function_exists('wp_schedule_single_event')) {
+        function wp_schedule_single_event($timestamp, $hook)
+        {
+            $GLOBALS['we_test_scheduled_events'][] = $hook;
+            return true;
+        }
+    }
+    if (!function_exists('imagewebp')) {
+        function imagewebp()
+        {
+            return false;
+        }
+    }
+    if (!defined('IMG_WEBP_LOSSLESS')) {
+        define('IMG_WEBP_LOSSLESS', 1);
+    }
 }
 
 namespace WebPExpressTests {
@@ -412,6 +434,115 @@ namespace WebPExpressTests {
             $this->assertSame(
                 ['document-root' => '/var/www/site'],
                 $GLOBALS['we_test_site_options']['webp-express-environment-snapshot']
+            );
+
+            \WebPExpress\FileHelper::rrmdir($base);
+        }
+
+        /**
+         * Full runner path from a 0.x install: raw options -> Migrate1
+         * through Migrate19, per-step persist, post-persist cleanup,
+         * and the current-release Gd notice must survive to the end.
+         */
+        public function testFullMigrationChainFromLegacyVersionZero()
+        {
+            $base = rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/we-chain0-' . uniqid();
+            define('WP_CONTENT_DIR', $base . '/wp-content');
+            define('ABSPATH', $base . '/');
+            define('WP_PLUGIN_DIR', WP_CONTENT_DIR . '/plugins');
+            define('WEBPEXPRESS_PLUGIN', WP_PLUGIN_DIR . '/webp-express/webp-express.php');
+            mkdir(WP_CONTENT_DIR . '/uploads', 0777, true);
+            mkdir(WP_CONTENT_DIR . '/themes', 0777, true);
+            mkdir(WP_PLUGIN_DIR, 0777, true);
+
+            $GLOBALS['we_test_site_options'] = [
+                'webp-express-config-hash' => 'testhash',
+            ];
+            $GLOBALS['we_test_scheduled_events'] = [];
+            $GLOBALS['we_test_options'] = [
+                'webp-express-configured' => true,
+                'webp_express_converters' => json_encode([['converter' => 'gd', 'id' => 'gd']]),
+                'webp_express_image_types_to_convert' => 3,
+                'webp_express_max_quality' => 80,
+                'webp_express_failure_response' => 'original',
+            ];
+
+            if (!defined('WEBPEXPRESS_MIGRATION_VERSION')) {
+                define('WEBPEXPRESS_MIGRATION_VERSION', '19');
+            }
+            require dirname(__DIR__, 2) . '/lib/migrate/migrate.php';
+
+            $this->assertSame('19', $GLOBALS['we_test_options']['webp-express-migration-version']);
+            $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
+            $this->assertIsArray($stored);
+            $this->assertSame('varied-image-responses', $stored['operation-mode']);
+            $this->assertArrayHasKey('cache-control-custom', $stored);
+            $this->assertArrayHasKey('scope', $stored);
+            $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
+
+            // Migrate1 post-persist cleanup ran after the config was saved.
+            $this->assertArrayNotHasKey('webp_express_converters', $GLOBALS['we_test_options']);
+            $this->assertArrayNotHasKey('webp-express-configured', $GLOBALS['we_test_options']);
+
+            // Finalizer deferred regeneration because capability tests are unknown.
+            $this->assertArrayHasKey('webp-express-regeneration-pending', $GLOBALS['we_test_site_options']);
+
+            // The current-release notice queued at Migrate18 survived Migrate19.
+            $this->assertContains(
+                '0.26.0/gd-lossless',
+                \WebPExpress\State::getState('dismissableGlobalMessageIds', [])
+            );
+
+            \WebPExpress\FileHelper::rrmdir($base);
+        }
+
+        /**
+         * Full runner path from released 0.25.19 (stored version 17):
+         * config file -> database, Migrate18 + Migrate19, deferred
+         * regeneration and the current-release Gd notice.
+         */
+        public function testFullMigrationChainFromVersion17()
+        {
+            $base = rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/we-chain17-' . uniqid();
+            define('WP_CONTENT_DIR', $base . '/wp-content');
+            define('ABSPATH', $base . '/');
+            define('WP_PLUGIN_DIR', WP_CONTENT_DIR . '/plugins');
+            define('WEBPEXPRESS_PLUGIN', WP_PLUGIN_DIR . '/webp-express/webp-express.php');
+            $configDir = WP_CONTENT_DIR . '/webp-express/config';
+            mkdir($configDir, 0777, true);
+            mkdir(WP_CONTENT_DIR . '/uploads', 0777, true);
+            mkdir(WP_CONTENT_DIR . '/themes', 0777, true);
+            mkdir(WP_PLUGIN_DIR, 0777, true);
+
+            $GLOBALS['we_test_site_options'] = [
+                'webp-express-config-hash' => 'testhash',
+            ];
+            $GLOBALS['we_test_scheduled_events'] = [];
+            $GLOBALS['we_test_options'] = [];
+            \WebPExpress\State::setState('configured', true);
+            $GLOBALS['we_test_options']['webp-express-migration-version'] = '17';
+            file_put_contents($configDir . '/config.testhash.json', json_encode([
+                'operation-mode' => 'varied-image-responses',
+                'image-types' => 3,
+                'fail' => 'original',
+                'converters' => [
+                    ['converter' => 'gd', 'options' => ['skip-pngs' => false]],
+                ],
+            ]));
+
+            if (!defined('WEBPEXPRESS_MIGRATION_VERSION')) {
+                define('WEBPEXPRESS_MIGRATION_VERSION', '19');
+            }
+            require dirname(__DIR__, 2) . '/lib/migrate/migrate.php';
+
+            $this->assertSame('19', $GLOBALS['we_test_options']['webp-express-migration-version']);
+            $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
+            $this->assertIsArray($stored);
+            $this->assertSame('varied-image-responses', $stored['operation-mode']);
+            $this->assertArrayHasKey('webp-express-regeneration-pending', $GLOBALS['we_test_site_options']);
+            $this->assertContains(
+                '0.26.0/gd-lossless',
+                \WebPExpress\State::getState('dismissableGlobalMessageIds', [])
             );
 
             \WebPExpress\FileHelper::rrmdir($base);
