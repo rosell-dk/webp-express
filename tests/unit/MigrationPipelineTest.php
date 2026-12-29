@@ -151,5 +151,70 @@ namespace WebPExpressTests {
             $this->assertTrue($ctx->needsHtaccessRegeneration);
             $this->assertTrue($ctx->needsWodOptionsRegeneration);
         }
+
+        public function testRawLegacyConfigGetsDefaultsWhenFixedAfterMigrate4()
+        {
+            // Migrate1 on a 0.x install produces this raw shape.
+            $ctx = new MigrationContext([
+                'image-types' => 3,
+                'max-quality' => 80,
+                'fail' => 'original',
+                'converters' => [],
+                'forward-query-string' => true,
+            ]);
+
+            // Migrate4 runs against the raw config, then the runner fixes it.
+            (new \WebPExpress\Migrations\Steps\Migrate4())->up($ctx);
+            $ctx->fixConfig();
+
+            $this->assertSame('varied-image-responses', $ctx->config['operation-mode']);
+            $this->assertSame('separate', $ctx->config['destination-folder']);
+            $this->assertTrue($ctx->config['enable-redirection-to-converter']);
+            $this->assertTrue($ctx->config['enable-redirection-to-webp-realizer']);
+            $this->assertArrayHasKey('cache-control-custom', $ctx->config);
+            $this->assertArrayHasKey('web-service', $ctx->config);
+            $this->assertArrayHasKey('scope', $ctx->config);
+            $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $ctx->config);
+        }
+
+        public function testFixAfterMigrate4PreservesLegacyTweakedMode()
+        {
+            $ctx = new MigrationContext([
+                'image-types' => 3,
+                'max-quality' => 80,
+                'fail' => 'report-as-image',
+                'converters' => [],
+                'forward-query-string' => true,
+            ]);
+
+            (new \WebPExpress\Migrations\Steps\Migrate4())->up($ctx);
+            $this->assertSame('tweaked', $ctx->config['operation-mode']);
+
+            $ctx->fixConfig();
+
+            // A pre-Migrate4 fix would have reset fail to "original" here.
+            $this->assertSame('report-as-image', $ctx->config['fail']);
+            $this->assertSame('tweaked', $ctx->config['operation-mode']);
+        }
+
+        public function testFixConfigAppliesChangedOperationMode()
+        {
+            $ctx = new MigrationContext([
+                'operation-mode' => 'varied-responses',
+                'converters' => [],
+            ]);
+            $ctx->fixConfig();
+            $this->assertSame('varied-image-responses', $ctx->config['operation-mode']);
+
+            $ctx->config['operation-mode'] = 'no-conversion';
+            $ctx->fixConfig();
+            $this->assertSame('no-conversion', $ctx->config['operation-mode']);
+            $this->assertFalse($ctx->config['enable-redirection-to-converter']);
+            $this->assertFalse($ctx->config['enable-redirection-to-webp-realizer']);
+            $this->assertSame('mingled', $ctx->config['destination-folder']);
+            $this->assertTrue($ctx->config['alter-html']['only-for-webps-that-exists']);
+            $this->assertFalse($ctx->config['web-service']['enabled']);
+            $this->assertSame(['uploads'], $ctx->config['scope']);
+        }
     }
 }

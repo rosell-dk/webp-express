@@ -53,15 +53,23 @@ if (!(State::getState('configured', false))) {
         \WebPExpress\Migrations\ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase();
     }
 
-    // Load the config once, with a migration-safe fix: defaults are
-    // merged, but no quality detection and no capability tests run
-    // (#683) - those do HTTP loopback probes and have no place in an
-    // upgrade request. Steps mutate this copy; the runner persists
+    // Load the config once. Steps mutate this copy; the runner persists
     // it after every step, so a crashed chain resumes from the last
     // completed step. False when there is no config yet (migrate1).
+    //
+    // Migrate4 must see the raw config: historically it loaded via
+    // Config::loadConfig() (not loadConfigAndFix), and Config::fix()
+    // would apply the default operation mode and overwrite a legacy
+    // non-"original" failure response before Migrate4 could detect it
+    // and move the config to "tweaked" mode. From Migrate5 onward,
+    // every historical migration loaded with loadConfigAndFix(false),
+    // so the config is fixed before the first step when upgrading from
+    // version 4+, and after every step from Migrate4 onward (#683).
     $loadedConfig = Config::loadConfig();
-    $initialConfig = ($loadedConfig === false) ? false : Config::fix($loadedConfig, false, true);
-    $ctx = new MigrationContext($initialConfig);
+    $ctx = new MigrationContext(($loadedConfig === false) ? false : $loadedConfig);
+    if ($storedMigrationVersion >= 4) {
+        $ctx->fixConfig();
+    }
 
     $targetMigrationVersion = intval(WEBPEXPRESS_MIGRATION_VERSION);
     $stepNumber = $storedMigrationVersion + 1;
@@ -73,6 +81,14 @@ if (!(State::getState('configured', false))) {
         $step = new $stepClass();
 
         $step->up($ctx);
+
+        // Fix the config after Migrate4 onward, and before persisting,
+        // so a 0.x-created raw config gets defaults before Migrate5 and
+        // operation-mode changes made by a step take effect for the
+        // next step and the finalizer (#683).
+        if ($stepNumber >= 4) {
+            $ctx->fixConfig();
+        }
 
         // Deliver the step's queued messages (#683). Steps only queue
         // notices that remain relevant after updating, so no filtering

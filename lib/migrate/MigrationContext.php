@@ -111,6 +111,20 @@ class MigrationContext
     }
 
     /**
+     * Apply the migration-safe Config::fix() to the config: defaults
+     * are merged and the operation mode is applied, without quality
+     * detection or capability tests (those do HTTP loopback probes
+     * and have no place in an upgrade request).
+     */
+    public function fixConfig()
+    {
+        if (!is_array($this->config)) {
+            return;
+        }
+        $this->config = Config::fix($this->config, false, true);
+    }
+
+    /**
      * Persist the config as currently mutated. Lightweight by
      * design: database write only - no .htaccess, no wod-options,
      * no capability tests, and the environment snapshot is left
