@@ -501,6 +501,38 @@ namespace WebPExpressTests {
          * config file -> database, Migrate18 + Migrate19, deferred
          * regeneration and the current-release Gd notice.
          */
+        public function testMigrate9RenamesBothEwwwKeys()
+        {
+            $config = \WebPExpress\Config::fix([
+                'operation-mode' => 'varied-image-responses',
+                'converters' => [
+                    [
+                        'converter' => 'ewww',
+                        'options' => [
+                            'key' => 'primary-key',
+                            'key-2' => 'backup-key',
+                        ],
+                    ],
+                ],
+            ], false, true);
+            $ctx = new MigrationContext($config);
+
+            (new \WebPExpress\Migrations\Steps\Migrate9())->up($ctx);
+
+            $ewww = null;
+            foreach ($ctx->config['converters'] as $converter) {
+                if (isset($converter['converter']) && $converter['converter'] == 'ewww') {
+                    $ewww = $converter;
+                    break;
+                }
+            }
+            $this->assertIsArray($ewww);
+            $this->assertSame('primary-key', $ewww['options']['api-key']);
+            $this->assertSame('backup-key', $ewww['options']['api-key-2']);
+            $this->assertArrayNotHasKey('key', $ewww['options']);
+            $this->assertArrayNotHasKey('key-2', $ewww['options']);
+        }
+
         public function testFullMigrationChainFromVersion17()
         {
             $base = rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/we-chain17-' . uniqid();

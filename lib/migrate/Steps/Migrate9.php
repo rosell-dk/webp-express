@@ -67,6 +67,7 @@ class Migrate9 implements MigrationStep
                             unset($options['key']);
                         }
                         if (isset($options['key-2'])) {
+                            $options['api-key-2'] = $options['key-2'];
                             unset($options['key-2']);
                         }
                         break;

@@ -39,6 +39,10 @@ switch ($variant) {
         break;
 
     default:
+        // Conditions no longer apply (e.g. settings changed before the
+        // notice was rendered): dismiss so it is not checked on every
+        // admin request.
+        DismissableGlobalMessages::dismissMessage($msgId);
         return;
 }
 

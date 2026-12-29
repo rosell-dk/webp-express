@@ -17,8 +17,12 @@ class Migrate3 implements MigrationStep
     public function up(MigrationContext $ctx)
     {
         $dirs = glob(PathHelper::canonicalize(Paths::getCacheDirAbs()) . '/doc-root*');
+        if (!is_array($dirs)) {
+            $dirs = [];
+        }
 
         $atLeastOneFileMustBeMoved = false;
+        $failedMovingAtLeastOneFile = false;
         $failedRemovingAtLeastOneDir = false;
 
         foreach ($dirs as $dir) {
@@ -27,6 +31,7 @@ class Migrate3 implements MigrationStep
                 continue;
             }
 
+            $failedMovingInThisDir = false;
             $files = $this->globRecursive($dir . '/*.webp');
             foreach ($files as $file) {
                 $atLeastOneFileMustBeMoved = true;
@@ -35,15 +40,20 @@ class Migrate3 implements MigrationStep
                 if (!file_exists($dirName)) {
                     mkdir($dirName, 0775, true);
                 }
-                @rename($file, $newName);
+                if (!@rename($file, $newName)) {
+                    $failedMovingInThisDir = true;
+                    $failedMovingAtLeastOneFile = true;
+                }
             }
 
-            if (!FileHelper::rrmdir($dir)) {
+            // Never delete the legacy folder while it still holds files
+            // that failed to move.
+            if (!$failedMovingInThisDir && !FileHelper::rrmdir($dir)) {
                 $failedRemovingAtLeastOneDir = true;
             }
         }
 
-        if ($atLeastOneFileMustBeMoved && $failedRemovingAtLeastOneDir) {
+        if ($atLeastOneFileMustBeMoved && ($failedMovingAtLeastOneFile || $failedRemovingAtLeastOneDir)) {
             $ctx->addMessage(
                 'warning',
                 'A minor bug caused the cache directory structure to be wrong on your system ' .
@@ -57,8 +67,15 @@ class Migrate3 implements MigrationStep
     private function globRecursive($pattern, $flags = 0)
     {
         $files = glob($pattern, $flags);
+        if (!is_array($files)) {
+            $files = [];
+        }
 
-        foreach (glob(dirname($pattern) . '/*', GLOB_ONLYDIR | GLOB_NOSORT) as $dir) {
+        $dirs = glob(dirname($pattern) . '/*', GLOB_ONLYDIR | GLOB_NOSORT);
+        if (!is_array($dirs)) {
+            $dirs = [];
+        }
+        foreach ($dirs as $dir) {
             $files = array_merge($files, $this->globRecursive($dir . '/' . basename($pattern), $flags));
         }
 

@@ -70,6 +70,9 @@ class Migrate1 implements MigrationStep
     private function migrateOptions()
     {
         $converters = json_decode(Option::getOption('webp_express_converters', '[]'), true);
+        if (!is_array($converters)) {
+            $converters = [];
+        }
         foreach ($converters as &$converter) {
             unset($converter['id']);
         }

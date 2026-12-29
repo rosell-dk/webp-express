@@ -12,9 +12,9 @@ use \WebPExpress\Migrations\MigrationStep;
  *
  * Both are gone (#683): converter tests must not run during a
  * migration, the affected installs are over a decade old, and
- * "what's new" notices for skipped releases are exactly the stale
- * messages the pipeline suppresses. This step is now a no-op and
- * exists only to keep the version sequence intact.
+ * "what's new" notices for skipped releases are not worth keeping.
+ * This step is now a no-op and exists only to keep the version
+ * sequence intact.
  */
 class Migrate2 implements MigrationStep
 {
