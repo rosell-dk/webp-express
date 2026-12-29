@@ -97,7 +97,13 @@ class ConfigSnapshotPlacementTest extends TestCase
         $this->assertArrayNotHasKey('paths-used-in-htaccess', $moved);
         $group = $moved['environment-when-config-was-saved'];
         $this->assertSame('/var/www/site', $group['document-root']);
-        $this->assertSame($this->storedPaths(), $group['paths-used-in-htaccess']);
+        $this->assertSame(
+            'wp-content/plugins/webp-express/wod/webp-on-demand.php',
+            $group['wod-url-path']
+        );
+        // image-roots already lives in the environment group
+        $this->assertSame([['id' => 'uploads', 'rel-path' => 'wp-content/uploads']], $group['image-roots']);
+        $this->assertArrayNotHasKey('paths-used-in-htaccess', $group);
         // The rest of the group (and config) is untouched - the values are
         // moved, not re-stamped, so drift detection still compares against
         // the actual last-save environment.
@@ -136,8 +142,14 @@ class ConfigSnapshotPlacementTest extends TestCase
 
         $this->assertArrayNotHasKey('document-root', $moved);
         $this->assertArrayNotHasKey('paths-used-in-htaccess', $moved);
-        $this->assertSame('/group/placement', $moved['environment-when-config-was-saved']['document-root']);
-        $this->assertSame($this->storedPaths(), $moved['environment-when-config-was-saved']['paths-used-in-htaccess']);
+        $group = $moved['environment-when-config-was-saved'];
+        $this->assertSame('/group/placement', $group['document-root']);
+        $this->assertSame(
+            'wp-content/plugins/webp-express/wod/webp-on-demand.php',
+            $group['wod-url-path']
+        );
+        $this->assertSame([['id' => 'uploads', 'rel-path' => 'wp-content/uploads']], $group['image-roots']);
+        $this->assertArrayNotHasKey('paths-used-in-htaccess', $group);
     }
 
     public function testMoveCreatesTheGroupWhenItIsMissingEntirely()
@@ -149,8 +161,36 @@ class ConfigSnapshotPlacementTest extends TestCase
 
         $moved = ConfigToDatabaseMigrator::moveLegacySnapshotKeysToEnvironmentGroup($config);
 
-        $this->assertSame('/var/www/site', $moved['environment-when-config-was-saved']['document-root']);
-        $this->assertSame($this->storedPaths(), $moved['environment-when-config-was-saved']['paths-used-in-htaccess']);
+        $group = $moved['environment-when-config-was-saved'];
+        $this->assertSame('/var/www/site', $group['document-root']);
+        $this->assertSame(
+            'wp-content/plugins/webp-express/wod/webp-on-demand.php',
+            $group['wod-url-path']
+        );
+        $this->assertSame([['id' => 'uploads', 'rel-path' => 'wp-content/uploads']], $group['image-roots']);
+        $this->assertArrayNotHasKey('paths-used-in-htaccess', $group);
+    }
+
+    public function testMoveFlattensLegacyPathsInsideTheGroup()
+    {
+        $config = [
+            'operation-mode' => 'cdn-friendly',
+            'environment-when-config-was-saved' => [
+                'doc-root-available' => true,
+                'paths-used-in-htaccess' => $this->storedPaths(),
+            ],
+        ];
+
+        $moved = ConfigToDatabaseMigrator::moveLegacySnapshotKeysToEnvironmentGroup($config);
+
+        $group = $moved['environment-when-config-was-saved'];
+        $this->assertArrayNotHasKey('paths-used-in-htaccess', $group);
+        $this->assertSame(
+            'wp-content/plugins/webp-express/wod/webp-on-demand.php',
+            $group['wod-url-path']
+        );
+        $this->assertSame([['id' => 'uploads', 'rel-path' => 'wp-content/uploads']], $group['image-roots']);
+        $this->assertTrue($group['doc-root-available']);
     }
 
     public function testMoveIsANoOpWhenAlreadyInTheNewPlacement()
@@ -159,7 +199,8 @@ class ConfigSnapshotPlacementTest extends TestCase
             'operation-mode' => 'cdn-friendly',
             'environment-when-config-was-saved' => [
                 'document-root' => '/var/www/site',
-                'paths-used-in-htaccess' => $this->storedPaths(),
+                'image-roots' => [['id' => 'uploads', 'rel-path' => 'wp-content/uploads']],
+                'wod-url-path' => 'wp-content/plugins/webp-express/wod/webp-on-demand.php',
             ],
         ];
 

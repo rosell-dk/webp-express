@@ -574,7 +574,10 @@ class SelfTestHelper
 
     public static function capabilityTests($config)
     {
-        $capTests = $config['base-htaccess-on-these-capability-tests'];
+        $capTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        if ($capTests === false) {
+            $capTests = [];
+        }
         $log = [];
         $log[] = '#### Live tests of .htaccess capabilities / system configuration:';
         $log[] = 'Unless noted otherwise, the tests are run in *wp-content/webp-express/htaccess-capability-tester*. ';

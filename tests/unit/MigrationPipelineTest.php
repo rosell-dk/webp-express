@@ -155,6 +155,28 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('paths-used-in-htaccess', $stored);
         }
 
+        public function testContextSaveExtractsCapabilityTestsToTheEnvironmentSnapshot()
+        {
+            $GLOBALS['we_test_site_options'] = [];
+            $GLOBALS['we_test_options'] = [];
+            $capabilityTests = ['modRewriteWorking' => true];
+
+            $ctx = new MigrationContext([
+                'operation-mode' => 'cdn-friendly',
+                'base-htaccess-on-these-capability-tests' => $capabilityTests,
+            ]);
+
+            $this->assertTrue($ctx->saveConfig());
+
+            $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
+            $this->assertSame('cdn-friendly', $stored['operation-mode']);
+            $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
+            $this->assertSame(
+                $capabilityTests,
+                $GLOBALS['we_test_site_options']['webp-express-environment-snapshot']['htaccess-results']
+            );
+        }
+
         public function testFlushMessagesDeliversAllQueuedMessages()
         {
             $GLOBALS['we_test_site_options'] = [];
@@ -314,6 +336,29 @@ namespace WebPExpressTests {
             });
 
             $this->assertTrue($complete);
+            $this->assertFalse(MigrationRegenerator::getPendingRegeneration());
+        }
+
+        public function testFinalizerFindsCapabilityTestsInTheEnvironmentSnapshot()
+        {
+            $GLOBALS['we_test_site_options'] = [
+                'webp-express-environment-snapshot' => [
+                    'htaccess-results' => ['modRewriteWorking' => true],
+                ],
+            ];
+            $GLOBALS['we_test_options'] = [];
+
+            $ctx = new MigrationContext(['operation-mode' => 'cdn-friendly']);
+            $ctx->requestWodOptionsRegeneration();
+            $writes = 0;
+
+            $complete = MigrationFinalizer::finalize($ctx, function ($config) use (&$writes) {
+                $writes++;
+                return true;
+            });
+
+            $this->assertTrue($complete);
+            $this->assertSame(1, $writes);
             $this->assertFalse(MigrationRegenerator::getPendingRegeneration());
         }
 

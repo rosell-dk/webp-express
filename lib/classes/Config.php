@@ -247,13 +247,12 @@ class Config
 
         }
 
-        // Capability tests do HTTP loopback probes. They must never
-        // run as a side effect of loading a config in a migration
-        // (#683): the pipeline loads with $forMigration and the tests
-        // run later, inside the post-upgrade regeneration, if needed.
-        if (!$forMigration && !isset($config['base-htaccess-on-these-capability-tests'])) {
-            self::runAndStoreCapabilityTests($config);
-        }
+        // Capability tests are environment state, stored in the environment
+        // snapshot (#684), and are not run as a side effect of loading the
+        // config: they do HTTP loopback probes. Consumers read the stored
+        // results (EnvironmentCheck::getStoredHtaccessResults) or run them
+        // explicitly when regenerating the generated files. The $forMigration
+        // argument is kept for callers that historically suppressed this.
 
         // Apparently, migrate7 did not fix old "operation-mode" values for all.
         // So fix here
@@ -327,9 +326,15 @@ class Config
     }
 
 
-    public static function runAndStoreCapabilityTests(&$config)
+    /**
+     * Run the .htaccess capability tests (HTTP loopback probes) and return
+     * the results. Does not store anything by itself.
+     *
+     * @return array
+     */
+    public static function runCapabilityTests()
     {
-        $config['base-htaccess-on-these-capability-tests'] = [
+        return [
             'passThroughHeaderWorking' => HTAccessCapabilityTestRunner::passThroughHeaderWorking(),
             'passThroughEnvWorking' => HTAccessCapabilityTestRunner::passThroughEnvWorking(),
             // Stored since the conditional wod-options file (#283):
@@ -482,24 +487,37 @@ class Config
     }
 
     /**
-     * The "paths-used-in-htaccess" set stored in the config: the paths the
-     * .htaccess rules embedded when the config was last saved.
+     * The paths the .htaccess rules embedded when the generated files were
+     * last written: the "wod-url-path" the rules point to and the
+     * image-roots definitions they were built from.
      *
-     * Tolerant reader (#665): since the config-to-database migration the set lives
-     * inside the "environment-when-config-was-saved" group; older configs
-     * carry it at the config top level. The group placement wins when both
-     * are present.
+     * Since #684 both live directly in the environment snapshot option
+     * ("wod-url-path" at the top level, "image-roots" already part of the
+     * snapshot). Older placements are read tolerantly: the nested
+     * "paths-used-in-htaccess" entry in the snapshot option or in the
+     * "environment-when-config-was-saved" group, and the legacy config top
+     * level (#665).
      *
      * @param  array|mixed  $config   Loaded config
      *
-     * @return array|false   The stored set, or false when neither placement exists
+     * @return array|false   The stored set, or false when no placement exists
      */
     public static function getStoredPathsUsedInHtaccess($config)
     {
-        // Primary store: the dedicated environment snapshot option (#684)
         $snapshot = EnvironmentCheck::getStoredEnvironmentSnapshot();
-        if ($snapshot !== false && isset($snapshot['paths-used-in-htaccess']) && is_array($snapshot['paths-used-in-htaccess'])) {
-            return $snapshot['paths-used-in-htaccess'];
+        if ($snapshot !== false) {
+            if (isset($snapshot[EnvironmentCheck::WOD_URL_PATH_KEY])) {
+                $stored = [
+                    'wod-url-path' => $snapshot[EnvironmentCheck::WOD_URL_PATH_KEY],
+                ];
+                if (isset($snapshot['image-roots']) && is_array($snapshot['image-roots'])) {
+                    $stored['image-roots'] = $snapshot['image-roots'];
+                }
+                return $stored;
+            }
+            if (isset($snapshot['paths-used-in-htaccess']) && is_array($snapshot['paths-used-in-htaccess'])) {
+                return $snapshot['paths-used-in-htaccess'];
+            }
         }
         if (!is_array($config)) {
             return false;
@@ -515,28 +533,55 @@ class Config
     }
 
     /**
-     * Save configuration file.
+     * Save configuration (and its environment snapshot) to the database.
+     *
+     * @param  array       $config            The configuration to store
+     * @param  array|null  $htaccessResults   Freshly run capability test
+     *                                        results to stamp into the
+     *                                        environment snapshot (null
+     *                                        keeps the stored results)
      */
-    public static function saveConfigurationFile($config)
+    public static function saveConfiguration($config, $htaccessResults = null)
     {
-        // The environment snapshot is machine state, not a setting
-        // (#684): it is no longer stored inside the configuration.
-        // Unset every legacy placement here, so a loaded old config does
-        // not carry them along stale on every save.
+        // The environment snapshot and capability test results are machine
+        // state, not settings (#684): they are no longer stored inside the
+        // configuration. Unset every legacy placement here, so a loaded old
+        // config does not carry them along stale on every save.
         unset($config['document-root']);
         unset($config['paths-used-in-htaccess']);
         unset($config['environment-when-config-was-saved']);
 
-        // Stamp the environment snapshot (including the set of paths the
-        // generated rules embed, #665) so that drift can be detected
-        // later (#659). This is the single place it is written - the
-        // environment comparison and the regeneration recovery both
-        // rely on it reflecting when the generated files were written.
+        // A config that predates the extraction may still carry capability
+        // test results (in memory or from a not-yet-migrated store). Move
+        // them into the snapshot instead of writing them into the config.
+        $legacyHtaccessResults = null;
+        if (isset($config['base-htaccess-on-these-capability-tests']) &&
+            is_array($config['base-htaccess-on-these-capability-tests'])) {
+            $legacyHtaccessResults = $config['base-htaccess-on-these-capability-tests'];
+        }
+        unset($config['base-htaccess-on-these-capability-tests']);
+
+        // Stamp the environment snapshot (including the image roots and
+        // the wod URL path the generated rules embed, #665/#684) so that
+        // drift can be detected later (#659). This is the single place it
+        // is written - the environment comparison and the regeneration
+        // recovery both rely on it reflecting when the generated files were
+        // written.
         $environment = EnvironmentCheck::getEnvironmentSnapshot();
-        $environment['paths-used-in-htaccess'] = [
-            'wod-url-path' => Paths::getWodUrlPath(),
-            'image-roots' => Paths::getImageRootsDef(),
-        ];
+
+        if (is_array($htaccessResults)) {
+            $environment[EnvironmentCheck::HTACCESS_RESULTS_KEY] = $htaccessResults;
+        } else {
+            $storedEnvironment = EnvironmentCheck::getStoredEnvironmentSnapshot();
+            if ($storedEnvironment !== false &&
+                isset($storedEnvironment[EnvironmentCheck::HTACCESS_RESULTS_KEY]) &&
+                is_array($storedEnvironment[EnvironmentCheck::HTACCESS_RESULTS_KEY])) {
+                $environment[EnvironmentCheck::HTACCESS_RESULTS_KEY] =
+                    $storedEnvironment[EnvironmentCheck::HTACCESS_RESULTS_KEY];
+            } elseif ($legacyHtaccessResults !== null) {
+                $environment[EnvironmentCheck::HTACCESS_RESULTS_KEY] = $legacyHtaccessResults;
+            }
+        }
 
         // Persist to the database (#283). The legacy config file is
         // no longer written: the migration copies it into the database
@@ -563,6 +608,17 @@ class Config
         }
 
         return $success;
+    }
+
+    /**
+     * Legacy name for saveConfiguration(): the configuration no longer
+     * lives in a file (#684).
+     *
+     * @deprecated Use saveConfiguration()
+     */
+    public static function saveConfigurationFile($config, $htaccessResults = null)
+    {
+        return self::saveConfiguration($config, $htaccessResults);
     }
 
     public static function getCacheControlHeader($config) {
@@ -712,11 +768,11 @@ class Config
 
         // WOD options
         // -------------
+        $capTests = EnvironmentCheck::getStoredHtaccessResults($config);
         $wod = [
             'enable-logging' => $config['enable-logging'],
             'enable-redirection-to-converter' => $config['enable-redirection-to-converter'],
             'enable-redirection-to-webp-realizer' => $config['enable-redirection-to-webp-realizer'],
-            'base-htaccess-on-these-capability-tests' => $config['base-htaccess-on-these-capability-tests'],
             'destination-extension' => $config['destination-extension'],
             'destination-folder' => $config['destination-folder'],
             'forward-query-string' => $config['forward-query-string'],
@@ -724,6 +780,11 @@ class Config
             'image-roots' => Paths::getImageRootsDef(),
             'success-response' => $config['success-response'],
         ];
+        if ($capTests !== false) {
+            // The standalone scripts read the results under this historical
+            // key from the generated wod-options file (#684).
+            $wod['base-htaccess-on-these-capability-tests'] = $capTests;
+        }
 
 
         // Put it all together
@@ -796,9 +857,10 @@ class Config
         if (!$isHtaccessServer) {
             return true;
         }
-        $capTests = (isset($config['base-htaccess-on-these-capability-tests']) && is_array($config['base-htaccess-on-these-capability-tests']))
-            ? $config['base-htaccess-on-these-capability-tests']
-            : [];
+        $capTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        if (!is_array($capTests)) {
+            $capTests = [];
+        }
         $htaccessStackProven = (
             isset($capTests['modRewriteWorking']) && ($capTests['modRewriteWorking'] === true) &&
             isset($capTests['passThroughEnvWorking']) && ($capTests['passThroughEnvWorking'] === true)
@@ -836,15 +898,27 @@ class Config
      *  Save both configuration files, but do not update htaccess
      *  Returns success (boolean)
      */
-    public static function saveConfigurationFileAndWodOptions($config)
+    public static function saveConfigurationAndWodOptions($config)
     {
-        if (!isset($config['base-htaccess-on-these-capability-tests'])) {
-            self::runAndStoreCapabilityTests($config);
+        $storedCapabilityTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        $capabilityTests = null;
+        if ($storedCapabilityTests === false) {
+            $capabilityTests = self::runCapabilityTests();
         }
-        if (!(self::saveConfigurationFile($config))) {
+        if (!(self::saveConfiguration($config, $capabilityTests))) {
             return false;
         }
         return self::saveWodOptionsFileIfNeeded($config);
+    }
+
+    /**
+     * Legacy name for saveConfigurationAndWodOptions().
+     *
+     * @deprecated Use saveConfigurationAndWodOptions()
+     */
+    public static function saveConfigurationFileAndWodOptions($config)
+    {
+        return self::saveConfigurationAndWodOptions($config);
     }
 
     /**
@@ -915,11 +989,13 @@ class Config
             $rewriteRulesNeedsUpdate = HTAccessRules::doesRewriteRulesNeedUpdate($config);
         }
 
-        if (!isset($config['base-htaccess-on-these-capability-tests']) || $rewriteRulesNeedsUpdate) {
-            self::runAndStoreCapabilityTests($config);
+        $storedCapabilityTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        $capabilityTests = null;
+        if ($storedCapabilityTests === false || $rewriteRulesNeedsUpdate) {
+            $capabilityTests = self::runCapabilityTests();
         }
 
-        if (self::saveConfigurationFile($config)) {
+        if (self::saveConfiguration($config, $capabilityTests)) {
             if (self::saveWodOptionsFileIfNeeded($config)) {
                 if ($rewriteRulesNeedsUpdate) {
                     $rulesResult = HTAccess::saveRules($config, false);

@@ -4,6 +4,7 @@ namespace WebPExpress\Migrations;
 
 use \WebPExpress\Config;
 use \WebPExpress\DismissableGlobalMessages;
+use \WebPExpress\Migrations\ConfigToDatabaseMigrator;
 use \WebPExpress\DismissableMessages;
 use \WebPExpress\Messenger;
 use \WebPExpress\State;
@@ -154,9 +155,12 @@ class MigrationContext
     /**
      * Persist the config as currently mutated. Lightweight by
      * design: database write only - no .htaccess, no wod-options,
-     * no capability tests, and the environment snapshot is left
-     * untouched (it describes when the generated files were last
-     * written, which a config-only save must not claim).
+     * no capability tests are run, and the environment snapshot is not
+     * re-stamped (it describes when the generated files were last
+     * written, which a config-only save must not claim). Any legacy
+     * snapshot/capability payload still carried by the config is
+     * moved into the environment option first, so the config stored
+     * here never contains machine state (#684).
      *
      * @return boolean
      */
@@ -166,9 +170,10 @@ class MigrationContext
             return false;
         }
         $config = $this->config;
-        unset($config['document-root']);
-        unset($config['paths-used-in-htaccess']);
-        unset($config['environment-when-config-was-saved']);
+        require_once __DIR__ . '/ConfigToDatabaseMigrator.php';
+        if (!ConfigToDatabaseMigrator::extractConfigStateToOptions($config)) {
+            return false;
+        }
         $success = Config::saveConfigToDatabase($config);
         if ($success) {
             State::setState('configured', true);

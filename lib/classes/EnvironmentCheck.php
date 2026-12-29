@@ -28,11 +28,28 @@ use \WebPExpress\Paths;
 class EnvironmentCheck
 {
     /**
+     * Key under which the .htaccess capability test results live inside the
+     * environment snapshot (#684). They describe the server environment at
+     * the time the generated files were last written, just like the rest of
+     * the snapshot, so they share its option instead of being part of the
+     * main configuration.
+     */
+    const HTACCESS_RESULTS_KEY = 'htaccess-results';
+
+    /**
+     * Key under which the URL path the generated rules point to at save time
+     * is stored inside the environment snapshot (#684). It shares the
+     * image roots already in the snapshot; there is no separate nested
+     * "paths-used-in-htaccess" set anymore.
+     */
+    const WOD_URL_PATH_KEY = 'wod-url-path';
+
+    /**
      * The current environment snapshot.
      *
      * The snapshot describes the environment as it was when the
      * generated files (.htaccess rules, wod-options) were last written.
-     * Config::saveConfigurationFile() stamps it on every save (the
+     * Config::saveConfiguration() stamps it on every save (the
      * single funnel through which both are regenerated), so that drift
      * can be detected later. It is machine state, not a user setting,
      * so since #684 it lives in its own site option rather than inside
@@ -47,6 +64,7 @@ class EnvironmentCheck
             'doc-root-usable-for-structuring' => Paths::canUseDocRootForRelPaths(),
             'image-roots' => Paths::getImageRootsDef(),
             'document-root' => (PathHelper::isDocRootAvailable() ? $_SERVER['DOCUMENT_ROOT'] : null),
+            self::WOD_URL_PATH_KEY => Paths::getWodUrlPath(),
         ];
     }
 
@@ -79,6 +97,33 @@ class EnvironmentCheck
         }
         $snapshot = get_site_option('webp-express-environment-snapshot', false);
         return is_array($snapshot) ? $snapshot : false;
+    }
+
+    /**
+     * The stored .htaccess capability test results (#684).
+     *
+     * Primary store: the "htaccess-results" entry inside the dedicated
+     * environment snapshot site option. For backwards compatibility a
+     * legacy top-level "base-htaccess-on-these-capability-tests" value
+     * carried by the given config is honoured too (configs the migration
+     * has not reached yet, and fabricated configs in tests).
+     *
+     * @param  array|null  $config   Loaded config (optional, legacy fallback)
+     *
+     * @return  array|false   The stored results, or false when none exist
+     */
+    public static function getStoredHtaccessResults($config = null)
+    {
+        $snapshot = self::getStoredEnvironmentSnapshot();
+        if ($snapshot !== false && isset($snapshot[self::HTACCESS_RESULTS_KEY]) &&
+            is_array($snapshot[self::HTACCESS_RESULTS_KEY])) {
+            return $snapshot[self::HTACCESS_RESULTS_KEY];
+        }
+        if (is_array($config) && isset($config['base-htaccess-on-these-capability-tests']) &&
+            is_array($config['base-htaccess-on-these-capability-tests'])) {
+            return $config['base-htaccess-on-these-capability-tests'];
+        }
+        return false;
     }
 
     /**

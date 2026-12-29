@@ -50,7 +50,7 @@ class EwwwTools
                     $c['working'] = false;
                 }
 
-                //$successfulWrite = Config::saveConfigurationFileAndWodOptions($config);
+                //$successfulWrite = Config::saveConfigurationAndWodOptions($config);
                 $successfulWrite = FileHelper::saveJSONOptions($configDir . '/config.json', $config);
                 return $successfulWrite;
             }
@@ -84,7 +84,7 @@ class EwwwTools
                  //unset($wodOptions['webp-convert']['convert']['converters'][$i]);
                  array_splice($wodOptions['webp-convert']['convert']['converters'], $i, 1);
 
-                 //$successfulWrite = Config::saveConfigurationFileAndWodOptions($config);
+                 //$successfulWrite = Config::saveConfigurationAndWodOptions($config);
                  $successfulWrite = FileHelper::saveJSONOptions($configDir . '/wod-options.json', $wodOptions);
                  return $successfulWrite;
              }

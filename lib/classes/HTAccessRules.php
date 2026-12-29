@@ -945,22 +945,23 @@ class HTAccessRules
         ];
         $config = array_merge($defaults, $config);
 
-        if (!isset($config['base-htaccess-on-these-capability-tests'])) {
-            $config['base-htaccess-on-these-capability-tests'] = Config::runAndStoreCapabilityTests($config);
+        $capTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        if ($capTests === false) {
+            $capTests = Config::runCapabilityTests();
         }
         // We currently accept that the following capability tests might not
         // have been run (we did not want to force recreation of .htaccess because of these)
         // - "modHeaderWorking"
         // - "canRunTestScriptInWOD"
         // - "canRunTestScriptInWOD2"
-        if (!isset($config['base-htaccess-on-these-capability-tests']['modHeaderWorking'])) {
-            $config['base-htaccess-on-these-capability-tests']['modHeaderWorking'] = HTAccessCapabilityTestRunner::modHeaderWorking();
+        if (!isset($capTests['modHeaderWorking'])) {
+            $capTests['modHeaderWorking'] = HTAccessCapabilityTestRunner::modHeaderWorking();
         }
-        if (!isset($config['base-htaccess-on-these-capability-tests']['canRunTestScriptInWOD'])) {
-            $config['base-htaccess-on-these-capability-tests']['canRunTestScriptInWOD'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD();
+        if (!isset($capTests['canRunTestScriptInWOD'])) {
+            $capTests['canRunTestScriptInWOD'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD();
         }
-        if (!isset($config['base-htaccess-on-these-capability-tests']['canRunTestScriptInWOD2'])) {
-            $config['base-htaccess-on-these-capability-tests']['canRunTestScriptInWOD2'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD2();
+        if (!isset($capTests['canRunTestScriptInWOD2'])) {
+            $capTests['canRunTestScriptInWOD2'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD2();
         }
 
         self::$config = $config;
@@ -971,8 +972,6 @@ class HTAccessRules
         } else {
             self::$alterHtmlEnabled = true;
         }
-
-        $capTests = self::$config['base-htaccess-on-these-capability-tests'];
 
         self::$docRootString = '%{DOCUMENT_ROOT}';
         if (defined('WEBPEXPRESS_DOCUMENT_ROOT_IN_HTACCESS')) {
@@ -1092,9 +1091,9 @@ class HTAccessRules
     // https://stackoverflow.com/questions/34124819/mod-rewrite-set-custom-header-through-htaccess
     /**
      *
-     *  PS: $config has a property "base-htaccess-on-these-capability-tests", which will be used.
-     *  make sure that this is up-to-date before calling this method.
-     *  It is updated with $config->runAndStoreCapabilityTests()
+     *  PS: The capability test results stored in the environment snapshot
+     *  (or, for legacy configs, the config's old top-level property) are
+     *  used. Make sure they are up-to-date before calling this method.
      */
     public static function generateHTAccessRulesFromConfigObj($config, $htaccessDir = 'index', $dirContainsSourceImages = true, $dirContainsWebPImages = true)
     {

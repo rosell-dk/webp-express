@@ -53,10 +53,11 @@ class ConfigToDatabaseMigrator
 
         $databaseConfig = Config::loadConfigFromDatabase();
         if ($databaseConfig !== false) {
-            // Already migrated. Still extract a snapshot that a
-            // previous version of this migrator stored inside the
-            // config, so the separation (#684) converges idempotently.
-            if (!self::extractSnapshotToOption($databaseConfig)) {
+            // Already migrated. Still extract a snapshot or capability test
+            // results that a previous version of this migrator/plugin stored
+            // inside the config, so the separation (#684) converges
+            // idempotently.
+            if (!self::extractConfigStateToOptions($databaseConfig)) {
                 return false;
             }
             return Config::saveConfigToDatabase($databaseConfig);
@@ -76,36 +77,81 @@ class ConfigToDatabaseMigrator
             return false;
         }
         $config = self::moveLegacySnapshotKeysToEnvironmentGroup($config);
-        $snapshotExtracted = self::extractSnapshotToOption($config);
+        $snapshotExtracted = self::extractConfigStateToOptions($config);
         $configSaved = Config::saveConfigToDatabase($config);
         return $configSaved && $snapshotExtracted;
     }
 
     /**
-     * Move the environment snapshot out of the given config into its
-     * dedicated site option (#684), preserving the stored values
-     * verbatim (moved, not re-stamped - drift detection must keep
-     * comparing against when the files were actually written).
-     * No-op when the config carries no snapshot.
+     * Move environment state out of the given config into the dedicated
+     * environment snapshot site option (#684), preserving the stored values
+     * verbatim (moved, not re-stamped - drift detection must keep comparing
+     * against when the files were actually written): the legacy
+     * "environment-when-config-was-saved" group, the legacy
+     * "paths-used-in-htaccess" set (flattened into the snapshot's
+     * "wod-url-path" and existing "image-roots") and the legacy capability
+     * test results ("base-htaccess-on-these-capability-tests"). No-op when
+     * the config carries none of them and the stored snapshot is already in
+     * the current shape.
      *
-     * The snapshot group is only removed from the config after the
-     * site-option write succeeded, so a failed write never loses it.
+     * Existing snapshot fields not present in the config are preserved, so
+     * extracting one piece never drops another. The legacy placements are
+     * only removed from the config after the site-option write succeeded, so
+     * a failed write never loses them.
      *
-     * @param  array  $config   Taken by reference; the snapshot group
-     *                          is removed from it when present and saved
+     * @param  array  $config   Taken by reference; extracted entries are
+     *                          removed from it when present and saved
      *
-     * @return boolean  True when there was no snapshot or it was saved
+     * @return boolean  True when there was nothing to extract or it was saved
      */
-    private static function extractSnapshotToOption(&$config)
+    public static function extractConfigStateToOptions(&$config)
     {
-        if (!isset($config['environment-when-config-was-saved']) || !is_array($config['environment-when-config-was-saved']) || count($config['environment-when-config-was-saved']) === 0) {
+        $config = self::moveLegacySnapshotKeysToEnvironmentGroup($config);
+        $hasSnapshot = (
+            isset($config['environment-when-config-was-saved']) &&
+            is_array($config['environment-when-config-was-saved']) &&
+            count($config['environment-when-config-was-saved']) > 0
+        );
+        $hasCapabilityTestsKey = array_key_exists('base-htaccess-on-these-capability-tests', $config);
+        $hasCapabilityTests = (
+            $hasCapabilityTestsKey &&
+            is_array($config['base-htaccess-on-these-capability-tests'])
+        );
+        $existing = EnvironmentCheck::getStoredEnvironmentSnapshot();
+        $existingNeedsNormalization = (
+            $existing !== false &&
+            array_key_exists('paths-used-in-htaccess', $existing)
+        );
+        if (!$hasSnapshot && !$hasCapabilityTests && !$existingNeedsNormalization) {
+            // Drop a malformed legacy value as well, so the key never stays
+            // in the stored configuration.
+            if ($hasCapabilityTestsKey) {
+                unset($config['base-htaccess-on-these-capability-tests']);
+            }
             return true;
         }
-        $snapshot = $config['environment-when-config-was-saved'];
+
+        // Merge with any already-stored snapshot, so extracting one piece
+        // never drops another (e.g. a retry after a partially completed
+        // previous run, or capability results already stored by a save).
+        $snapshot = ($existing === false) ? [] : $existing;
+        if ($existingNeedsNormalization) {
+            $snapshot = self::flattenPathsUsedInEnvironmentGroup($snapshot);
+        }
+        if ($hasSnapshot) {
+            $snapshot = array_merge($snapshot, $config['environment-when-config-was-saved']);
+        }
+        if ($hasCapabilityTests) {
+            $snapshot[EnvironmentCheck::HTACCESS_RESULTS_KEY] = $config['base-htaccess-on-these-capability-tests'];
+        }
+
         if (!EnvironmentCheck::saveEnvironmentSnapshot($snapshot)) {
             return false;
         }
-        unset($config['environment-when-config-was-saved']);
+        if ($hasSnapshot) {
+            unset($config['environment-when-config-was-saved']);
+        }
+        unset($config['base-htaccess-on-these-capability-tests']);
         return true;
     }
 
@@ -140,10 +186,38 @@ class ConfigToDatabaseMigrator
     }
 
     /**
+     * Flatten a legacy "paths-used-in-htaccess" entry inside an environment
+     * snapshot/group into the flat snapshot shape (#684): "wod-url-path"
+     * becomes a top-level snapshot entry and the image roots already live
+     * there as "image-roots". Existing flat values win. Idempotent.
+     *
+     * @param  array  $group
+     * @return array
+     */
+    private static function flattenPathsUsedInEnvironmentGroup($group)
+    {
+        if (!is_array($group) || !array_key_exists('paths-used-in-htaccess', $group)) {
+            return $group;
+        }
+        $paths = $group['paths-used-in-htaccess'];
+        if (is_array($paths)) {
+            if (!isset($group['wod-url-path']) && isset($paths['wod-url-path'])) {
+                $group['wod-url-path'] = $paths['wod-url-path'];
+            }
+            if (!isset($group['image-roots']) && isset($paths['image-roots']) && is_array($paths['image-roots'])) {
+                $group['image-roots'] = $paths['image-roots'];
+            }
+        }
+        unset($group['paths-used-in-htaccess']);
+        return $group;
+    }
+
+    /**
      * Move the legacy top-level snapshot entries ("document-root" and
      * "paths-used-in-htaccess") into the
      * "environment-when-config-was-saved" group, where they belong next
-     * to the other save-time environment values (#665).
+     * to the other save-time environment values (#665), flattening the
+     * legacy paths set into "wod-url-path" + "image-roots" (#684).
      *
      * The values are moved, not re-stamped: the stored snapshots must
      * keep describing the actual last save, so that the platform-change
@@ -161,18 +235,37 @@ class ConfigToDatabaseMigrator
         if (!is_array($config)) {
             return $config;
         }
-        foreach (['document-root', 'paths-used-in-htaccess'] as $key) {
-            if (!array_key_exists($key, $config)) {
-                continue;
-            }
-            if (!isset($config['environment-when-config-was-saved']) || !is_array($config['environment-when-config-was-saved'])) {
-                $config['environment-when-config-was-saved'] = [];
-            }
-            if (!isset($config['environment-when-config-was-saved'][$key])) {
-                $config['environment-when-config-was-saved'][$key] = $config[$key];
-            }
-            unset($config[$key]);
+        $hasTopDocumentRoot = array_key_exists('document-root', $config);
+        $hasTopPaths = array_key_exists('paths-used-in-htaccess', $config);
+        $groupIsArray = (
+            isset($config['environment-when-config-was-saved']) &&
+            is_array($config['environment-when-config-was-saved'])
+        );
+        $groupHasPaths = (
+            $groupIsArray &&
+            array_key_exists('paths-used-in-htaccess', $config['environment-when-config-was-saved'])
+        );
+        if (!$hasTopDocumentRoot && !$hasTopPaths && !$groupHasPaths) {
+            return $config;
         }
+        if (!$groupIsArray) {
+            $config['environment-when-config-was-saved'] = [];
+        }
+        if ($hasTopDocumentRoot) {
+            if (!isset($config['environment-when-config-was-saved']['document-root'])) {
+                $config['environment-when-config-was-saved']['document-root'] = $config['document-root'];
+            }
+            unset($config['document-root']);
+        }
+        if ($hasTopPaths) {
+            if (!$groupHasPaths) {
+                $config['environment-when-config-was-saved']['paths-used-in-htaccess'] = $config['paths-used-in-htaccess'];
+            }
+            unset($config['paths-used-in-htaccess']);
+        }
+        $config['environment-when-config-was-saved'] = self::flattenPathsUsedInEnvironmentGroup(
+            $config['environment-when-config-was-saved']
+        );
         return $config;
     }
 }

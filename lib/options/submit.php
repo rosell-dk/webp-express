@@ -695,15 +695,12 @@ if ($sanitized['operation-mode'] != $sanitized['change-operation-mode']) {
     }
 }
 
-// If we are going to save .htaccess, run and store capability tests first
-// (we should only store results when .htaccess is updated as well)
-if ($sanitized['force'] || HTAccessRules::doesRewriteRulesNeedUpdate($config)) {
-    Config::runAndStoreCapabilityTests($config);
-}
-
-// PS: The environment snapshot (its own site option since #684) is
-// stamped by Config::saveConfigurationFile() (on every save, including
-// the ones made by migrations and the platform-change recovery - #659).
+// PS: The environment snapshot - including the .htaccess capability test
+// results since #684 - is its own site option, stamped by
+// Config::saveConfiguration() (on every save, including the ones made
+// by migrations and the platform-change recovery - #659). The capability
+// tests are run and stored by Config::saveConfigurationAndHTAccess() when
+// the rewrite rules need updating.
 
 // SAVE!
 // -----

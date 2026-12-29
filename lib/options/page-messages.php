@@ -5,6 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 use \WebPExpress\HTAccessCapabilityTestRunner;
 use \WebPExpress\Config;
 use \WebPExpress\ConvertersHelper;
+use \WebPExpress\EnvironmentCheck;
 use \WebPExpress\DismissableMessages;
 use \WebPExpress\FileHelper;
 use \WebPExpress\HTAccess;
@@ -27,7 +28,10 @@ if (!(State::getState('configured', false))) {
 
 }
 
-$storedCapTests = $config['base-htaccess-on-these-capability-tests'];
+$storedCapTests = EnvironmentCheck::getStoredHtaccessResults($config);
+if ($storedCapTests === false) {
+    $storedCapTests = [];
+}
 
 /*
 if (HTAccessCapabilityTestRunner::modRewriteWorking()) {
