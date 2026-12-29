@@ -44,15 +44,13 @@ class MigrationRegenerator
     public static function requestRegeneration()
     {
         self::$regenerationRequested = true;
-        if (function_exists('get_site_option') && function_exists('update_site_option')) {
-            $pending = get_site_option(self::PENDING_OPTION, false);
-            if (!is_array($pending) || !empty($pending['failed'])) {
-                // A fresh request supersedes a failed one: retry afresh
-                update_site_option(self::PENDING_OPTION, [
-                    'requested-at' => time(),
-                    'attempts' => 0,
-                ]);
-            }
+        if (function_exists('update_site_option')) {
+            // A fresh request always supersedes any pending/failed one:
+            // retry afresh on a later request, never in this one.
+            update_site_option(self::PENDING_OPTION, [
+                'requested-at' => time(),
+                'attempts' => 0,
+            ]);
         }
         if (function_exists('wp_schedule_single_event')) {
             wp_schedule_single_event(time() + 1, 'webp_express_task_regenerate_config_and_htaccess');
@@ -92,15 +90,21 @@ class MigrationRegenerator
 
     /**
      * Execute a pending regeneration, when due. Called on admin_init
-     * (after the migration runner) by AdminInit. "Due" means the flag
-     * predates this request's second - the request that ran the
-     * migration never regenerates - and the site is not mid-install
-     * or mid-update (WP_INSTALLING / .maintenance).
+     * (after the migration runner) by AdminInit. "Due" means this
+     * request did not itself request regeneration, the flag predates
+     * this request's second - the request that ran the migration never
+     * regenerates - and the site is not mid-install or mid-update
+     * (WP_INSTALLING / .maintenance).
      *
      * @return boolean  Whether a regeneration was performed successfully
      */
     public static function runPendingRegenerationIfDue()
     {
+        if (self::isRegenerationRequested()) {
+            // The request that requested regeneration (the migration
+            // request) must never also perform it.
+            return false;
+        }
         $pending = self::getPendingRegeneration();
         if ($pending === false) {
             return false;

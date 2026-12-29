@@ -106,6 +106,49 @@ namespace WebPExpressTests {
         }
 
         /**
+         * A fresh regeneration request replaces stale metadata from an
+         * earlier attempts/failed entry, so the new request gets a full
+         * attempt budget and a fresh same-request window.
+         *
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testRequestRegenerationRefreshesStalePendingMetadata()
+        {
+            $GLOBALS['we_test_site_options'][MigrationRegenerator::PENDING_OPTION] = [
+                'requested-at' => time() - 3600,
+                'attempts' => 2,
+                'failed' => true,
+            ];
+
+            MigrationRegenerator::requestRegeneration();
+
+            $pending = MigrationRegenerator::getPendingRegeneration();
+            $this->assertSame(0, $pending['attempts']);
+            $this->assertFalse(!empty($pending['failed']));
+            $this->assertGreaterThanOrEqual(time() - 1, $pending['requested-at']);
+        }
+
+        /**
+         * Even if the stored timestamp is old (e.g. the clock ticked
+         * across a second boundary or other admin_init callbacks ran),
+         * the request that just requested regeneration must not perform
+         * it in the same PHP request.
+         *
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testPendingRegenerationIsNotDueInTheRequestingProcess()
+        {
+            MigrationRegenerator::requestRegeneration();
+            $GLOBALS['we_test_site_options'][MigrationRegenerator::PENDING_OPTION]['requested-at'] = time() - 100;
+
+            $this->assertFalse(MigrationRegenerator::runPendingRegenerationIfDue());
+            $pending = MigrationRegenerator::getPendingRegeneration();
+            $this->assertSame(0, $pending['attempts']);
+        }
+
+        /**
          * The catch clauses must resolve to the global \Exception and
          * \Throwable, not WebPExpress\Exception / WebPExpress\Throwable
          * (#683 review). An exception during regeneration is contained
