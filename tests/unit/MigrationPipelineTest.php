@@ -40,6 +40,42 @@ namespace {
             return true;
         }
     }
+    if (!function_exists('delete_option')) {
+        function delete_option($option)
+        {
+            unset($GLOBALS['we_test_options'][$option]);
+            return true;
+        }
+    }
+    if (!function_exists('wp_mkdir_p')) {
+        function wp_mkdir_p($dir)
+        {
+            return @mkdir($dir, 0777, true) || is_dir($dir);
+        }
+    }
+    if (!function_exists('trailingslashit')) {
+        function trailingslashit($string)
+        {
+            return rtrim($string, '/\\') . '/';
+        }
+    }
+    if (!function_exists('wp_upload_dir')) {
+        function wp_upload_dir($time = null, $create_dir = true)
+        {
+            $blogId = isset($GLOBALS['we_test_blog_id']) ? $GLOBALS['we_test_blog_id'] : 1;
+            $contentDir = defined('WP_CONTENT_DIR') ? WP_CONTENT_DIR : sys_get_temp_dir();
+            $basedir = $contentDir . '/uploads';
+            $baseurl = 'http://example.com/wp-content/uploads';
+            if ($blogId != 1) {
+                $basedir .= '/sites/' . $blogId;
+                $baseurl .= '/sites/' . $blogId;
+            }
+            return [
+                'basedir' => $basedir,
+                'baseurl' => $baseurl,
+            ];
+        }
+    }
 }
 
 namespace WebPExpressTests {
@@ -277,6 +313,71 @@ namespace WebPExpressTests {
             $this->assertFalse($complete);
             $this->assertTrue($ctx->needsWodOptionsRegeneration);
             $this->assertNotFalse(MigrationRegenerator::getPendingRegeneration());
+        }
+
+        public function testPostPersistActionsAreQueuedUntilRunAndRunOnce()
+        {
+            $ctx = new MigrationContext([]);
+            $runs = 0;
+            $ctx->afterPersist(function () use (&$runs) {
+                $runs++;
+            });
+
+            $this->assertSame(0, $runs);
+            $ctx->runPostPersistActions();
+            $this->assertSame(1, $runs);
+            $ctx->runPostPersistActions();
+            $this->assertSame(1, $runs);
+        }
+
+        public function testMigrate1DefersLegacyCleanupUntilAfterPersist()
+        {
+            $base = rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/we-migrate1-' . uniqid();
+            define('WP_CONTENT_DIR', $base . '/wp-content');
+            $GLOBALS['we_test_site_options'] = [];
+            $GLOBALS['we_test_options'] = [
+                'webp_express_converters' => json_encode([['converter' => 'cwebp', 'id' => 'cwebp']]),
+                'webp_express_failure_response' => 'original',
+                'webp-express-configured' => true,
+            ];
+
+            $ctx = new MigrationContext(false);
+            (new \WebPExpress\Migrations\Steps\Migrate1())->up($ctx);
+
+            $this->assertFalse($ctx->abortRequested);
+            $this->assertIsArray($ctx->config);
+            // Source options must still exist until the config is persisted.
+            $this->assertArrayHasKey('webp_express_converters', $GLOBALS['we_test_options']);
+            $this->assertArrayHasKey('webp-express-configured', $GLOBALS['we_test_options']);
+
+            $this->assertTrue($ctx->saveConfig());
+            $ctx->runPostPersistActions();
+
+            $this->assertArrayNotHasKey('webp_express_converters', $GLOBALS['we_test_options']);
+            $this->assertArrayNotHasKey('webp-express-configured', $GLOBALS['we_test_options']);
+
+            \WebPExpress\FileHelper::rrmdir($base);
+        }
+
+        public function testMigrate1FolderFailureIsQueuedThroughContext()
+        {
+            $blocker = rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/we-migrate1-blocker-' . uniqid();
+            file_put_contents($blocker, 'x');
+            define('WP_CONTENT_DIR', $blocker . '/wp-content');
+            $GLOBALS['we_test_site_options'] = [];
+            $GLOBALS['we_test_options'] = [];
+
+            $ctx = new MigrationContext(false);
+            (new \WebPExpress\Migrations\Steps\Migrate1())->up($ctx);
+            $ctx->flushMessages();
+
+            $this->assertTrue($ctx->abortRequested);
+            $messages = \WebPExpress\State::getState('pendingMessages', []);
+            $this->assertCount(1, $messages);
+            $this->assertSame('error', $messages[0]['level']);
+            $this->assertStringContainsString('create a directory "webp-express"', $messages[0]['message']);
+
+            @unlink($blocker);
         }
     }
 }

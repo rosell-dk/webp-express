@@ -2,8 +2,6 @@
 
 namespace WebPExpress\Migrations\Steps;
 
-use \WebPExpress\Config;
-use \WebPExpress\Messenger;
 use \WebPExpress\Migrations\MigrationContext;
 use \WebPExpress\Migrations\MigrationStep;
 use \WebPExpress\Option;
@@ -17,7 +15,7 @@ class Migrate1 implements MigrationStep
 {
     public function up(MigrationContext $ctx)
     {
-        if (!$this->createFolders()) {
+        if (!$this->createFolders($ctx)) {
             $ctx->abort();
             return;
         }
@@ -26,18 +24,24 @@ class Migrate1 implements MigrationStep
             $ctx->abort();
             return;
         }
-        $this->deleteOldOptions();
-        $this->deleteOldWebPImages();
 
         $ctx->config = $config;
         // The wod-options file is created from the new config
         $ctx->requestWodOptionsRegeneration();
+
+        // Do not remove the legacy options or old images until the runner
+        // has persisted the new config: if the write fails, a retry must
+        // still find the source values.
+        $ctx->afterPersist(function () {
+            $this->deleteOldOptions();
+            $this->deleteOldWebPImages();
+        });
     }
 
-    private function createFolders()
+    private function createFolders(MigrationContext $ctx)
     {
         if (!Paths::createContentDirIfMissing()) {
-            Messenger::printMessage(
+            $ctx->addMessage(
                 'error',
                 'For migration to 0.5.0, WebP Express needs to create a directory "webp-express" under your wp-content folder, but does not have permission to do so.<br>' .
                     'Please create the folder manually, or change the file permissions of your wp-content folder.'
@@ -45,7 +49,7 @@ class Migrate1 implements MigrationStep
             return false;
         }
         if (!Paths::createConfigDirIfMissing()) {
-            Messenger::printMessage(
+            $ctx->addMessage(
                 'error',
                 'For migration to 0.5.0, WebP Express needs to create a directory "webp-express/config" under your wp-content folder, but does not have permission to do so.<br>' .
                     'Please create the folder manually, or change the file permissions.'
@@ -53,7 +57,7 @@ class Migrate1 implements MigrationStep
             return false;
         }
         if (!Paths::createCacheDirIfMissing()) {
-            Messenger::printMessage(
+            $ctx->addMessage(
                 'error',
                 'For migration to 0.5.0, WebP Express needs to create a directory "webp-express/webp-images" under your wp-content folder, but does not have permission to do so.<br>' .
                     'Please create the folder manually, or change the file permissions.'

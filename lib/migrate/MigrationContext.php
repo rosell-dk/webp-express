@@ -39,6 +39,9 @@ class MigrationContext
     /** @var array  Queued dismissable global message ids */
     private $dismissableGlobalMessageIds = [];
 
+    /** @var array  Callables run only after a successful config persist */
+    private $postPersistActions = [];
+
     /** @var boolean  Set by steps whose changes affect the .htaccess rules */
     public $needsHtaccessRegeneration = false;
 
@@ -122,6 +125,30 @@ class MigrationContext
             return;
         }
         $this->config = Config::fix($this->config, false, true);
+    }
+
+    /**
+     * Queue an action to run only after the config has been persisted
+     * successfully (e.g. deleting legacy options that a step consumed).
+     */
+    public function afterPersist($action)
+    {
+        if (is_callable($action)) {
+            $this->postPersistActions[] = $action;
+        }
+    }
+
+    /**
+     * Run and clear the queued post-persist actions. Called by the
+     * runner only after saveConfig() succeeded.
+     */
+    public function runPostPersistActions()
+    {
+        $actions = $this->postPersistActions;
+        $this->postPersistActions = [];
+        foreach ($actions as $action) {
+            call_user_func($action, $this);
+        }
     }
 
     /**

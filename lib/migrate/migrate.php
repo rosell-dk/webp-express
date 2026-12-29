@@ -112,6 +112,10 @@ if (!(State::getState('configured', false))) {
             break;
         }
 
+        // Cleanup actions (such as deleting the legacy 0.x options that
+        // Migrate1 consumed) run only now that the new config is stored.
+        $ctx->runPostPersistActions();
+
         $nextStepNumber = (isset($step->skipTo) ? intval($step->skipTo) : $stepNumber) + 1;
         Option::updateOption('webp-express-migration-version', strval($nextStepNumber - 1));
         $stepNumber = $nextStepNumber;
