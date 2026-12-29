@@ -73,6 +73,39 @@ namespace {
             return true;
         }
     }
+    if (!function_exists('wp_upload_dir')) {
+        function wp_upload_dir($time = null, $create_dir = true)
+        {
+            return [
+                'basedir' => WP_CONTENT_DIR . '/uploads',
+                'baseurl' => 'http://example.com/wp-content/uploads',
+            ];
+        }
+    }
+    if (!function_exists('untrailingslashit')) {
+        function untrailingslashit($string)
+        {
+            return rtrim($string, '/\\');
+        }
+    }
+    if (!function_exists('content_url')) {
+        function content_url($path = '')
+        {
+            return 'http://example.com/wp-content' . $path;
+        }
+    }
+    if (!function_exists('plugins_url')) {
+        function plugins_url($path = '', $plugin = '')
+        {
+            return 'http://example.com/wp-content/plugins/webp-express' . $path;
+        }
+    }
+    if (!function_exists('home_url')) {
+        function home_url($path = '')
+        {
+            return 'http://example.com' . $path;
+        }
+    }
 }
 
 namespace WebPExpressTests {
@@ -395,6 +428,58 @@ namespace WebPExpressTests {
                 '0.25.10/failed-renaming-config-file',
                 \WebPExpress\State::getState('dismissableGlobalMessageIds', [])
             );
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testSaveConfigurationFileRollsBackConfigWhenSnapshotSaveFails()
+        {
+            $this->setUpFixtures();
+            if (!defined('ABSPATH')) {
+                define('ABSPATH', dirname(WP_CONTENT_DIR) . '/');
+            }
+            if (!defined('WP_PLUGIN_DIR')) {
+                define('WP_PLUGIN_DIR', WP_CONTENT_DIR . '/plugins');
+            }
+            if (!defined('WEBPEXPRESS_PLUGIN')) {
+                define('WEBPEXPRESS_PLUGIN', WP_PLUGIN_DIR . '/webp-express/webp-express.php');
+            }
+
+            $previous = ['operation-mode' => 'cdn-friendly', 'marker' => 'old'];
+            $GLOBALS['we_test_site_options']['webp-express-config'] = $previous;
+            $config = Config::fix(false, false, true);
+            $config['marker'] = 'new';
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-environment-snapshot';
+
+            $this->assertFalse(Config::saveConfigurationFile($config));
+            $this->assertSame($previous, $GLOBALS['we_test_site_options']['webp-express-config']);
+            $this->assertArrayNotHasKey('webp-express-environment-snapshot', $GLOBALS['we_test_site_options']);
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testSaveConfigurationFileRemovesFirstConfigWhenSnapshotSaveFails()
+        {
+            $this->setUpFixtures();
+            if (!defined('ABSPATH')) {
+                define('ABSPATH', dirname(WP_CONTENT_DIR) . '/');
+            }
+            if (!defined('WP_PLUGIN_DIR')) {
+                define('WP_PLUGIN_DIR', WP_CONTENT_DIR . '/plugins');
+            }
+            if (!defined('WEBPEXPRESS_PLUGIN')) {
+                define('WEBPEXPRESS_PLUGIN', WP_PLUGIN_DIR . '/webp-express/webp-express.php');
+            }
+
+            $config = Config::fix(false, false, true);
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-environment-snapshot';
+
+            $this->assertFalse(Config::saveConfigurationFile($config));
+            $this->assertArrayNotHasKey('webp-express-config', $GLOBALS['we_test_site_options']);
         }
     }
 }

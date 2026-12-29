@@ -542,9 +542,19 @@ class Config
         // no longer written: the migration copies it into the database
         // once (see ConfigToDatabaseMigrator), and a later migration
         // removes the dormant file.
+        $previousConfig = self::loadConfigFromDatabase();
         $success = self::saveConfigToDatabase($config);
-        if ($success) {
-            $success = EnvironmentCheck::saveEnvironmentSnapshot($environment);
+        if ($success && !EnvironmentCheck::saveEnvironmentSnapshot($environment)) {
+            // Do not leave the new config active without the matching
+            // environment snapshot (the rules are only regenerated after
+            // this returns true): roll the config back so config and
+            // snapshot stay consistent, and report the failure (#683).
+            if ($previousConfig !== false) {
+                self::saveConfigToDatabase($previousConfig);
+            } elseif (function_exists('delete_site_option')) {
+                delete_site_option('webp-express-config');
+            }
+            $success = false;
         }
         if ($success) {
             State::setState('configured', true);
@@ -855,8 +865,9 @@ class Config
         // regeneration request, whichever path (next admin request or
         // the cron backstop) performed it (#683).
         $failed = (is_array($result) && empty($result['saved-both-config']));
-        if (!$failed && function_exists('delete_site_option')) {
-            delete_site_option('webp-express-regeneration-pending');
+        if (!$failed) {
+            require_once dirname(__DIR__) . '/migrate/MigrationRegenerator.php';
+            MigrationRegenerator::clearPendingRegeneration();
         }
         return $result;
     }

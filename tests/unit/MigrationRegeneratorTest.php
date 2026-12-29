@@ -149,6 +149,32 @@ namespace WebPExpressTests {
         }
 
         /**
+         * The regeneration success path goes through the single pending
+         * flag owner, clearing both the option and the failure notice
+         * queue (#683).
+         *
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testCompletedRegenerationClearsPendingFlagAndFailureNotice()
+        {
+            define('WP_CONTENT_DIR', rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/we-regen-' . uniqid());
+            $GLOBALS['we_test_site_options'][MigrationRegenerator::PENDING_OPTION] = [
+                'requested-at' => time() - 100,
+                'attempts' => 3,
+                'failed' => true,
+            ];
+            State::setState('dismissableGlobalMessageIds', [MigrationRegenerator::FAILED_MESSAGE_ID]);
+
+            // No stored config: regeneration completes without doing work
+            // and must still clear the fulfilled pending request.
+            \WebPExpress\Config::regenerateConfigAndHtaccessFiles();
+
+            $this->assertFalse(MigrationRegenerator::getPendingRegeneration());
+            $this->assertSame([], State::getState('dismissableGlobalMessageIds', []));
+        }
+
+        /**
          * The catch clauses must resolve to the global \Exception and
          * \Throwable, not WebPExpress\Exception / WebPExpress\Throwable
          * (#683 review). An exception during regeneration is contained
