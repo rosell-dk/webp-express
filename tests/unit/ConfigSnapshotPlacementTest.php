@@ -4,14 +4,18 @@ namespace WebPExpressTests;
 
 use PHPUnit\Framework\TestCase;
 use WebPExpress\Config;
+use WebPExpress\ConfigToDatabaseMigrator;
+
+require_once __DIR__ . '/../../lib/migrate/ConfigToDatabaseMigrator.php';
 
 /**
  * #665: the save-time snapshot entries in config.json -
  * "document-root" and "paths-used-in-htaccess" - belong inside the
- * "environment-when-config-was-saved" group. Migration 21 physically
- * moves the legacy top-level values there (preserving the save-time
- * values, so drift detection keeps working across the update), and the
- * readers tolerate both placements until every config has been moved.
+ * "environment-when-config-was-saved" group. The config-to-database
+ * migration moves the legacy top-level values there in memory
+ * (preserving the save-time values, so drift detection keeps working
+ * across the update), and the readers tolerate both placements until
+ * every config has been moved.
  *
  * Both helpers are pure array transforms, so these tests need no WordPress.
  */
@@ -72,7 +76,7 @@ class ConfigSnapshotPlacementTest extends TestCase
     }
 
     // ------------------------------------------------------------------
-    //  moveLegacySnapshotKeysToEnvironmentGroup() - migration 21
+    //  moveLegacySnapshotKeysToEnvironmentGroup() - ConfigToDatabaseMigrator (#683)
     // ------------------------------------------------------------------
 
     public function testMoveRelocatesBothLegacyKeysIntoTheGroup()
@@ -87,7 +91,7 @@ class ConfigSnapshotPlacementTest extends TestCase
             'paths-used-in-htaccess' => $this->storedPaths(),
         ];
 
-        $moved = Config::moveLegacySnapshotKeysToEnvironmentGroup($config);
+        $moved = ConfigToDatabaseMigrator::moveLegacySnapshotKeysToEnvironmentGroup($config);
 
         $this->assertArrayNotHasKey('document-root', $moved);
         $this->assertArrayNotHasKey('paths-used-in-htaccess', $moved);
@@ -111,7 +115,7 @@ class ConfigSnapshotPlacementTest extends TestCase
             'document-root' => '/var/www/site',
         ];
 
-        $moved = Config::moveLegacySnapshotKeysToEnvironmentGroup($config);
+        $moved = ConfigToDatabaseMigrator::moveLegacySnapshotKeysToEnvironmentGroup($config);
 
         $this->assertSame('/var/www/site', $moved['environment-when-config-was-saved']['document-root']);
         $this->assertArrayNotHasKey('document-root', $moved);
@@ -128,7 +132,7 @@ class ConfigSnapshotPlacementTest extends TestCase
             'paths-used-in-htaccess' => ['wod-url-path' => 'legacy/wod.php'],
         ];
 
-        $moved = Config::moveLegacySnapshotKeysToEnvironmentGroup($config);
+        $moved = ConfigToDatabaseMigrator::moveLegacySnapshotKeysToEnvironmentGroup($config);
 
         $this->assertArrayNotHasKey('document-root', $moved);
         $this->assertArrayNotHasKey('paths-used-in-htaccess', $moved);
@@ -143,7 +147,7 @@ class ConfigSnapshotPlacementTest extends TestCase
             'paths-used-in-htaccess' => $this->storedPaths(),
         ];
 
-        $moved = Config::moveLegacySnapshotKeysToEnvironmentGroup($config);
+        $moved = ConfigToDatabaseMigrator::moveLegacySnapshotKeysToEnvironmentGroup($config);
 
         $this->assertSame('/var/www/site', $moved['environment-when-config-was-saved']['document-root']);
         $this->assertSame($this->storedPaths(), $moved['environment-when-config-was-saved']['paths-used-in-htaccess']);
@@ -159,13 +163,13 @@ class ConfigSnapshotPlacementTest extends TestCase
             ],
         ];
 
-        $this->assertEquals($config, Config::moveLegacySnapshotKeysToEnvironmentGroup($config));
+        $this->assertEquals($config, ConfigToDatabaseMigrator::moveLegacySnapshotKeysToEnvironmentGroup($config));
     }
 
     public function testMoveIsANoOpWhenThereIsNothingToMove()
     {
         $config = ['operation-mode' => 'cdn-friendly'];
 
-        $this->assertEquals($config, Config::moveLegacySnapshotKeysToEnvironmentGroup($config));
+        $this->assertEquals($config, ConfigToDatabaseMigrator::moveLegacySnapshotKeysToEnvironmentGroup($config));
     }
 }

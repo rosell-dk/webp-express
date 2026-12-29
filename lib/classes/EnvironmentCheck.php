@@ -28,11 +28,15 @@ use \WebPExpress\Paths;
 class EnvironmentCheck
 {
     /**
-     * The current environment, in the shape of the
-     * "environment-when-config-was-saved" config group.
+     * The current environment snapshot.
      *
-     * Stamped into the config by Config::saveConfigurationFile() on every
-     * save, so that drift can be detected later.
+     * The snapshot describes the environment as it was when the
+     * generated files (.htaccess rules, wod-options) were last written.
+     * Config::saveConfigurationFile() stamps it on every save (the
+     * single funnel through which both are regenerated), so that drift
+     * can be detected later. It is machine state, not a user setting,
+     * so since #684 it lives in its own site option rather than inside
+     * the main configuration.
      *
      * @return  array
      */
@@ -47,23 +51,61 @@ class EnvironmentCheck
     }
 
     /**
-     * The stored environment group, read tolerantly: configs saved before
-     * the document-root entry was moved into the group may carry it at the
-     * config top level (see #665).
+     * Persist the environment snapshot to its dedicated site option
+     * (#684). An unchanged value counts as success: update_site_option()
+     * returns false in that case, which is not a failure.
      *
-     * @param  array  $config   Loaded config
+     * @param  array  $snapshot
      *
-     * @return  array|false   False if the config has no environment snapshot at all
+     * @return boolean
+     */
+    public static function saveEnvironmentSnapshot($snapshot) {
+        $existing = get_site_option('webp-express-environment-snapshot', false);
+        if (is_array($existing) && ($existing == $snapshot)) {
+            return true;
+        }
+        return (update_site_option('webp-express-environment-snapshot', $snapshot) !== false);
+    }
+
+    /**
+     * The stored environment snapshot from its dedicated site option
+     * (#684), or false when none has been stored yet.
+     *
+     * @return  array|false
+     */
+    public static function getStoredEnvironmentSnapshot() {
+        if (!function_exists('get_site_option')) {
+            return false;
+        }
+        $snapshot = get_site_option('webp-express-environment-snapshot', false);
+        return is_array($snapshot) ? $snapshot : false;
+    }
+
+    /**
+     * The stored environment snapshot, read tolerantly.
+     *
+     * Primary store is the dedicated site option (#684). For backwards
+     * compatibility a snapshot carried by the given config is honoured
+     * too: inside the "environment-when-config-was-saved" group, or at
+     * the config top level for the entries that used to live there
+     * (#665) - configs the migration has not reached yet, and fabricated
+     * configs in tests.
+     *
+     * @param  array|null  $config   Loaded config (optional)
+     *
+     * @return  array|false   False if there is no snapshot at all
      *                       (it predates the feature - nothing to compare)
      */
-    public static function getStoredSnapshot($config) {
-        if (!isset($config['environment-when-config-was-saved']) || !is_array($config['environment-when-config-was-saved'])) {
+    public static function getStoredSnapshot($config = null) {
+        $stored = self::getStoredEnvironmentSnapshot();
+        if ($stored !== false) {
+            return $stored;
+        }
+        if (!is_array($config) || !isset($config['environment-when-config-was-saved']) || !is_array($config['environment-when-config-was-saved'])) {
             return false;
         }
         $stored = $config['environment-when-config-was-saved'];
         if (!isset($stored['document-root']) && isset($config['document-root'])) {
-            // Legacy top-level placement (#665): migration 21 moves
-            // these into the group; tolerate configs it has not reached yet.
             $stored['document-root'] = $config['document-root'];
         }
         return $stored;

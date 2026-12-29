@@ -701,9 +701,9 @@ if ($sanitized['force'] || HTAccessRules::doesRewriteRulesNeedUpdate($config)) {
     Config::runAndStoreCapabilityTests($config);
 }
 
-// PS: The "environment-when-config-was-saved" group is stamped by
-// Config::saveConfigurationFile() (on every save, including the ones made
-// by migrations and the platform-change recovery - #659).
+// PS: The environment snapshot (its own site option since #684) is
+// stamped by Config::saveConfigurationFile() (on every save, including
+// the ones made by migrations and the platform-change recovery - #659).
 
 // SAVE!
 // -----

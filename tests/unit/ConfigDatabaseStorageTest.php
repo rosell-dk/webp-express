@@ -75,7 +75,10 @@ namespace WebPExpressTests {
 
     use PHPUnit\Framework\TestCase;
     use WebPExpress\Config;
+    use WebPExpress\ConfigToDatabaseMigrator;
     use WebPExpress\Paths;
+
+    require_once __DIR__ . '/../../lib/migrate/ConfigToDatabaseMigrator.php';
 
     class ConfigDatabaseStorageTest extends TestCase
     {
@@ -124,7 +127,7 @@ namespace WebPExpressTests {
         public function testLoadConfigFallsBackToLegacyFileWhenDatabaseIsEmpty()
         {
             // The transition window (#283): configs written by older
-            // versions, before migration 22 has copied them, must still load.
+            // versions, before the migration has copied them, must still load.
             $this->setUpFixtures();
             $this->writeLegacyConfigFile(['marker' => 'file', 'operation-mode' => 'cdn-friendly']);
 
@@ -209,6 +212,128 @@ namespace WebPExpressTests {
             $this->assertTrue(Config::hasStoredConfig());
             // The legacy-named gate follows the same semantics
             $this->assertTrue(Config::isConfigFileThere());
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testEnsureConfigMigratedToDatabaseCopiesTheLegacyFileVerbatim()
+        {
+            // #683: the copy runs before the numbered migrations, with
+            // the legacy snapshot placements normalized in memory.
+            $this->setUpFixtures();
+            $this->writeLegacyConfigFile([
+                'operation-mode' => 'cdn-friendly',
+                'document-root' => '/var/www/site',
+                'paths-used-in-htaccess' => ['wod-url-path' => 'wod.php'],
+            ]);
+
+            $this->assertTrue(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
+
+            $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
+            $this->assertSame('cdn-friendly', $stored['operation-mode']);
+            $this->assertArrayNotHasKey('document-root', $stored);
+            $this->assertArrayNotHasKey('paths-used-in-htaccess', $stored);
+            // #684: the snapshot is machine state and lives in its own
+            // option now, values preserved verbatim (not re-stamped)
+            $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
+            $snapshot = $GLOBALS['we_test_site_options']['webp-express-environment-snapshot'];
+            $this->assertSame('/var/www/site', $snapshot['document-root']);
+            $this->assertSame(['wod-url-path' => 'wod.php'], $snapshot['paths-used-in-htaccess']);
+            // The legacy file is left in place (downgrade fallback)
+            $this->assertFileExists(Paths::getConfigFileName());
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testEnsureConfigMigratedToDatabaseIsANoOpWhenTheDatabaseAlreadyHasAConfig()
+        {
+            $this->setUpFixtures();
+            $GLOBALS['we_test_site_options']['webp-express-config'] = ['marker' => 'database'];
+            $this->writeLegacyConfigFile(['marker' => 'file']);
+
+            $writesBefore = $GLOBALS['we_test_site_option_writes'];
+            $this->assertTrue(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
+            $this->assertSame(['marker' => 'database'], $GLOBALS['we_test_site_options']['webp-express-config']);
+            $this->assertSame($writesBefore, $GLOBALS['we_test_site_option_writes']);
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testEnsureConfigMigratedToDatabaseReadsThePredictableLegacyFilename()
+        {
+            // #683: a pre-CVE-2025-11379 install only has config.json.
+            // It is read directly - no rename to a randomized name first.
+            $this->setUpFixtures();
+            file_put_contents(Paths::getOldConfigFileName(), json_encode(['operation-mode' => 'cdn-friendly']));
+
+            $this->assertTrue(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
+            $this->assertSame('cdn-friendly', $GLOBALS['we_test_site_options']['webp-express-config']['operation-mode']);
+            // Neither renamed away nor deleted: dormant downgrade fallback
+            $this->assertFileExists(Paths::getOldConfigFileName());
+            $this->assertFileDoesNotExist(Paths::getConfigFileName());
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testMigrateWodOptionsFileIfNeededRenamesThePredictableLegacyFilename()
+        {
+            // #683: unlike the config file, wod-options stays live under
+            // its randomized name, so the rename (and removal of the
+            // predictable leftover) is kept.
+            $this->setUpFixtures();
+            file_put_contents(Paths::getOldWodOptionsFileName(), json_encode(['marker' => 'wod']));
+
+            $this->assertTrue(ConfigToDatabaseMigrator::migrateWodOptionsFileIfNeeded());
+            $this->assertFileDoesNotExist(Paths::getOldWodOptionsFileName());
+            $this->assertFileExists(Paths::getWodOptionsFileName());
+            $this->assertSame(['marker' => 'wod'], json_decode(file_get_contents(Paths::getWodOptionsFileName()), true));
+
+            // Idempotent: a second run has nothing to do
+            $this->assertTrue(ConfigToDatabaseMigrator::migrateWodOptionsFileIfNeeded());
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testLoadConfigAndWodOptionsFallBackToPredictableLegacyFilenames()
+        {
+            // The pre-migration window: reads must find the predictable
+            // names without mutating anything.
+            $this->setUpFixtures();
+            file_put_contents(Paths::getOldConfigFileName(), json_encode(['marker' => 'old-config']));
+            file_put_contents(Paths::getOldWodOptionsFileName(), json_encode(['marker' => 'old-wod']));
+
+            $this->assertSame('old-config', Config::loadConfig()['marker']);
+            $this->assertSame('old-wod', Config::loadWodOptions()['marker']);
+            $this->assertFileExists(Paths::getOldConfigFileName());
+            $this->assertFileExists(Paths::getOldWodOptionsFileName());
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testEnsureConfigMigratedToDatabaseWithoutAnyConfigReturnsFalse()
+        {
+            // E.g. a pre-configuration install, where migrate1 has yet
+            // to create the config.
+            $this->setUpFixtures();
+
+            $this->assertFalse(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
+            $this->assertFalse(isset($GLOBALS['we_test_site_options']['webp-express-config']));
         }
     }
 }

@@ -159,16 +159,16 @@ class CacheMover
      * [cache root]/doc-root/[that rel-path].
      *
      * @param  array  $newConfig   destination-structure: image-roots
-     * @param  array  $oldConfig   destination-structure: doc-root; carries
-     *                             "environment-when-config-was-saved"
+     * @param  array  $oldConfig   destination-structure: doc-root
      *
      * @return  array  [$numFilesMoved, $numFilesFailedMoving]
      */
     public static function moveFromDocRootLayout($newConfig, $oldConfig) {
+        $storedSnapshot = EnvironmentCheck::getStoredSnapshot($oldConfig);
         if (
-            !isset($oldConfig['environment-when-config-was-saved']) ||
-            !isset($oldConfig['environment-when-config-was-saved']['image-roots']) ||
-            !is_array($oldConfig['environment-when-config-was-saved']['image-roots'])
+            $storedSnapshot === false ||
+            !isset($storedSnapshot['image-roots']) ||
+            !is_array($storedSnapshot['image-roots'])
         ) {
             // The config predates the environment snapshot - the doc-root
             // cache folders cannot be located. The old files are left where
@@ -179,7 +179,7 @@ class CacheMover
             );
             return [0, 0];
         }
-        $storedDefs = $oldConfig['environment-when-config-was-saved']['image-roots'];
+        $storedDefs = $storedSnapshot['image-roots'];
 
         $numFilesMovedTotal = 0;
         $numFilesFailedMovingTotal = 0;

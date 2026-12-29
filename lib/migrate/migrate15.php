@@ -7,6 +7,8 @@ use \WebPExpress\Messenger;
 use \WebPExpress\Option;
 use \WebPExpress\Paths;
 
+require_once __DIR__ . '/ConfigToDatabaseMigrator.php';
+
 function webpexpress_migrate15() {
 
     // Update migrate version right away to minimize risk of running the update twice in a multithreaded environment
@@ -14,7 +16,10 @@ function webpexpress_migrate15() {
 
     Paths::createIndexPHPInConfigDirIfMissing();
 
-    $configMigrateSuccess = Config::checkAndMigrateConfigIfNeeded();
+    // The config file itself is migrated to the database by the runner
+    // (see ConfigToDatabaseMigrator); what remains here is the
+    // wod-options rename, which keeps its randomized name.
+    $configMigrateSuccess = ConfigToDatabaseMigrator::migrateWodOptionsFileIfNeeded();
     if ($configMigrateSuccess) {
         $config = Config::loadConfigAndFix(false);    // false means we do not need the check if quality detection is supported
         if (($config['enable-redirection-to-webp-realizer']) || ($config['enable-redirection-to-converter'])) {

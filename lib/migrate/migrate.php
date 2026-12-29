@@ -30,7 +30,26 @@ if (!(State::getState('configured', false))) {
     Option::updateOption('webp-express-migration-version', WEBPEXPRESS_MIGRATION_VERSION);
 } else {
 
-    for ($x = intval(Option::getOption('webp-express-migration-version', 0)); $x < WEBPEXPRESS_MIGRATION_VERSION; $x++) {
+    $storedMigrationVersion = intval(Option::getOption('webp-express-migration-version', 0));
+
+    if ($storedMigrationVersion > WEBPEXPRESS_MIGRATION_VERSION) {
+        // Development installs that ran a since-renumbered migration
+        // (#683): clamp, so we do not re-include this file on every load.
+        Option::updateOption('webp-express-migration-version', WEBPEXPRESS_MIGRATION_VERSION);
+        $storedMigrationVersion = WEBPEXPRESS_MIGRATION_VERSION;
+    }
+
+    if ($storedMigrationVersion < WEBPEXPRESS_MIGRATION_VERSION) {
+        // #683: migrate the config to the database before any numbered
+        // migration runs, so every config-touching step - regardless of
+        // the version upgrading from - works on the database copy.
+        // No-op when there is no legacy config file yet (migrate1
+        // creates the config, through the save funnel, in the database).
+        require_once __DIR__ . '/ConfigToDatabaseMigrator.php';
+        \WebPExpress\ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase();
+    }
+
+    for ($x = $storedMigrationVersion; $x < WEBPEXPRESS_MIGRATION_VERSION; $x++) {
         if (intval(Option::getOption('webp-express-migration-version', 0)) == $x) {
             // run migration X+1, which upgrades from X to X+1
             // It must take care of updating the "webp-express-migration-version" option to X+1, - if successful.

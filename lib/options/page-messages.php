@@ -348,7 +348,7 @@ if (Config::hasStoredConfig()) {
                 'The following have changed:<br>';
 
             // Tolerant reader (#665): inside the environment snapshot
-            // group since migration 21, at the top level in older configs.
+            // group since the config-to-database migration, at the top level in older configs.
             $storedPathsUsed = Config::getStoredPathsUsedInHtaccess($config2);
             foreach ((is_array($storedPathsUsed) ? $storedPathsUsed : []) as $prop => $value) {
                 if (isset($pathsGoingToBeUsedInHtaccess[$prop])) {

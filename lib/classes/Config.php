@@ -8,87 +8,6 @@ class Config
 
 
     /**
-     * Migrate old predictable config files to randomized names (CVE-2025-11379 fix)
-     * This should be called during plugin upgrade or early on admin load
-     */
-    public static function migrateConfigFiles()
-    {
-        $oldConfigFile = Paths::getOldConfigFileName();
-        $newConfigFile = Paths::getConfigFileName();
-        $oldWodFile = Paths::getOldWodOptionsFileName();
-        $newWodFile = Paths::getWodOptionsFileName();
-
-        $migrated = false;
-
-        // Migrate config.json if it exists and new one doesn't
-        if (file_exists($oldConfigFile) && !file_exists($newConfigFile)) {
-            if (@rename($oldConfigFile, $newConfigFile)) {
-                $migrated = true;
-            } elseif (@copy($oldConfigFile, $newConfigFile)) {
-                @unlink($oldConfigFile);
-                $migrated = true;
-            }
-        }
-
-        // Migrate wod-options.json if it exists and new one doesn't
-        if (file_exists($oldWodFile) && !file_exists($newWodFile)) {
-            if (@rename($oldWodFile, $newWodFile)) {
-                $migrated = true;
-            } elseif (@copy($oldWodFile, $newWodFile)) {
-                @unlink($oldWodFile);
-                $migrated = true;
-            }
-        }
-
-        // Clean up any remaining old files (in case new files already existed)
-        if (file_exists($oldConfigFile) && file_exists($newConfigFile)) {
-            @unlink($oldConfigFile);
-        }
-        if (file_exists($oldWodFile) && file_exists($newWodFile)) {
-            @unlink($oldWodFile);
-        }
-
-        return $migrated;
-    }
-
-    /**
-     * Check and perform config file migration if needed (CVE-2025-11379 fix)
-     * This is called early on admin load to ensure migration happens even if options page is never visited
-     *
-     * @return boolean true if its either already migrated or it was migratede successfully or there is no need for migration (in case one starts from newer WebP Express version). false if migration fails
-     */
-    public static function checkAndMigrateConfigIfNeeded()
-    {
-        // Only run once per request to avoid performance impact
-        static $checked = false;
-        if ($checked) {
-            return true;
-        }
-        $checked = true;
-
-        // Check if migration flag is set to avoid checking filesystem on every request
-        if (Option::getOption('webp-express-config-migrated-cve-2025-11379', false)) {
-            return true;
-        }
-
-        // Check if old files exist
-        $oldConfigFile = Paths::getOldConfigFileName();
-        $oldWodFile = Paths::getOldWodOptionsFileName();
-
-        if (file_exists($oldConfigFile) || file_exists($oldWodFile)) {
-            if (self::migrateConfigFiles()) {
-                Option::updateOption('webp-express-config-migrated-cve-2025-11379', true, true);
-                return true;
-            }
-            return false;
-        } else {
-            // No old files found, mark as migrated to avoid future checks
-            Option::updateOption('webp-express-config-migrated-cve-2025-11379', true, true);
-            return true;
-        }
-    }
-
-    /**
      *  @return  array|false   Returns the stored config if there is one and it can be read. Otherwise it returns false
      */
     public static function loadConfig()
@@ -99,15 +18,18 @@ class Config
             return $config;
         }
 
-        // Legacy fallback: configs written by older versions to the
-        // (randomized) config file - including the window between
-        // updating the plugin and migration 22 having copied the config
-        // into the database (front-end requests run before the
-        // admin-side migration).
-        // Attempt migration before loading config
-        self::checkAndMigrateConfigIfNeeded();
-
-        return FileHelper::loadJSONOptions(Paths::getConfigFileName());
+        // Legacy fallback: configs written by older versions to a config
+        // file - including the window between updating the plugin and
+        // the migration having copied the config into the database
+        // (front-end requests run before the admin-side migration), and
+        // pre-CVE-2025-11379 installs that only have the predictable
+        // filename. Read-only: renaming files is migration business
+        // (see lib/migrate/), never something a read should mutate.
+        $config = FileHelper::loadJSONOptions(Paths::getConfigFileName());
+        if ($config === false) {
+            $config = FileHelper::loadJSONOptions(Paths::getOldConfigFileName());
+        }
+        return $config;
     }
 
     /**
@@ -154,7 +76,8 @@ class Config
         if (self::loadConfigFromDatabase() !== false) {
             return true;
         }
-        return FileHelper::fileExists(Paths::getConfigFileName());
+        return FileHelper::fileExists(Paths::getConfigFileName())
+            || FileHelper::fileExists(Paths::getOldConfigFileName());
     }
 
     public static function getDefaultConfig($skipQualityAuto = false) {
@@ -238,14 +161,10 @@ class Config
                     ]
                     */
                 ]
-            ],
-
-            'environment-when-config-was-saved' => [
-                'doc-root-available' => null, // null means unavailable
-                'doc-root-resolvable' => null,
-                'doc-root-usable-for-structuring' => null,
-                'image-roots' => null,
             ]
+            // Note: the environment snapshot is not part of the config
+            // defaults - since #684 it is machine state stored in its
+            // own site option (see EnvironmentCheck).
         ];
     }
 
@@ -326,8 +245,6 @@ class Config
             // (note that this will not remove old unused properties, if some key should become obsolete)
             $config['alter-html'] = array_replace_recursive($defaultConfig['alter-html'], $config['alter-html']);
 
-            // Make sure new defaults below "environment-when-config-was-saved" are added into the existing array
-            $config['environment-when-config-was-saved'] = array_replace_recursive($defaultConfig['environment-when-config-was-saved'], $config['environment-when-config-was-saved']);
         }
 
         if (!isset($config['base-htaccess-on-these-capability-tests'])) {
@@ -550,14 +467,21 @@ class Config
 
     public static function loadWodOptions()
     {
-        return FileHelper::loadJSONOptions(Paths::getWodOptionsFileName());
+        $options = FileHelper::loadJSONOptions(Paths::getWodOptionsFileName());
+        if ($options === false) {
+            // Pre-CVE-2025-11379 window (see loadConfig()): the
+            // migration renames this file, but a read before it ran
+            // should still find the predictable legacy name.
+            $options = FileHelper::loadJSONOptions(Paths::getOldWodOptionsFileName());
+        }
+        return $options;
     }
 
     /**
      * The "paths-used-in-htaccess" set stored in the config: the paths the
      * .htaccess rules embedded when the config was last saved.
      *
-     * Tolerant reader (#665): since migration 21 the set lives
+     * Tolerant reader (#665): since the config-to-database migration the set lives
      * inside the "environment-when-config-was-saved" group; older configs
      * carry it at the config top level. The group placement wins when both
      * are present.
@@ -568,6 +492,11 @@ class Config
      */
     public static function getStoredPathsUsedInHtaccess($config)
     {
+        // Primary store: the dedicated environment snapshot option (#684)
+        $snapshot = EnvironmentCheck::getStoredEnvironmentSnapshot();
+        if ($snapshot !== false && isset($snapshot['paths-used-in-htaccess']) && is_array($snapshot['paths-used-in-htaccess'])) {
+            return $snapshot['paths-used-in-htaccess'];
+        }
         if (!is_array($config)) {
             return false;
         }
@@ -582,69 +511,37 @@ class Config
     }
 
     /**
-     * Move the legacy top-level snapshot entries ("document-root" and
-     * "paths-used-in-htaccess", #665) into the
-     * "environment-when-config-was-saved" group.
-     *
-     * Pure array transform, used by migration 21: the values are moved,
-     * not re-stamped, so the drift check keeps comparing against the
-     * actual last-save environment across the update. When the group
-     * already carries an entry (a non-null one), it wins and the legacy
-     * top-level entry is dropped. Idempotent, and a no-op when the config
-     * is already in the new placement.
-     *
-     * @param  array  $config   Loaded config (raw, as stored)
-     *
-     * @return array   The config with the legacy placements eliminated
-     */
-    public static function moveLegacySnapshotKeysToEnvironmentGroup($config)
-    {
-        if (!is_array($config)) {
-            return $config;
-        }
-        foreach (['document-root', 'paths-used-in-htaccess'] as $key) {
-            if (!array_key_exists($key, $config)) {
-                continue;
-            }
-            if (!isset($config['environment-when-config-was-saved']) || !is_array($config['environment-when-config-was-saved'])) {
-                $config['environment-when-config-was-saved'] = [];
-            }
-            if (!isset($config['environment-when-config-was-saved'][$key])) {
-                $config['environment-when-config-was-saved'][$key] = $config[$key];
-            }
-            unset($config[$key]);
-        }
-        return $config;
-    }
-
-    /**
      * Save configuration file.
      */
     public static function saveConfigurationFile($config)
     {
-        // The legacy top-level snapshot placements (#665) are never
-        // written anymore. Unset them here, so a loaded old config does
+        // The environment snapshot is machine state, not a setting
+        // (#684): it is no longer stored inside the configuration.
+        // Unset every legacy placement here, so a loaded old config does
         // not carry them along stale on every save.
         unset($config['document-root']);
         unset($config['paths-used-in-htaccess']);
+        unset($config['environment-when-config-was-saved']);
 
-        // Stamp the save-time environment snapshot, so that drift can be
-        // detected later (#659). This is the single place it is written -
-        // the environment comparison and the regeneration recovery both
-        // rely on it reflecting the config's actual save time. The set of
-        // paths the generated rules embed is part of that snapshot
-        // (#665: it used to live at the config top level).
+        // Stamp the environment snapshot (including the set of paths the
+        // generated rules embed, #665) so that drift can be detected
+        // later (#659). This is the single place it is written - the
+        // environment comparison and the regeneration recovery both
+        // rely on it reflecting when the generated files were written.
         $environment = EnvironmentCheck::getEnvironmentSnapshot();
         $environment['paths-used-in-htaccess'] = [
             'wod-url-path' => Paths::getWodUrlPath(),
             'image-roots' => Paths::getImageRootsDef(),
         ];
-        $config['environment-when-config-was-saved'] = $environment;
 
         // Persist to the database (#283). The legacy config file is
-        // no longer written: migration 22 copies it into the database
-        // once, and a 0.27.0 migration removes the dormant file.
+        // no longer written: the migration copies it into the database
+        // once (see ConfigToDatabaseMigrator), and a later migration
+        // removes the dormant file.
         $success = self::saveConfigToDatabase($config);
+        if ($success) {
+            $success = EnvironmentCheck::saveEnvironmentSnapshot($environment);
+        }
         if ($success) {
             State::setState('configured', true);
             // No alter-html mirrors to update anymore (#668): the front-end
@@ -961,8 +858,8 @@ class Config
      * - autoloaded options (such as alter html options)
      * - .htaccess files - but only if needed due to configuration changes
      *
-     * The saved config gets a fresh "environment-when-config-was-saved"
-     * snapshot (it is stamped by the save funnel), so a regeneration also
+     * The environment snapshot gets a fresh stamp (by the save funnel,
+     * into its own site option since #684), so a regeneration also
      * resolves drift (#659).
      *
      * @return  array|void   The result of Config::saveConfigurationAndHTAccess(), or nothing
