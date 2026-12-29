@@ -161,9 +161,9 @@ class MigrationRegenerator
         try {
             $result = Config::regenerateConfigAndHtaccessFiles();
             $failed = (is_array($result) && empty($result['saved-both-config']));
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             $failed = true;
-        } catch (Throwable $e) {
+        } catch (\Throwable $e) {
             // PHP 7+ errors (TypeError etc). On PHP 5.6 this catch
             // simply never matches - the syntax parses there too.
             $failed = true;
