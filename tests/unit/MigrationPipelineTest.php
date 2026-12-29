@@ -379,5 +379,42 @@ namespace WebPExpressTests {
 
             @unlink($blocker);
         }
+
+        public function testClampedFutureMigrationVersionStillConvergesConfigAndSnapshot()
+        {
+            $base = rtrim(str_replace('\\', '/', sys_get_temp_dir()), '/') . '/we-clamp-' . uniqid();
+            define('WP_CONTENT_DIR', $base . '/wp-content');
+            $configDir = WP_CONTENT_DIR . '/webp-express/config';
+            mkdir($configDir, 0777, true);
+
+            $GLOBALS['we_test_site_options'] = [
+                'webp-express-config-hash' => 'testhash',
+            ];
+            $GLOBALS['we_test_options'] = [];
+            \WebPExpress\State::setState('configured', true);
+            $GLOBALS['we_test_options']['webp-express-migration-version'] = '21';
+            file_put_contents($configDir . '/config.testhash.json', json_encode([
+                'operation-mode' => 'cdn-friendly',
+                'environment-when-config-was-saved' => [
+                    'document-root' => '/var/www/site',
+                ],
+            ]));
+
+            if (!defined('WEBPEXPRESS_MIGRATION_VERSION')) {
+                define('WEBPEXPRESS_MIGRATION_VERSION', '19');
+            }
+            require dirname(__DIR__, 2) . '/lib/migrate/migrate.php';
+
+            $this->assertSame('19', $GLOBALS['we_test_options']['webp-express-migration-version']);
+            $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
+            $this->assertSame('cdn-friendly', $stored['operation-mode']);
+            $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
+            $this->assertSame(
+                ['document-root' => '/var/www/site'],
+                $GLOBALS['we_test_site_options']['webp-express-environment-snapshot']
+            );
+
+            \WebPExpress\FileHelper::rrmdir($base);
+        }
     }
 }

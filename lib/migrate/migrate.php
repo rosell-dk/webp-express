@@ -36,20 +36,24 @@ if (!(State::getState('configured', false))) {
 } else {
 
     $storedMigrationVersion = intval(Option::getOption('webp-express-migration-version', 0));
+    $clampedFromNewerVersion = false;
 
     if ($storedMigrationVersion > WEBPEXPRESS_MIGRATION_VERSION) {
         // Development installs that ran a since-renumbered migration
         // (#683): clamp, so we do not re-include this file on every load.
         Option::updateOption('webp-express-migration-version', WEBPEXPRESS_MIGRATION_VERSION);
         $storedMigrationVersion = WEBPEXPRESS_MIGRATION_VERSION;
+        $clampedFromNewerVersion = true;
     }
 
-    if ($storedMigrationVersion < WEBPEXPRESS_MIGRATION_VERSION) {
+    if ($storedMigrationVersion < WEBPEXPRESS_MIGRATION_VERSION || $clampedFromNewerVersion) {
         // #683: migrate the config to the database before any numbered
         // migration runs, so every config-touching step - regardless of
         // the version upgrading from - works on the database copy.
         // No-op when there is no legacy config file yet (migrate1
         // creates the config, through the pipeline persist, in the database).
+        // Also run for clamped development installs, so their file-based
+        // config (and any embedded environment snapshot) still converges.
         require_once __DIR__ . '/ConfigToDatabaseMigrator.php';
         \WebPExpress\Migrations\ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase();
     }
