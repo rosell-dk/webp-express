@@ -82,6 +82,30 @@ namespace {
             return defined('ABSPATH') ? ABSPATH : sys_get_temp_dir();
         }
     }
+    if (!function_exists('untrailingslashit')) {
+        function untrailingslashit($string)
+        {
+            return rtrim($string, '/\\');
+        }
+    }
+    if (!function_exists('content_url')) {
+        function content_url($path = '')
+        {
+            return 'http://example.com/wp-content' . $path;
+        }
+    }
+    if (!function_exists('plugins_url')) {
+        function plugins_url($path = '', $plugin = '')
+        {
+            return 'http://example.com/wp-content/plugins/webp-express' . $path;
+        }
+    }
+    if (!function_exists('home_url')) {
+        function home_url($path = '')
+        {
+            return 'http://example.com' . $path;
+        }
+    }
     if (!function_exists('wp_schedule_single_event')) {
         function wp_schedule_single_event($timestamp, $hook)
         {
@@ -598,6 +622,16 @@ namespace WebPExpressTests {
             $GLOBALS['we_test_options'] = [];
             \WebPExpress\State::setState('configured', true);
             $GLOBALS['we_test_options']['webp-express-migration-version'] = '17';
+            $capabilityTests = [
+                'modRewriteWorking' => true,
+                'passThroughEnvWorking' => true,
+            ];
+            $legacyPaths = [
+                'wod-url-path' => 'wp-content/plugins/webp-express/wod/webp-on-demand.php',
+                'image-roots' => [
+                    ['id' => 'uploads', 'rel-path' => 'wp-content/uploads'],
+                ],
+            ];
             file_put_contents($configDir . '/config.testhash.json', json_encode([
                 'operation-mode' => 'varied-image-responses',
                 'image-types' => 3,
@@ -605,6 +639,10 @@ namespace WebPExpressTests {
                 'converters' => [
                     ['converter' => 'gd', 'options' => ['skip-pngs' => false]],
                 ],
+                // Legacy placements normalized by the #684 migrator.
+                'base-htaccess-on-these-capability-tests' => $capabilityTests,
+                'document-root' => '/var/www/site',
+                'paths-used-in-htaccess' => $legacyPaths,
             ]));
 
             if (!defined('WEBPEXPRESS_MIGRATION_VERSION')) {
@@ -616,7 +654,31 @@ namespace WebPExpressTests {
             $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
             $this->assertIsArray($stored);
             $this->assertSame('varied-image-responses', $stored['operation-mode']);
+            // Machine state was moved out of the stored config.
+            $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
+            $this->assertArrayNotHasKey('document-root', $stored);
+            $this->assertArrayNotHasKey('paths-used-in-htaccess', $stored);
+            $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
+
+            $snapshot = $GLOBALS['we_test_site_options']['webp-express-environment-snapshot'];
+            $this->assertSame('/var/www/site', $snapshot['document-root']);
+            $this->assertSame($capabilityTests, $snapshot['htaccess-results']);
+            $this->assertSame($legacyPaths['wod-url-path'], $snapshot['wod-url-path']);
+            $this->assertSame($legacyPaths['image-roots'], $snapshot['image-roots']);
+            $this->assertArrayNotHasKey('paths-used-in-htaccess', $snapshot);
+
+            // With capability results known, the finalizer writes wod-options
+            // immediately (publishing the historical key for the scripts) and
+            // still defers .htaccess regeneration requested by Migrate19.
+            $wodFile = $configDir . '/wod-options.testhash.json';
+            $this->assertFileExists($wodFile);
+            $wodOptions = json_decode(file_get_contents($wodFile), true);
+            $this->assertSame(
+                $capabilityTests,
+                $wodOptions['wod']['base-htaccess-on-these-capability-tests']
+            );
             $this->assertArrayHasKey('webp-express-regeneration-pending', $GLOBALS['we_test_site_options']);
+
             $this->assertContains(
                 '0.26.0/gd-lossless',
                 \WebPExpress\State::getState('dismissableGlobalMessageIds', [])
