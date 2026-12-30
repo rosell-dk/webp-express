@@ -304,6 +304,38 @@ class EnvironmentCheck
         );
     }
 
+    /**
+     * Seconds to wait before retrying a failed recovery. A failed recovery
+     * leaves the drift (and the failing delivery) in place, so the next
+     * failed image request re-plants the platform-change flag; without a
+     * cooldown every page view would pay for a full regeneration attempt,
+     * capability probes included - a warm-server loop.
+     */
+    const RECOVERY_COOLDOWN = 3600;
+
+    /**
+     * Pure decision: is a recovery attempt cooling down after a recent
+     * failure? Only a failed event cools down; a successful one stamps a
+     * fresh snapshot, so there is no drift left to recover from anyway.
+     *
+     * @param  array|false  $lastEvent  The last platform-change event
+     * @param  integer|null $now        Injectable for tests; null uses time()
+     *
+     * @return boolean
+     */
+    public static function isRecoveryCoolingDown($lastEvent, $now = null) {
+        if (!is_array($lastEvent) || !isset($lastEvent['time']) || !is_numeric($lastEvent['time'])) {
+            return false;
+        }
+        if (!empty($lastEvent['recovered'])) {
+            return false;
+        }
+        if (is_null($now)) {
+            $now = time();
+        }
+        return (($now - $lastEvent['time']) < self::RECOVERY_COOLDOWN);
+    }
+
     public static function storePlatformChangeEvent($event) {
         return update_site_option('webp-express-platform-change-event', $event);
     }
@@ -349,8 +381,24 @@ class EnvironmentCheck
             return;
         }
 
+        // Cooldown after a failed attempt (#690 follow-up): the drift is
+        // still there, but retrying on every page view would keep the
+        // server busy with regeneration attempts (capability probes
+        // included) until an admin intervenes. The flag stays consumed;
+        // the daily cron (or the next attempt after the cooldown) retries.
+        if (self::isRecoveryCoolingDown(self::getPlatformChangeEvent())) {
+            return;
+        }
+
         $config = Config::fix($oldConfig, false);
         if ($config === false) {
+            // Record the failure too, so the cooldown above also covers
+            // this path instead of retrying it on every request.
+            self::storePlatformChangeEvent([
+                'time' => time(),
+                'changes' => $result['changes'],
+                'recovered' => false,
+            ]);
             return;
         }
 

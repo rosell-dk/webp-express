@@ -101,15 +101,20 @@ rewritten. `compareSnapshots()` never reads the results.
    `htaccessEnabled`/`modRewriteWorking`/`modHeadersLoaded` probes) in the
    self-test/system-info dump used for support.
 
-## Known wart: the warm-server loop (#690 analysis)
+## The warm-server loop, and its cooldown guard (#690 follow-up)
 
 When platform drift makes delivery fail, the standalone scripts plant the
 `platform-change` flag; the next WordPress request consumes it and runs
 `EnvironmentCheck::runCheckAndRecover()`, which force-regenerates
 everything — including re-running these probes. If the regeneration keeps
 failing, the old snapshot stays, delivery keeps failing, the flag gets
-re-planted, and the cycle repeats with **no attempt throttle or backoff**
-(today's protection is only that planting is idempotent while a flag sits
-unconsumed, and consumption happens before the attempt). A cooldown after
-a failed recovery attempt is a candidate fix, to be considered together
-with the periodic re-check in #691.
+re-planted, and the cycle would repeat on every page view.
+
+Guard: `EnvironmentCheck::isRecoveryCoolingDown()` — after a failed
+recovery attempt (recorded in the `webp-express-platform-change-event`
+option, including the `Config::fix()` failure path), further attempts are
+skipped for one hour (`RECOVERY_COOLDOWN`); the daily cron baseline still
+retries. This bounds the loop to at most one full regeneration attempt
+per hour instead of one per page view. Note the guard keys off the
+recorded event: a recovery that dies with an exception before recording
+one is not covered.

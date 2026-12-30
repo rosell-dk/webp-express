@@ -239,6 +239,43 @@ class EnvironmentCheckTest extends TestCase
     }
 
     // ------------------------------------------------------------------
+    //  The recovery cooldown (warm-server loop guard, #690 follow-up)
+    // ------------------------------------------------------------------
+
+    public function testRecoveryCoolsDownAfterRecentFailure()
+    {
+        $now = 1000000;
+        $event = ['time' => $now - 60, 'recovered' => false];
+
+        $this->assertTrue(EnvironmentCheck::isRecoveryCoolingDown($event, $now));
+    }
+
+    public function testRecoveryNotCoolingDownAfterOldFailure()
+    {
+        $now = 1000000;
+        $event = ['time' => $now - 3601, 'recovered' => false];
+
+        $this->assertFalse(EnvironmentCheck::isRecoveryCoolingDown($event, $now));
+    }
+
+    public function testRecoveryNotCoolingDownAfterSuccess()
+    {
+        $now = 1000000;
+        $event = ['time' => $now - 60, 'recovered' => true];
+
+        $this->assertFalse(EnvironmentCheck::isRecoveryCoolingDown($event, $now));
+    }
+
+    public function testRecoveryNotCoolingDownWithoutEvent()
+    {
+        $now = 1000000;
+
+        $this->assertFalse(EnvironmentCheck::isRecoveryCoolingDown(false, $now));
+        $this->assertFalse(EnvironmentCheck::isRecoveryCoolingDown([], $now));
+        $this->assertFalse(EnvironmentCheck::isRecoveryCoolingDown(['recovered' => false], $now));
+    }
+
+    // ------------------------------------------------------------------
     //  The recovery flag
     // ------------------------------------------------------------------
 
