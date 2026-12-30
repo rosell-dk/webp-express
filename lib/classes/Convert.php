@@ -140,15 +140,14 @@ class Convert
         );
 
 //error_log('looki:' . $source . $converter);
-        // If we are using stack converter, check if Ewww discovered invalid api key
+        // If ewww was in the stack and failed, flag it for WordPress-side
+        // counting/pausing (#687).
         //if (is_null($converter)) {
-            if (isset(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion)) {
-                // We got an invalid or exceeded api key (at least one).
-                //error_log('look:' . print_r(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion, true));
-                EwwwTools::markApiKeysAsNonFunctional(
-                    Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion,
-                    Paths::getWebPExpressContentDirAbs()
-                );
+            if (!empty(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion)) {
+                // ewww was in the stack and failed. The WordPress side
+                // counts consistent failures and pauses ewww (#687).
+                Flags::plant(Flags::EWWW_FAILED, Paths::getWebPExpressContentDirAbs());
+                Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion = null;
             }
         //}
 

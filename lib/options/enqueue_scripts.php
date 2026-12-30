@@ -52,7 +52,7 @@ if (!(isset($config['operation-mode']) && ($config['operation-mode'] == 'no-conv
 
     // Converters
     // ----------
-    wp_register_script('converters', plugins_url($jsDir . '/converters.js', __FILE__), ['sortable', 'daspopup', 'escapehtml'], $ver);
+    wp_register_script('converters', plugins_url($jsDir . '/converters.js', __FILE__), ['sortable', 'daspopup', 'escapehtml'], $ver . 'paused-patch');
 
     // PS: no escaping/sanitizing needed as json_encode always produces something safe
     webp_express_add_inline_script(

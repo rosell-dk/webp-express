@@ -103,6 +103,20 @@
 #converters li.deactivated a.activate-converter {
     color: #888;
 }
+#converters li.paused {
+    border-color: #dba617;
+    background-color: #fff8e5;
+}
+#converters li.paused:hover {
+    border-color: #996800;
+}
+#converters li.paused .paused-label {
+    display: block;
+    font-size: 10px;
+    font-style: italic;
+    color: #996800;
+    line-height: 1.2em;
+}
 #converters li.not-operational {
     border-style: dotted;
     border-color: #666;

@@ -83,15 +83,15 @@ class WodConfigLoader
      * anything is actually wrong, so a flag planted by a crafted request is
      * harmless - it costs one cheap comparison.
      *
-     * The flag is planted in the WebP Express content dir
-     * (wp-content/webp-express) - never inside the plugin dir, where security
-     * plugins would flag an unexpected file in their integrity checks. When
-     * the failure happened before the content dir was located (for example
-     * when the document root itself became unavailable), it is found by
-     * inspection instead (PathHelper::guessWebPExpressContentDir) - and when
-     * even that cannot safely establish it, the mission is abandoned: no file
-     * is written anywhere, and the daily platform-change check covers the
-     * recovery.
+     * The flag is an empty marker in the "flags" folder of the WebP Express
+     * content dir (wp-content/webp-express) - never inside the plugin dir,
+     * where security plugins would flag an unexpected file in their integrity
+     * checks. When the failure happened before the content dir was located
+     * (for example when the document root itself became unavailable), it is
+     * found by inspection instead (PathHelper::guessWebPExpressContentDir) -
+     * and when even that cannot safely establish it, the mission is abandoned:
+     * no file is written anywhere, and the daily platform-change check covers
+     * the recovery.
      *
      * The flag is only written when missing, so request storms cannot cause
      * write storms.
@@ -119,10 +119,7 @@ class WodConfigLoader
             // Abandon: the content dir could not be safely established
             return;
         }
-        $flagFile = rtrim($flagDir, '/\\') . '/platform-change.flag';
-        if (!@file_exists($flagFile)) {
-            @file_put_contents($flagFile, time());
-        }
+        Flags::plant(Flags::PLATFORM_CHANGE, $flagDir);
     }
 
     /**
@@ -372,21 +369,57 @@ class WodConfigLoader
 
         self::$options = json_decode($json, true);
         self::$wodOptions = self::$options['wod'];
+
+        // Respect temporarily paused converters (#687). The pause lives in
+        // the config-backed wod-options file, so this is evaluated per
+        // request and the converter comes back automatically when it expires.
+        if (isset(self::$options['webp-convert']['convert']['converters']) &&
+            is_array(self::$options['webp-convert']['convert']['converters'])) {
+            self::$options['webp-convert']['convert']['converters'] = ConvertersHelper::filterOutPaused(
+                self::$options['webp-convert']['convert']['converters']
+            );
+        }
     }
 
     /**
      *  Must be called after conversion.
+     *
+     *  Plant a marker flag when ewww was in the stack and failed. The
+     *  reason cannot be reliably inferred here (it could be an API key,
+     *  quota, a corrupt source image, ...); the WordPress side counts
+     *  consistent failures and pauses ewww (#687).
+     *
+     *  @return  boolean  True when an ewww failure was flagged.
      */
-    protected static function fixConfigIfEwwwDiscoveredNonFunctionalApiKeys()
+    protected static function flagEwwwFailureIfNeeded()
     {
-        if (isset(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion)) {
-            // We got an invalid or exceeded api key (at least one).
-            //error_log('look:' . print_r(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion, true));
-            EwwwTools::markApiKeysAsNonFunctional(
-                Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion,
-                self::$webExpressContentDirAbs
-            );
+        if (!empty(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion)) {
+            Flags::plant(Flags::EWWW_FAILED, self::$webExpressContentDirAbs);
+            Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion = null;
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     *  Must be called after conversion/serving.
+     *
+     *  When the destination is missing (or older than the source), no
+     *  conversion was produced. Plant a marker flag so the WordPress side
+     *  can diagnose whether a converter is broken or whether it was just
+     *  a per-image failure (#687).
+     */
+    protected static function flagConversionFailureIfNeeded($source, $destination)
+    {
+        $destinationIsUsable = @file_exists($destination);
+        if ($destinationIsUsable) {
+            $sourceTime = @filemtime($source);
+            $destinationTime = @filemtime($destination);
+            if (($sourceTime === false) || ($destinationTime === false) || ($destinationTime >= $sourceTime)) {
+                return;
+            }
         }
 
+        Flags::plant(Flags::CONVERSION_FAILURE, self::$webExpressContentDirAbs);
     }
 }

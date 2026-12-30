@@ -279,7 +279,10 @@ class WebPRealizer extends WodConfigLoader
             $wodOptions['destination-extension']
         );
 
-        self::fixConfigIfEwwwDiscoveredNonFunctionalApiKeys();
+        $ewwwFailureFlagged = self::flagEwwwFailureIfNeeded();
+        if (!$ewwwFailureFlagged) {
+            self::flagConversionFailureIfNeeded($source, $destination);
+        }
     }
 
     public static function processRequest() {

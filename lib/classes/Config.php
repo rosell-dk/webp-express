@@ -321,6 +321,15 @@ class Config
             $config['converters'] = ConvertersHelper::$defaultConverters;
         }
 
+        // Drop expired/invalid temporary pauses (#687)
+        foreach ($config['converters'] as &$converter) {
+            if (isset($converter['paused-until']) &&
+                (!is_numeric($converter['paused-until']) || ((int) $converter['paused-until'] <= time()))) {
+                unset($converter['paused-until']);
+            }
+        }
+        unset($converter);
+
 
         return $config;
     }

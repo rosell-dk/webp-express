@@ -437,58 +437,5 @@ class EnvironmentCheck
         // notice always reflects the latest event.
         DismissableGlobalMessages::addDismissableMessage('general/platform-change-detected');
     }
-
-    /**
-     * Hooked to "init" (runs on every WordPress request, front-end included
-     * - recovery must not rely on admin logins, #659).
-     *
-     * - Lazily schedules the daily platform-change check, so that existing
-     *   installations get it without a migration bump.
-     * - The flag lives in the WebP Express content dir (wp-content/webp-express)
-     *   - never inside the plugin dir, where security plugins would flag an
-     *   unexpected file in their integrity checks. The scripts that failed
-     *   before locating the content dir through the configuration plant it
-     *   there by inspection (PathHelper::guessWebPExpressContentDir) - or not
-     *   at all, when even that cannot safely establish the folder (moved
-     *   plugin dir). Whichever way it was planted, it is in this folder, so
-     *   one check here covers it (file_exists resolves symlinks, so the
-     *   possibly-resolved spelling the scripts used does not matter).
-     *   No flag planted: the daily overdue-fallback covers the recovery.
-     * - Fallback for the daily check: when the recurring event is more than
-     *   an hour overdue (which means the spawn is not working on this host),
-     *   run the check here too and reschedule, so the daily cadence is kept
-     *   without depending on the spawn.
-     * - The check itself decides whether anything is actually wrong, so a
-     *   flag planted by a crafted request is harmless (it only costs one
-     *   cheap comparison).
-     */
-    public static function maybeScheduleCheck() {
-        if (!function_exists('wp_next_scheduled')) {
-            return;
-        }
-        $next = wp_next_scheduled('webp_express_task_platform_change_check');
-        if ($next === false) {
-            wp_schedule_event(time(), 'daily', 'webp_express_task_platform_change_check');
-            $next = time();
-        }
-
-        $flagFile = Paths::getWebPExpressContentDirAbs() . '/platform-change.flag';
-        if (@file_exists($flagFile)) {
-            @unlink($flagFile);
-            self::runCheckAndRecover();
-            return;
-        }
-
-        // WP-Cron fallback: on hosts where the spawn does not work, the daily
-        // event stays overdue forever. Run the check here (cheap when nothing
-        // has changed) and reschedule, so the daily cadence is kept (#659).
-        // The grace period is generous: on hosts where the spawn works, the
-        // event fires within moments of becoming due, so this never kicks in.
-        if (is_numeric($next) && ($next < time() - 3600)) {
-            self::runCheckAndRecover();
-            wp_clear_scheduled_hook('webp_express_task_platform_change_check');
-            wp_schedule_event(time(), 'daily', 'webp_express_task_platform_change_check');
-        }
-    }
 }
 

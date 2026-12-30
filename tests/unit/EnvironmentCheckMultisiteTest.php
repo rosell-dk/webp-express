@@ -73,7 +73,7 @@ namespace WebPExpressTests {
             $source = $this->readRepoFile('lib/classes/EnvironmentCheck.php');
             $start = strpos($source, 'function runCheckAndRecover()');
             $this->assertNotFalse($start);
-            $end = strpos($source, 'function maybeScheduleCheck()', $start);
+            $end = strrpos($source, '}');
             $this->assertNotFalse($end);
             $method = substr($source, $start, $end - $start);
             $this->assertSame(false, strpos($method, 'is_multisite()'), 'runCheckAndRecover() must not skip multisite');
