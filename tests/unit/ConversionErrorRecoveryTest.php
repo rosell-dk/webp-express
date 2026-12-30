@@ -347,6 +347,12 @@ namespace WebPExpressTests {
             $this->assertTrue($outcome['result']['any-converter-passed']);
         }
 
+        public function testConverterProbeFailsClosedOnInvalidConfig()
+        {
+            $outcome = ConversionErrorRecovery::evaluateConverterProbe([], []);
+            $this->assertFalse($outcome['result']['any-converter-passed']);
+        }
+
         public function testConverterProbeReportsNoPassingConverterWhenAllActiveFail()
         {
             $config = [
@@ -779,6 +785,158 @@ namespace WebPExpressTests {
                     ConversionErrorRecovery::CONVERTER_FAILED_THRESHOLD,
                     $GLOBALS['we_test_site_options'][ConversionErrorRecovery::COUNTERS_OPTION][Flags::CONVERSION_FAILURE]['count']
                 );
+            } finally {
+                FileHelper::rrmdir($base);
+            }
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testSingleConversionFailureWithOnlyPausedEwwwDoesNotDisableDelivery()
+        {
+            list($base, $contentDir, $config) = $this->setupWpStubs();
+            $now = time();
+            foreach ($config['converters'] as &$converter) {
+                if ($converter['converter'] == 'ewww') {
+                    $converter['paused-until'] = $now + 3600;
+                } else {
+                    $converter['deactivated'] = true;
+                }
+            }
+            unset($converter);
+            $config['enable-redirection-to-converter'] = true;
+            $config['enable-redirection-to-webp-realizer'] = true;
+            $config['alter-html']['enabled'] = true;
+            $config['alter-html']['only-for-webps-that-exists'] = false;
+            $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
+
+            $weContentDir = $contentDir . '/webp-express';
+            try {
+                $this->assertFalse($this->plantAndProcess(
+                    Flags::CONVERSION_FAILURE,
+                    $weContentDir,
+                    ['now' => $now],
+                    1
+                ));
+                $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
+                $this->assertTrue($stored['enable-redirection-to-converter']);
+                $this->assertTrue($stored['enable-redirection-to-webp-realizer']);
+                $this->assertFalse($stored['alter-html']['only-for-webps-that-exists']);
+            } finally {
+                FileHelper::rrmdir($base);
+            }
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testBelowThresholdFailureWithStaleNonWorkingConvertersDoesNotDisableDelivery()
+        {
+            list($base, $contentDir, $config) = $this->setupWpStubs();
+            foreach ($config['converters'] as &$converter) {
+                if ($converter['converter'] == 'gd') {
+                    $converter['working'] = false;
+                } else {
+                    $converter['deactivated'] = true;
+                }
+            }
+            unset($converter);
+            $config['enable-redirection-to-converter'] = true;
+            $config['enable-redirection-to-webp-realizer'] = true;
+            $config['alter-html']['enabled'] = true;
+            $config['alter-html']['only-for-webps-that-exists'] = false;
+            $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
+
+            $weContentDir = $contentDir . '/webp-express';
+            try {
+                $this->assertFalse($this->plantAndProcess(
+                    Flags::CONVERSION_FAILURE,
+                    $weContentDir,
+                    ['now' => time()],
+                    1
+                ));
+                $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
+                $this->assertTrue($stored['enable-redirection-to-converter']);
+                $this->assertTrue($stored['enable-redirection-to-webp-realizer']);
+                $this->assertFalse($stored['alter-html']['only-for-webps-that-exists']);
+            } finally {
+                FileHelper::rrmdir($base);
+            }
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testProbeCooldownPreventsFrequentProbes()
+        {
+            list($base, $contentDir, $config) = $this->setupWpStubs();
+            $weContentDir = $contentDir . '/webp-express';
+            try {
+                $now = 1000000;
+                $GLOBALS['we_test_site_options'][ConversionErrorRecovery::COUNTERS_OPTION] = [
+                    Flags::CONVERSION_FAILURE => [
+                        'count' => ConversionErrorRecovery::CONVERTER_FAILED_THRESHOLD - 1,
+                        'since' => $now,
+                    ],
+                    ConversionErrorRecovery::LAST_PROBE_KEY => $now,
+                ];
+                $probeCalled = false;
+                $processed = $this->plantAndProcess(
+                    Flags::CONVERSION_FAILURE,
+                    $weContentDir,
+                    [
+                        'now' => $now,
+                        'converter-status' => function () use (&$probeCalled) {
+                            $probeCalled = true;
+                            return [];
+                        },
+                    ],
+                    1
+                );
+                $this->assertFalse($processed);
+                $this->assertFalse($probeCalled);
+
+                // Once the cooldown has elapsed the probe runs again.
+                $later = $now + ConversionErrorRecovery::PROBE_COOLDOWN_SECONDS + 1;
+                $GLOBALS['we_test_site_options'][ConversionErrorRecovery::COUNTERS_OPTION][ConversionErrorRecovery::LAST_PROBE_KEY] = $now;
+                $processed = $this->plantAndProcess(
+                    Flags::CONVERSION_FAILURE,
+                    $weContentDir,
+                    [
+                        'now' => $later,
+                        'converter-status' => function () use (&$probeCalled) {
+                            $probeCalled = true;
+                            return [];
+                        },
+                    ],
+                    1
+                );
+                $this->assertFalse($processed);
+                $this->assertTrue($probeCalled);
+            } finally {
+                FileHelper::rrmdir($base);
+            }
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testFlagsAreNotConsumedWhenNoConfigIsStored()
+        {
+            list($base, $contentDir, $config) = $this->setupWpStubs();
+            unset($GLOBALS['we_test_site_options']['webp-express-config']);
+            $weContentDir = $contentDir . '/webp-express';
+            try {
+                Flags::plant(Flags::EWWW_FAILED, $weContentDir);
+                Flags::plant(Flags::CONVERSION_FAILURE, $weContentDir);
+                $this->assertFalse(ConversionErrorRecovery::processFlagsIfExists($weContentDir));
+                $this->assertTrue(Flags::exists(Flags::EWWW_FAILED, $weContentDir));
+                $this->assertTrue(Flags::exists(Flags::CONVERSION_FAILURE, $weContentDir));
             } finally {
                 FileHelper::rrmdir($base);
             }

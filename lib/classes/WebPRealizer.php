@@ -279,10 +279,8 @@ class WebPRealizer extends WodConfigLoader
             $wodOptions['destination-extension']
         );
 
-        $ewwwFailureFlagged = self::flagEwwwFailureIfNeeded();
-        if (!$ewwwFailureFlagged) {
-            self::flagConversionFailureIfNeeded($source, $destination);
-        }
+        self::flagEwwwFailureIfNeeded();
+        self::flagConversionFailureIfNeeded($source, $destination);
     }
 
     public static function processRequest() {

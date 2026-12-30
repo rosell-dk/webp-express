@@ -50,9 +50,21 @@ class ConversionErrorRecovery
     const CONVERTER_FAILED_THRESHOLD = 3;
 
     /**
-     * Failure observations older than this are forgotten.
+     * Failure observations older than this are forgotten. Counters use a
+     * fixed window anchored at the first failure: when the window expires,
+     * the next failure starts a fresh count. This is intentional so a slow
+     * trickle does not keep a stale counter alive forever.
      */
     const FAILURE_WINDOW_SECONDS = 86400;
+
+    /**
+     * Minimum time between converter test probes, regardless of counters,
+     * so repeated failures cannot make front-end requests run expensive
+     * conversion probes more than once per hour.
+     */
+    const PROBE_COOLDOWN_SECONDS = 3600;
+
+    const LAST_PROBE_KEY = '__last-probe';
 
     public static function storeEvent($event)
     {
@@ -162,7 +174,9 @@ class ConversionErrorRecovery
         $result = self::makeEmptyResult();
         if (!is_array($config) || !isset($config['converters']) || !is_array($config['converters']) ||
             !is_array($failedConverterErrors)) {
-            $result['any-converter-passed'] = true;
+            // Fail closed: an invalid config has not proven any converter
+            // operational.
+            $result['any-converter-passed'] = false;
             return ['config' => $config, 'result' => $result];
         }
 
@@ -291,6 +305,11 @@ class ConversionErrorRecovery
         return $config;
     }
 
+    /**
+     * Increment a failure counter using a fixed window anchored at the
+     * first observed failure. Once the window has elapsed the counter
+     * starts over from 1 (see FAILURE_WINDOW_SECONDS).
+     */
     private static function incrementCounter(&$counters, $flagName, $now)
     {
         $state = (isset($counters[$flagName]) && is_array($counters[$flagName]))
@@ -330,17 +349,19 @@ class ConversionErrorRecovery
             $contentDir = Paths::getWebPExpressContentDirAbs();
         }
 
+        // Check for a stored config before consuming the flags, so a
+        // subsite/request without config does not discard observations
+        // that another site with config can still diagnose.
+        if (!Config::hasStoredConfig()) {
+            return false;
+        }
+
         $hadEwwwFlag = Flags::take(Flags::EWWW_FAILED, $contentDir);
         $hadConversionFlag = Flags::take(Flags::CONVERSION_FAILURE, $contentDir);
         if (!$hadEwwwFlag && !$hadConversionFlag) {
             return false;
         }
 
-        // No stored configuration: the flags cannot be diagnosed. Discard
-        // them, like the other config-driven flag consumers do.
-        if (!Config::hasStoredConfig()) {
-            return false;
-        }
         $config = Config::loadConfigAndFix(false);
         if (!is_array($config)) {
             return false;
@@ -378,17 +399,28 @@ class ConversionErrorRecovery
         $probeRan = false;
         $probeErrors = [];
         if (in_array(Flags::CONVERSION_FAILURE, $actions, true)) {
-            $probeErrors = self::probeConverterStatuses($config, $services);
-            if (!is_null($probeErrors)) {
-                $probeRan = true;
-                $outcome = self::evaluateConverterProbe($config, $probeErrors);
-                $config = $outcome['config'];
-                self::mergeResult($result, $outcome['result']);
+            $lastProbe = (isset($counters[self::LAST_PROBE_KEY]) && is_numeric($counters[self::LAST_PROBE_KEY]))
+                ? (int) $counters[self::LAST_PROBE_KEY]
+                : 0;
+            if (($now - $lastProbe) >= self::PROBE_COOLDOWN_SECONDS) {
+                // Record the probe attempt even when the probe cannot run,
+                // so repeated failures cannot hammer the probe on every
+                // front-end request.
+                $counters[self::LAST_PROBE_KEY] = $now;
+                $probeErrors = self::probeConverterStatuses($config, $services);
+                if (!is_null($probeErrors)) {
+                    $probeRan = true;
+                    $outcome = self::evaluateConverterProbe($config, $probeErrors);
+                    $config = $outcome['config'];
+                    self::mergeResult($result, $outcome['result']);
+                }
             }
         }
 
-        $hadProblem = ($hadEwwwFlag || $hadConversionFlag);
-        $isOperational = self::isAnyConverterOperational($config);
+        // Delivery is only disabled after a real test probe showed that no
+        // active converter is operational. Below the probe threshold (or
+        // when the probe is cooling down) stale "working" flags and paused
+        // converters must not trigger a permanent config change.
         if ($probeRan) {
             // Trust the known-good test probe over possibly stale "working"
             // flags in the config.
@@ -402,22 +434,22 @@ class ConversionErrorRecovery
                     break;
                 }
             }
-        }
 
-        if ($hadProblem && !$isOperational) {
-            $beforeDisable = $config;
-            $disabled = self::disableDeliveryInConfig($config);
-            if ($disabled !== $beforeDisable) {
-                $config = $disabled;
-                if (!empty($beforeDisable['enable-redirection-to-converter']) ||
-                    !empty($beforeDisable['enable-redirection-to-webp-realizer'])) {
-                    $result['delivery-disabled'] = true;
-                }
-                $alterHtmlWasEnabled = !empty($beforeDisable['alter-html']['enabled']);
-                $wasReferencingMissingWebps = empty($beforeDisable['alter-html']['only-for-webps-that-exists']);
-                $nowReferencingOnlyExisting = !empty($config['alter-html']['only-for-webps-that-exists']);
-                if ($alterHtmlWasEnabled && $wasReferencingMissingWebps && $nowReferencingOnlyExisting) {
-                    $result['alter-html-option-changed'] = true;
+            if (!$isOperational) {
+                $beforeDisable = $config;
+                $disabled = self::disableDeliveryInConfig($config);
+                if ($disabled !== $beforeDisable) {
+                    $config = $disabled;
+                    if (!empty($beforeDisable['enable-redirection-to-converter']) ||
+                        !empty($beforeDisable['enable-redirection-to-webp-realizer'])) {
+                        $result['delivery-disabled'] = true;
+                    }
+                    $alterHtmlWasEnabled = !empty($beforeDisable['alter-html']['enabled']);
+                    $wasReferencingMissingWebps = empty($beforeDisable['alter-html']['only-for-webps-that-exists']);
+                    $nowReferencingOnlyExisting = !empty($config['alter-html']['only-for-webps-that-exists']);
+                    if ($alterHtmlWasEnabled && $wasReferencingMissingWebps && $nowReferencingOnlyExisting) {
+                        $result['alter-html-option-changed'] = true;
+                    }
                 }
             }
         }
@@ -469,7 +501,8 @@ class ConversionErrorRecovery
         if (!self::saveCounters($counters)) {
             // Counter persistence failed: replant only below-threshold flags
             // whose counts were not stored, so no failure observations are
-            // lost. Completed actions stay completed.
+            // lost. Completed actions are idempotent, so replaying their
+            // counter cannot extend an active pause or reapply a change.
             foreach ($flagsTaken as $flagName) {
                 if (!in_array($flagName, $actions, true)) {
                     Flags::plant($flagName, $contentDir);
