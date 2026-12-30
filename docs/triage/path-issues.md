@@ -5,7 +5,7 @@ Tracking issue: **#656** — aims to clear this whole cluster.
 Scope: the issues grouped under "Paths, image roots and sanity checks" in
 [README.md](README.md), plus the adjacent multisite (#612) and Windows
 separator (#557) reports. This is analysis and a plan, not an implementation;
-the mechanics behind it are documented in [../paths.md](../paths.md).
+the mechanics behind it are documented in [../system/paths.md](../system/paths.md).
 
 ## Background: why the checks are this strict
 
@@ -65,7 +65,7 @@ within the plan: the nginx rules published in the README FAQ assume the
 doc-root structure, and the "Destination structure" option help recommends
 "Document root" on nginx for that reason - so there are nginx users with
 hand-written rules pinned to doc-root (see the nginx section in
-[../paths.md](../paths.md)). The plan re-anchors checks at image roots; it
+[../system/paths.md](../system/paths.md)). The plan re-anchors checks at image roots; it
 does not deprecate the doc-root structure. #614 is precisely an nginx user
 running the published rules (`xdestination=x$request_filename`) on a
 symlinked release directory.
@@ -468,7 +468,7 @@ its compose project name.)
 
 All three abs-anchored spots in image-roots mode have a plausible
 non-absolute design, which would make that structure resilient on both
-axes of the resilience matrix at once ([../paths.md](../paths.md)):
+axes of the resilience matrix at once ([../system/paths.md](../system/paths.md)):
 
 - The **source-capture regex** could anchor on `%{REQUEST_URI}` with the
   image root's URL prefix instead of on the absolute filesystem spelling
@@ -515,7 +515,7 @@ emitted), but a uniform move no longer breaks direct delivery on its own.
 ## Verification strategy
 
 - Unit suite on Windows **and** Linux (symlink tests only run on Linux; the
-  plain `php:8.3-cli` container is enough - see `docs/paths.md`).
+  plain `php:8.3-cli` container is enough - see `docs/system/paths.md`).
 - The docker Apache dev environment for live rule generation; the nginx
   environment for the realizer flows. A trailing-slash `DocumentRoot` can be
   set in the container's httpd config to reproduce #654's server shape.

@@ -56,7 +56,7 @@ paths over the server's document root.
 
 Analysis and plan: [path-issues.md](path-issues.md). Tracking issue: **#656**,
 which aims to clear this whole cluster (and #612/#557 alongside it).
-Path-handling mechanics: [../paths.md](../paths.md). Phase 0 (the regression
+Path-handling mechanics: [../system/paths.md](../system/paths.md). Phase 0 (the regression
 safety net), Phase 1 (re-anchoring the conversion-time checks at image
 roots), Phase 2 (verifying and pinning the #335 fallback), Phase 3
 (drift discovery + automatic regeneration, #659), Phase 4 (the multisite

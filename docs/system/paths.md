@@ -7,7 +7,7 @@ or the sanity checks - this area is sensitive (300,000+ installs on every
 combination of OS, server, multisite and symlinked or moved WordPress folders).
 
 The plan for the open path-related issues lives in
-[`triage/path-issues.md`](triage/path-issues.md).
+[`triage/path-issues.md`](../triage/path-issues.md).
 
 ## The kinds of paths
 
@@ -135,7 +135,7 @@ no doc-root rel-path could be calculated at save time, so no token arm
 was emitted - the image-roots redirect-to-existing and bigger-than-source
 checks. Discovering that
 automatically and regenerating is Phase 3 of
-[triage/path-issues.md](triage/path-issues.md) (#659, done): the
+[triage/path-issues.md](../triage/path-issues.md) (#659, done): the
 conversion scripts plant a recovery flag on delivery failures, the next
 page visit runs the check directly, and a daily cron baseline covers hosts
 with a working spawn - the comparison is location-based and reports

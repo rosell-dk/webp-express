@@ -209,7 +209,9 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
   forum profile, website). Never guess a country; omit it when unknown. Do not
   add countries to `docs/release-notes.md`.
 - Keep documentation human-readable and split by topic. Prefer a new topic doc
-  under `docs/` over growing this file indefinitely.
+  under `docs/` over growing this file indefinitely. System-behaviour docs
+  (how a subsystem works: paths, capability tests, ...) live grouped under
+  `docs/system/`.
 
 ## Where to look
 
@@ -220,7 +222,8 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
 | `docs/publishing-windows.md` | preparing and publishing a release (canonical) |
 | `docs/publishing-linux.md` | only when publishing from Linux; may be stale |
 | `docs/regex.md` | changing the URL/HTML regexes used for rewriting |
-| `docs/paths.md` | touching anything that handles absolute paths, `DOCUMENT_ROOT`, image roots or the sanity checks |
+| `docs/system/paths.md` | touching anything that handles absolute paths, `DOCUMENT_ROOT`, image roots or the sanity checks |
+| `docs/system/htaccess-capability-tests.md` | touching the .htaccess capability probes, their storage (`HTAccessCapabilityResults`) or any consumer of the stored results |
 | `docker/README.md` | verifying against a real WordPress (rewrite rules, direct delivery, multisite, LiteSpeed): the `apache`/`release-test`/`nginx`/`litespeed` environments and the eight multisite scenarios |
 | `docs/future.md` | packaging, CI and structure ideas; not yet implemented |
 | GitHub issues (labels `P0`/`P1`/`P2`) | internal engineering decisions and open work; `docs/todos/README.md` is only the old-todo-number index |
