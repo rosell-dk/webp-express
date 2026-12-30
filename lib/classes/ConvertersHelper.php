@@ -186,6 +186,32 @@ class ConvertersHelper
     }
 
     /**
+     * Pause timestamp for a converter in a config array (0 when not paused).
+     * Pure - safe outside WordPress.
+     *
+     * @param  array    $config
+     * @param  string   $converterId
+     *
+     * @return integer
+     */
+    public static function getPausedUntil($config, $converterId)
+    {
+        $pausedUntil = 0;
+        if (!is_array($config) || !isset($config['converters']) || !is_array($config['converters'])) {
+            return $pausedUntil;
+        }
+        foreach ($config['converters'] as $converter) {
+            if (!is_array($converter) || !isset($converter['converter']) || ($converter['converter'] != $converterId)) {
+                continue;
+            }
+            if (isset($converter['paused-until']) && is_numeric($converter['paused-until'])) {
+                $pausedUntil = max($pausedUntil, (int) $converter['paused-until']);
+            }
+        }
+        return $pausedUntil;
+    }
+
+    /**
      * Get working converters.
      *
      * @param  object  $config

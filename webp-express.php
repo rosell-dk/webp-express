@@ -114,7 +114,7 @@ add_action('init', 'webp_express_maybe_schedule_platform_change_check', 10, 0);
 // IMPORTANT: keep this path in sync with WebPExpress\Flags.
 function webp_express_process_flags_if_any() {
     $contentDir = rtrim(WP_CONTENT_DIR, '/\\') . '/webp-express';
-    $flagsDir = $contentDir . '/flags';
+    $flagsDir = $contentDir . '/flags/to-wordpress';
     if (!@is_dir($flagsDir)) {
         return;
     }

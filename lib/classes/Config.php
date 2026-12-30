@@ -695,6 +695,9 @@ class Config
             unset ($c['id']);
             unset($c['working']);
             unset($c['error']);
+            // Temporary pauses are signalled to the standalone scripts via
+            // the flags folder, not via wod-options (#687).
+            unset($c['paused-until']);
 
             if (isset($c['options']['quality']) && ($c['options']['quality'] == 'inherit')) {
                 unset ($c['options']['quality']);

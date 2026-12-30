@@ -6,9 +6,10 @@ namespace WebPExpress;
  * WordPress-side consumer for the marker flags planted by the standalone
  * scripts (WebPOnDemand / WebPRealizer) - see Flags and #687.
  *
- * The flags are empty marker files in the "flags" folder of the content
- * dir. The standalone side only records *that* something happened; all
- * diagnosis happens here against the current configuration.
+ * The flags are empty marker files in direction-specific folders under
+ * "flags" in the content dir ("to-wordpress" / "to-standalone"). The
+ * standalone side only records *that* something happened; all diagnosis
+ * happens here against the current configuration.
  *
  * - ewww-failed: ewww was in the stack and failed a conversion. The reason
  *   is unknown (could be API key, quota, a corrupt source image, ...).
@@ -276,6 +277,20 @@ class ConversionErrorRecovery
         return (update_site_option(self::COUNTERS_OPTION, $counters) !== false);
     }
 
+    private static function stripPausedUntil($config)
+    {
+        if (!is_array($config) || !isset($config['converters']) || !is_array($config['converters'])) {
+            return $config;
+        }
+        foreach ($config['converters'] as &$converter) {
+            if (is_array($converter) && isset($converter['paused-until'])) {
+                unset($converter['paused-until']);
+            }
+        }
+        unset($converter);
+        return $config;
+    }
+
     private static function incrementCounter(&$counters, $flagName, $now)
     {
         $state = (isset($counters[$flagName]) && is_array($counters[$flagName]))
@@ -410,7 +425,15 @@ class ConversionErrorRecovery
         $changed = ($config !== $originalConfig);
         $saved = true;
         if ($changed) {
-            if (self::redirectionChanged($originalConfig, $config)) {
+            $onlyPausedChanged = (
+                self::stripPausedUntil($config) == self::stripPausedUntil($originalConfig)
+            );
+            if ($onlyPausedChanged) {
+                // Pause state is communicated to the standalone scripts by
+                // the expiring reverse flag, so no wod-options rewrite is
+                // needed for a pure pause change.
+                $saved = Config::saveConfiguration($config);
+            } elseif (self::redirectionChanged($originalConfig, $config)) {
                 $saveResult = Config::saveConfigurationAndHTAccess($config);
                 $saved = (is_array($saveResult) && !empty($saveResult['saved-both-config']));
             } else {
@@ -424,6 +447,14 @@ class ConversionErrorRecovery
                 Flags::plant($flagName, $contentDir);
             }
             return false;
+        }
+
+        if ($changed || $hadEwwwFlag) {
+            Flags::setEwwwPausedUntil(
+                $contentDir,
+                ConvertersHelper::getPausedUntil($config, 'ewww'),
+                $now
+            );
         }
 
         // Reset counters for actions that completed. A conversion-failure

@@ -250,11 +250,12 @@ class EnvironmentCheckTest extends TestCase
         try {
             TestableWodConfigLoader::plantRecoveryFlagForTest($contentDir . '/webp-express');
 
-            $flagFile = $contentDir . '/webp-express/flags/platform-change.flag';
+            $flagFile = $contentDir . '/webp-express/flags/to-wordpress/platform-change.flag';
             $this->assertFileExists($flagFile);
             $this->assertSame('', file_get_contents($flagFile));
         } finally {
-            @unlink($contentDir . '/webp-express/flags/platform-change.flag');
+            @unlink($contentDir . '/webp-express/flags/to-wordpress/platform-change.flag');
+            @rmdir($contentDir . '/webp-express/flags/to-wordpress');
             @rmdir($contentDir . '/webp-express/flags');
             @rmdir($contentDir . '/webp-express');
             @rmdir($contentDir);
@@ -276,10 +277,11 @@ class EnvironmentCheckTest extends TestCase
             // null = pretend the content dir was NOT located (see the helper)
             TestableWodConfigLoader::plantRecoveryFlagForTest(null, $pluginDir);
 
-            $this->assertFileExists($wpContent . '/webp-express/flags/platform-change.flag');
+            $this->assertFileExists($wpContent . '/webp-express/flags/to-wordpress/platform-change.flag');
             $this->assertFileDoesNotExist($wpContent . '/platform-change.flag');
         } finally {
-            @unlink($wpContent . '/webp-express/flags/platform-change.flag');
+            @unlink($wpContent . '/webp-express/flags/to-wordpress/platform-change.flag');
+            @rmdir($wpContent . '/webp-express/flags/to-wordpress');
             @rmdir($wpContent . '/webp-express/flags');
             @rmdir($wpContent . '/webp-express');
             @rmdir($pluginDir);
@@ -302,7 +304,7 @@ class EnvironmentCheckTest extends TestCase
             TestableWodConfigLoader::plantRecoveryFlagForTest(null, $pluginDir);
 
             $this->assertFileDoesNotExist($base . '/platform-change.flag');
-            $this->assertFileDoesNotExist($base . '/webp-express/flags/platform-change.flag');
+            $this->assertFileDoesNotExist($base . '/webp-express/flags/to-wordpress/platform-change.flag');
         } finally {
             @rmdir($pluginDir);
             @rmdir($base . '/plugins');
@@ -315,16 +317,17 @@ class EnvironmentCheckTest extends TestCase
         // Only written when missing - failing request storms must not
         // cause write storms (#659)
         $contentDir = rtrim(sys_get_temp_dir(), '/') . '/we-flag-' . uniqid();
-        mkdir($contentDir . '/webp-express/flags', 0777, true);
-        file_put_contents($contentDir . '/webp-express/flags/platform-change.flag', '12345');
+        mkdir($contentDir . '/webp-express/flags/to-wordpress', 0777, true);
+        file_put_contents($contentDir . '/webp-express/flags/to-wordpress/platform-change.flag', '12345');
 
         try {
             TestableWodConfigLoader::plantRecoveryFlagForTest($contentDir . '/webp-express');
             TestableWodConfigLoader::plantRecoveryFlagForTest($contentDir . '/webp-express');
 
-            $this->assertSame('12345', file_get_contents($contentDir . '/webp-express/flags/platform-change.flag'));
+            $this->assertSame('12345', file_get_contents($contentDir . '/webp-express/flags/to-wordpress/platform-change.flag'));
         } finally {
-            @unlink($contentDir . '/webp-express/flags/platform-change.flag');
+            @unlink($contentDir . '/webp-express/flags/to-wordpress/platform-change.flag');
+            @rmdir($contentDir . '/webp-express/flags/to-wordpress');
             @rmdir($contentDir . '/webp-express/flags');
             @rmdir($contentDir . '/webp-express');
             @rmdir($contentDir);

@@ -370,14 +370,28 @@ class WodConfigLoader
         self::$options = json_decode($json, true);
         self::$wodOptions = self::$options['wod'];
 
-        // Respect temporarily paused converters (#687). The pause lives in
-        // the config-backed wod-options file, so this is evaluated per
-        // request and the converter comes back automatically when it expires.
+        // Respect temporarily paused converters (#687). New pauses are
+        // signalled by an expiring marker in flags/to-standalone (so no
+        // wod-options rewrite is needed); paused-until in the file is still
+        // honoured for compatibility with already-generated files.
         if (isset(self::$options['webp-convert']['convert']['converters']) &&
             is_array(self::$options['webp-convert']['convert']['converters'])) {
             self::$options['webp-convert']['convert']['converters'] = ConvertersHelper::filterOutPaused(
                 self::$options['webp-convert']['convert']['converters']
             );
+            if (Flags::isEwwwPaused(self::$webExpressContentDirAbs)) {
+                $filtered = [];
+                foreach (self::$options['webp-convert']['convert']['converters'] as $converter) {
+                    if (is_array($converter) && isset($converter['converter']) && ($converter['converter'] == 'ewww')) {
+                        continue;
+                    }
+                    if ($converter === 'ewww') {
+                        continue;
+                    }
+                    $filtered[] = $converter;
+                }
+                self::$options['webp-convert']['convert']['converters'] = $filtered;
+            }
         }
     }
 

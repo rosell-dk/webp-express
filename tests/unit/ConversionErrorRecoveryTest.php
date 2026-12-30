@@ -190,7 +190,7 @@ namespace WebPExpressTests {
                 $this->assertFalse(Flags::hasAny($contentDir));
                 $this->assertTrue(Flags::plant(Flags::PLATFORM_CHANGE, $contentDir));
 
-                $flagFile = $contentDir . '/flags/platform-change.flag';
+                $flagFile = $contentDir . '/flags/to-wordpress/platform-change.flag';
                 $this->assertSame($flagFile, Flags::getFlagFileName(Flags::PLATFORM_CHANGE, $contentDir));
                 $this->assertFileExists($flagFile);
                 $this->assertSame('', file_get_contents($flagFile));
@@ -222,12 +222,53 @@ namespace WebPExpressTests {
         {
             $contentDir = $this->makeTempContentDir();
             try {
-                mkdir($contentDir . '/flags', 0777, true);
-                file_put_contents($contentDir . '/flags/index.php', '<?php');
+                mkdir($contentDir . '/flags/to-wordpress', 0777, true);
+                file_put_contents($contentDir . '/flags/to-wordpress/index.php', '<?php');
                 $this->assertFalse(Flags::hasAny($contentDir));
 
                 Flags::plant(Flags::EWWW_FAILED, $contentDir);
                 $this->assertSame([Flags::EWWW_FAILED], Flags::getPresent($contentDir));
+            } finally {
+                FileHelper::rrmdir($contentDir);
+            }
+        }
+
+        public function testSetEwwwPausedUntilWritesTimestampedMarkerAndClearsOld()
+        {
+            $contentDir = $this->makeTempContentDir();
+            try {
+                $now = 1000000;
+                $until1 = $now + 3600;
+                $until2 = $now + 7200;
+
+                $this->assertTrue(Flags::setEwwwPausedUntil($contentDir, $until1, $now));
+                $marker1 = $contentDir . '/flags/to-standalone/ewww-paused-until-' . $until1 . '.flag';
+                $this->assertFileExists($marker1);
+                $this->assertSame('', file_get_contents($marker1));
+                $this->assertTrue(Flags::isEwwwPaused($contentDir, $now));
+                $this->assertFalse(Flags::isEwwwPaused($contentDir, $until1));
+
+                // Planting a new pause replaces the old marker.
+                $this->assertTrue(Flags::setEwwwPausedUntil($contentDir, $until2, $now));
+                $this->assertFileDoesNotExist($marker1);
+                $this->assertFileExists($contentDir . '/flags/to-standalone/ewww-paused-until-' . $until2 . '.flag');
+
+                // Clearing removes all pause markers.
+                $this->assertTrue(Flags::setEwwwPausedUntil($contentDir, 0, $now));
+                $this->assertFalse(Flags::isEwwwPaused($contentDir, $now));
+                $this->assertSame([], Flags::getPresent($contentDir, Flags::TO_STANDALONE));
+            } finally {
+                FileHelper::rrmdir($contentDir);
+            }
+        }
+
+        public function testIsEwwwPausedIgnoresExpiredMarkers()
+        {
+            $contentDir = $this->makeTempContentDir();
+            try {
+                $now = 1000000;
+                Flags::setEwwwPausedUntil($contentDir, $now - 1, $now - 100);
+                $this->assertFalse(Flags::isEwwwPaused($contentDir, $now));
             } finally {
                 FileHelper::rrmdir($contentDir);
             }
@@ -455,6 +496,7 @@ namespace WebPExpressTests {
                 $ewww = $this->getEwwwConverter($stored);
                 $this->assertArrayNotHasKey('paused-until', $ewww);
                 $this->assertArrayNotHasKey('deactivated', $ewww);
+                $this->assertFalse(Flags::isEwwwPaused($weContentDir, $now));
                 $this->assertSame(
                     2,
                     $GLOBALS['we_test_site_options'][ConversionErrorRecovery::COUNTERS_OPTION][Flags::EWWW_FAILED]['count']
@@ -507,9 +549,17 @@ namespace WebPExpressTests {
                 $state = json_decode($GLOBALS['we_test_options']['webp-express-state'], true);
                 $this->assertContains(ConversionErrorRecovery::MESSAGE_ID, $state['dismissableGlobalMessageIds']);
 
-                // The generated wod options carry the pause until so the
-                // standalone scripts honour (and later expire) it.
-                $wodOptions = json_decode(file_get_contents(Paths::getWodOptionsFileName()), true);
+                // The pause is signalled to standalone scripts via an
+                // expiring reverse marker; no wod-options rewrite happens.
+                $this->assertFileDoesNotExist(Paths::getWodOptionsFileName());
+                $this->assertTrue(Flags::isEwwwPaused($weContentDir, $now));
+                $this->assertFileExists(
+                    $weContentDir . '/flags/to-standalone/ewww-paused-until-' . ($now + ConversionErrorRecovery::EWWW_PAUSE_SECONDS) . '.flag'
+                );
+
+                // If wod-options is generated later, paused-until is stripped
+                // so the reverse flag is the sole standalone pause signal.
+                $wodOptions = Config::generateWodOptionsFromConfigObj($stored);
                 $wodEwww = null;
                 foreach ($wodOptions['webp-convert']['convert']['converters'] as $converter) {
                     if ($converter['converter'] == 'ewww') {
@@ -517,7 +567,7 @@ namespace WebPExpressTests {
                     }
                 }
                 $this->assertIsArray($wodEwww);
-                $this->assertArrayHasKey('paused-until', $wodEwww);
+                $this->assertArrayNotHasKey('paused-until', $wodEwww);
             } finally {
                 FileHelper::rrmdir($base);
             }

@@ -720,6 +720,14 @@ if ($result['saved-both-config']) {
     // heals a pending/failed post-migration regeneration (#683)
     require_once __DIR__ . '/../migrate/MigrationRegenerator.php';
     \WebPExpress\MigrationRegenerator::clearPendingRegeneration();
+
+    // Keep the standalone pause marker in sync with the saved config:
+    // enabling a paused converter clears it; saving other settings while
+    // paused preserves it (#687).
+    \WebPExpress\Flags::setEwwwPausedUntil(
+        Paths::getWebPExpressContentDirAbs(),
+        ConvertersHelper::getPausedUntil($config, 'ewww')
+    );
 }
 
 // Handle results
