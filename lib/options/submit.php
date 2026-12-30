@@ -281,6 +281,15 @@ function webpexpress_getSanitizedConverters() {
             $sanitizedConverter['deactivated'] = ($unsanitizedConverter['deactivated'] === true);
         }
 
+        // "paused-until" (unix timestamp, set automatically when ewww fails
+        // repeatedly - #687). Removed by the UI when the user enables the
+        // converter again.
+        if (isset($unsanitizedConverter['paused-until']) &&
+            is_numeric($unsanitizedConverter['paused-until']) &&
+            ((int) $unsanitizedConverter['paused-until'] > 0)) {
+            $sanitizedConverter['paused-until'] = (int) $unsanitizedConverter['paused-until'];
+        }
+
         $convertersSanitized[] = $sanitizedConverter;
     }
 
@@ -710,7 +719,15 @@ if ($result['saved-both-config']) {
     // A successful manual save regenerates everything, so it also
     // heals a pending/failed post-migration regeneration (#683)
     require_once __DIR__ . '/../migrate/MigrationRegenerator.php';
-    MigrationRegenerator::clearPendingRegeneration();
+    \WebPExpress\MigrationRegenerator::clearPendingRegeneration();
+
+    // Keep the standalone pause marker in sync with the saved config:
+    // enabling a paused converter clears it; saving other settings while
+    // paused preserves it (#687).
+    \WebPExpress\Flags::setEwwwPausedUntil(
+        Paths::getWebPExpressContentDirAbs(),
+        ConvertersHelper::getPausedUntil($config, 'ewww')
+    );
 }
 
 // Handle results

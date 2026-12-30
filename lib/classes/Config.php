@@ -321,6 +321,15 @@ class Config
             $config['converters'] = ConvertersHelper::$defaultConverters;
         }
 
+        // Drop expired/invalid temporary pauses (#687)
+        foreach ($config['converters'] as &$converter) {
+            if (isset($converter['paused-until']) &&
+                (!is_numeric($converter['paused-until']) || ((int) $converter['paused-until'] <= time()))) {
+                unset($converter['paused-until']);
+            }
+        }
+        unset($converter);
+
 
         return $config;
     }
@@ -686,6 +695,9 @@ class Config
             unset ($c['id']);
             unset($c['working']);
             unset($c['error']);
+            // Temporary pauses are signalled to the standalone scripts via
+            // the flags folder, not via wod-options (#687).
+            unset($c['paused-until']);
 
             if (isset($c['options']['quality']) && ($c['options']['quality'] == 'inherit')) {
                 unset ($c['options']['quality']);

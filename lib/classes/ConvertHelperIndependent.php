@@ -860,6 +860,10 @@ APACHE
             ];
         }
 
+        if (isset($convertOptions['converters']) && is_array($convertOptions['converters'])) {
+            $convertOptions['converters'] = ConvertersHelper::filterOutPaused($convertOptions['converters']);
+        }
+
         $success = false;
         $msg = '';
         $logger = new BufferLogger();
@@ -941,6 +945,12 @@ APACHE
             header('X-WebP-Express-Error: ' . $msg, true);
             // TODO: error_log() ?
             exit;
+        }
+
+        if (isset($serveOptions['convert']['converters']) && is_array($serveOptions['convert']['converters'])) {
+            $serveOptions['convert']['converters'] = ConvertersHelper::filterOutPaused(
+                $serveOptions['convert']['converters']
+            );
         }
 
         $convertLogger = new BufferLogger();

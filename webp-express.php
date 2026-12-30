@@ -78,14 +78,50 @@ add_action('webp_express_task_regenerate_config', array('\WebPExpress\Config', '
 require_once __DIR__ . '/lib/migrate/MigrationRegenerator.php';
 add_action('webp_express_task_regenerate_config_and_htaccess', array('\WebPExpress\MigrationRegenerator', 'regenerateFromCron'), 10, 0);
 // The platform-change check runs daily via WP-Cron where the spawn works,
-// and is pulled forward (run directly) by EnvironmentCheck::maybeScheduleCheck()
+// and is pulled forward by webp_express_maybe_schedule_platform_change_check()
 // when the conversion scripts have planted the recovery flag - see #659
 add_action('webp_express_task_platform_change_check', array('\WebPExpress\EnvironmentCheck', 'runCheckAndRecover'), 10, 0);
 
 // Lazy-schedule the platform-change check on every request (front-end included -
-// recovery must not rely on admin logins) and pull it forward when the
-// conversion scripts have planted the recovery flag (#659)
-add_action('init', array('\WebPExpress\EnvironmentCheck', 'maybeScheduleCheck'), 10, 0);
-// Apply non-functional Ewww api keys discovered by conversion requests, which
-// plant a flag in the WebP Express content dir (#686)
-add_action('init', array('\WebPExpress\EwwwTools', 'processFlagIfExists'), 10, 0);
+// recovery must not rely on admin logins), and run it here when the daily
+// event is overdue on hosts where the cron spawn does not work (#659).
+// Kept directly in this file so ordinary requests do not load any class.
+function webp_express_maybe_schedule_platform_change_check() {
+    if (!function_exists('wp_next_scheduled')) {
+        return;
+    }
+    $next = wp_next_scheduled('webp_express_task_platform_change_check');
+    if ($next === false) {
+        wp_schedule_event(time(), 'daily', 'webp_express_task_platform_change_check');
+        $next = time();
+    }
+
+    // WP-Cron fallback: on hosts where the spawn does not work, the daily
+    // event stays overdue forever. Run the check here (cheap when nothing
+    // has changed) and reschedule, so the daily cadence is kept (#659).
+    // The grace period is generous: on hosts where the spawn works, the
+    // event fires within moments of becoming due, so this never kicks in.
+    if (is_numeric($next) && ($next < time() - 3600)) {
+        \WebPExpress\EnvironmentCheck::runCheckAndRecover();
+        wp_clear_scheduled_hook('webp_express_task_platform_change_check');
+        wp_schedule_event(time(), 'daily', 'webp_express_task_platform_change_check');
+    }
+}
+add_action('init', 'webp_express_maybe_schedule_platform_change_check', 10, 0);
+
+// Process any flags planted by the standalone conversion scripts (their way of signaling problems such as drifted environment and convert failures). 
+// The empty-folder check is done here directly, to keep ordinary requests fast. Only when a flag file is present do we load Flags class and run the recovery classes.
+// IMPORTANT: keep this path in sync with WebPExpress\Flags.
+function webp_express_process_flags_if_any() {
+    $contentDir = rtrim(WP_CONTENT_DIR, '/\\') . '/webp-express';
+    $flagsDir = $contentDir . '/flags/to-wordpress';
+    if (!@is_dir($flagsDir)) {
+        return;
+    }
+    $flagFiles = @glob($flagsDir . '/*.flag');
+    if (!is_array($flagFiles) || count($flagFiles) === 0) {
+        return;
+    }
+    \WebPExpress\Flags::processIfAny($contentDir);
+}
+add_action('init', 'webp_express_process_flags_if_any', 10, 0);
