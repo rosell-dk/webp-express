@@ -112,7 +112,7 @@ namespace WebPExpressTests {
 
     use PHPUnit\Framework\TestCase;
     use WebPExpress\Config;
-    use WebPExpress\EnvironmentCheck;
+    use WebPExpress\HTAccessCapabilityResults;
     use WebPExpress\Migrations\ConfigToDatabaseMigrator;
     use WebPExpress\Paths;
 
@@ -353,7 +353,9 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
             $snapshot = $GLOBALS['we_test_site_options']['webp-express-environment-snapshot'];
             $this->assertSame('/var/www/site', $snapshot['document-root']);
-            $this->assertSame($capabilityTests, $snapshot['htaccess-results']);
+            // #690: results live in their own option, not in the snapshot
+            $this->assertArrayNotHasKey('htaccess-results', $snapshot);
+            $this->assertSame($capabilityTests, $GLOBALS['we_test_site_options']['webp-express-htaccess-results']);
         }
 
         /**
@@ -375,7 +377,7 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
             $this->assertSame(
                 $capabilityTests,
-                $GLOBALS['we_test_site_options']['webp-express-environment-snapshot']['htaccess-results']
+                $GLOBALS['we_test_site_options']['webp-express-htaccess-results']
             );
 
             // Idempotent: a second run changes nothing
@@ -396,12 +398,12 @@ namespace WebPExpressTests {
                 'operation-mode' => 'cdn-friendly',
                 'base-htaccess-on-these-capability-tests' => $capabilityTests,
             ]);
-            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-environment-snapshot';
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-htaccess-results';
 
             $this->assertFalse(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
             $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
             $this->assertSame($capabilityTests, $stored['base-htaccess-on-these-capability-tests']);
-            $this->assertArrayNotHasKey('webp-express-environment-snapshot', $GLOBALS['we_test_site_options']);
+            $this->assertArrayNotHasKey('webp-express-htaccess-results', $GLOBALS['we_test_site_options']);
 
             $GLOBALS['we_test_fail_site_option_update'] = null;
             $this->assertTrue(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
@@ -409,7 +411,7 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
             $this->assertSame(
                 $capabilityTests,
-                $GLOBALS['we_test_site_options']['webp-express-environment-snapshot']['htaccess-results']
+                $GLOBALS['we_test_site_options']['webp-express-htaccess-results']
             );
         }
 
@@ -417,33 +419,31 @@ namespace WebPExpressTests {
          * @runInSeparateProcess
          * @preserveGlobalState disabled
          */
-        public function testStoredHtaccessResultsPreferSnapshotAndFallbackToLegacyConfig()
+        public function testStoredHtaccessResultsPreferOwnOptionOverLegacyConfig()
         {
             $this->setUpFixtures();
             $legacy = ['modRewriteWorking' => true];
-            $snapshotResults = ['modRewriteWorking' => false];
+            $ownOptionResults = ['modRewriteWorking' => true, 'passThroughEnvWorking' => true];
 
-            $this->assertSame($legacy, EnvironmentCheck::getStoredHtaccessResults([
+            $this->assertSame($legacy, HTAccessCapabilityResults::getStoredResults([
                 'base-htaccess-on-these-capability-tests' => $legacy,
             ]));
 
-            $GLOBALS['we_test_site_options']['webp-express-environment-snapshot'] = [
-                'htaccess-results' => $snapshotResults,
-            ];
-            $this->assertSame($snapshotResults, EnvironmentCheck::getStoredHtaccessResults([
+            $GLOBALS['we_test_site_options']['webp-express-htaccess-results'] = $ownOptionResults;
+            $this->assertSame($ownOptionResults, HTAccessCapabilityResults::getStoredResults([
                 'base-htaccess-on-these-capability-tests' => $legacy,
             ]));
-            $this->assertSame($snapshotResults, EnvironmentCheck::getStoredHtaccessResults());
+            $this->assertSame($ownOptionResults, HTAccessCapabilityResults::getStoredResults());
 
-            unset($GLOBALS['we_test_site_options']['webp-express-environment-snapshot']);
-            $this->assertFalse(EnvironmentCheck::getStoredHtaccessResults(['operation-mode' => 'cdn-friendly']));
+            unset($GLOBALS['we_test_site_options']['webp-express-htaccess-results']);
+            $this->assertFalse(HTAccessCapabilityResults::getStoredResults(['operation-mode' => 'cdn-friendly']));
         }
 
         /**
          * @runInSeparateProcess
          * @preserveGlobalState disabled
          */
-        public function testSaveConfigurationStoresCapabilityTestsInSnapshot()
+        public function testSaveConfigurationStoresCapabilityTestsInOwnOption()
         {
             $this->setUpFixtures();
             $this->defineSiteConstants();
@@ -460,7 +460,8 @@ namespace WebPExpressTests {
             $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
             $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
             $snapshot = $GLOBALS['we_test_site_options']['webp-express-environment-snapshot'];
-            $this->assertSame($capabilityTests, $snapshot['htaccess-results']);
+            $this->assertArrayNotHasKey('htaccess-results', $snapshot);
+            $this->assertSame($capabilityTests, $GLOBALS['we_test_site_options']['webp-express-htaccess-results']);
             $this->assertArrayHasKey('wod-url-path', $snapshot);
             $this->assertArrayNotHasKey('paths-used-in-htaccess', $snapshot);
         }
@@ -475,9 +476,7 @@ namespace WebPExpressTests {
             $this->defineSiteConstants();
             $initial = ['modRewriteWorking' => true];
             $updated = ['modRewriteWorking' => false];
-            $GLOBALS['we_test_site_options']['webp-express-environment-snapshot'] = [
-                'htaccess-results' => $initial,
-            ];
+            $GLOBALS['we_test_site_options']['webp-express-htaccess-results'] = $initial;
             $GLOBALS['we_test_site_options']['webp-express-config'] = ['operation-mode' => 'cdn-friendly'];
             $config = Config::fix(['operation-mode' => 'cdn-friendly'], false, true);
 
@@ -485,14 +484,23 @@ namespace WebPExpressTests {
             $this->assertTrue(Config::saveConfiguration($config));
             $this->assertSame(
                 $initial,
-                $GLOBALS['we_test_site_options']['webp-express-environment-snapshot']['htaccess-results']
+                $GLOBALS['we_test_site_options']['webp-express-htaccess-results']
             );
 
             // A save with freshly run tests stamps the new results
             $this->assertTrue(Config::saveConfiguration($config, $updated));
             $this->assertSame(
                 $updated,
-                $GLOBALS['we_test_site_options']['webp-express-environment-snapshot']['htaccess-results']
+                $GLOBALS['we_test_site_options']['webp-express-htaccess-results']
+            );
+
+            // Best effort (#690): a failed write of fresh results does not
+            // fail the config save (the old results simply remain stored)
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-htaccess-results';
+            $this->assertTrue(Config::saveConfiguration($config, ['modRewriteWorking' => 'new']));
+            $this->assertSame(
+                $updated,
+                $GLOBALS['we_test_site_options']['webp-express-htaccess-results']
             );
         }
 
@@ -531,7 +539,7 @@ namespace WebPExpressTests {
          * @runInSeparateProcess
          * @preserveGlobalState disabled
          */
-        public function testWodOptionsAndNeededCheckReadCapabilityTestsFromSnapshot()
+        public function testWodOptionsAndNeededCheckReadCapabilityTestsFromOwnOption()
         {
             $this->setUpFixtures();
             $this->defineSiteConstants();
@@ -539,9 +547,7 @@ namespace WebPExpressTests {
                 'modRewriteWorking' => true,
                 'passThroughEnvWorking' => true,
             ];
-            $GLOBALS['we_test_site_options']['webp-express-environment-snapshot'] = [
-                'htaccess-results' => $proven,
-            ];
+            $GLOBALS['we_test_site_options']['webp-express-htaccess-results'] = $proven;
             $config = Config::fix(['operation-mode' => 'cdn-friendly'], false, true);
             $config['enable-redirection-to-converter'] = false;
             $config['enable-redirection-to-webp-realizer'] = false;

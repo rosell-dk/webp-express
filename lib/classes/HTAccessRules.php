@@ -945,7 +945,7 @@ class HTAccessRules
         ];
         $config = array_merge($defaults, $config);
 
-        $capTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        $capTests = HTAccessCapabilityResults::getStoredResults($config);
         if ($capTests === false) {
             $capTests = Config::runCapabilityTests();
         }

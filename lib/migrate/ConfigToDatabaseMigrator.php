@@ -5,6 +5,7 @@ namespace WebPExpress\Migrations;
 use \WebPExpress\Config;
 use \WebPExpress\DismissableGlobalMessages;
 use \WebPExpress\EnvironmentCheck;
+use \WebPExpress\HTAccessCapabilityResults;
 use \WebPExpress\FileHelper;
 use \WebPExpress\Paths;
 
@@ -90,7 +91,8 @@ class ConfigToDatabaseMigrator
      * "environment-when-config-was-saved" group, the legacy
      * "paths-used-in-htaccess" set (flattened into the snapshot's
      * "wod-url-path" and existing "image-roots") and the legacy capability
-     * test results ("base-htaccess-on-these-capability-tests"). No-op when
+     * test results ("base-htaccess-on-these-capability-tests", into their
+     * own option since #690). No-op when
      * the config carries none of them and the stored snapshot is already in
      * the current shape.
      *
@@ -141,8 +143,12 @@ class ConfigToDatabaseMigrator
         if ($hasSnapshot) {
             $snapshot = array_merge($snapshot, $config['environment-when-config-was-saved']);
         }
-        if ($hasCapabilityTests) {
-            $snapshot[EnvironmentCheck::HTACCESS_RESULTS_KEY] = $config['base-htaccess-on-these-capability-tests'];
+        // The results go to their own option (#690), not into the snapshot.
+        // (The brief #684 snapshot placement never shipped, so no snapshot
+        // carrying them needs migrating.)
+        if ($hasCapabilityTests &&
+            !HTAccessCapabilityResults::saveResults($config['base-htaccess-on-these-capability-tests'])) {
+            return false;
         }
 
         if (!EnvironmentCheck::saveEnvironmentSnapshot($snapshot)) {

@@ -179,7 +179,7 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('paths-used-in-htaccess', $stored);
         }
 
-        public function testContextSaveExtractsCapabilityTestsToTheEnvironmentSnapshot()
+        public function testContextSaveExtractsCapabilityTestsToTheirOwnOption()
         {
             $GLOBALS['we_test_site_options'] = [];
             $GLOBALS['we_test_options'] = [];
@@ -197,7 +197,7 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
             $this->assertSame(
                 $capabilityTests,
-                $GLOBALS['we_test_site_options']['webp-express-environment-snapshot']['htaccess-results']
+                $GLOBALS['we_test_site_options']['webp-express-htaccess-results']
             );
         }
 
@@ -363,12 +363,10 @@ namespace WebPExpressTests {
             $this->assertFalse(MigrationRegenerator::getPendingRegeneration());
         }
 
-        public function testFinalizerFindsCapabilityTestsInTheEnvironmentSnapshot()
+        public function testFinalizerFindsCapabilityTestsInTheirOwnOption()
         {
             $GLOBALS['we_test_site_options'] = [
-                'webp-express-environment-snapshot' => [
-                    'htaccess-results' => ['modRewriteWorking' => true],
-                ],
+                'webp-express-htaccess-results' => ['modRewriteWorking' => true],
             ];
             $GLOBALS['we_test_options'] = [];
 
@@ -662,7 +660,8 @@ namespace WebPExpressTests {
 
             $snapshot = $GLOBALS['we_test_site_options']['webp-express-environment-snapshot'];
             $this->assertSame('/var/www/site', $snapshot['document-root']);
-            $this->assertSame($capabilityTests, $snapshot['htaccess-results']);
+            $this->assertArrayNotHasKey('htaccess-results', $snapshot);
+            $this->assertSame($capabilityTests, $GLOBALS['we_test_site_options']['webp-express-htaccess-results']);
             $this->assertSame($legacyPaths['wod-url-path'], $snapshot['wod-url-path']);
             $this->assertSame($legacyPaths['image-roots'], $snapshot['image-roots']);
             $this->assertArrayNotHasKey('paths-used-in-htaccess', $snapshot);

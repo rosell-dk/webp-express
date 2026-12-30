@@ -3,7 +3,7 @@
 namespace WebPExpress\Migrations;
 
 use \WebPExpress\Config;
-use \WebPExpress\EnvironmentCheck;
+use \WebPExpress\HTAccessCapabilityResults;
 use \WebPExpress\MigrationRegenerator;
 
 require_once __DIR__ . '/MigrationRegenerator.php';
@@ -36,7 +36,7 @@ class MigrationFinalizer
             return true;
         }
 
-        $capabilityTestsKnown = (EnvironmentCheck::getStoredHtaccessResults($ctx->config) !== false);
+        $capabilityTestsKnown = (HTAccessCapabilityResults::getStoredResults($ctx->config) !== false);
 
         $wodOptionsWritten = false;
         if ($ctx->needsWodOptionsRegeneration && $capabilityTestsKnown) {

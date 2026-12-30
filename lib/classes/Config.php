@@ -250,7 +250,7 @@ class Config
         // Capability tests are environment state, stored in the environment
         // snapshot (#684), and are not run as a side effect of loading the
         // config: they do HTTP loopback probes. Consumers read the stored
-        // results (EnvironmentCheck::getStoredHtaccessResults) or run them
+        // results (HTAccessCapabilityResults::getStoredResults) or run them
         // explicitly when regenerating the generated files. The $forMigration
         // argument is kept for callers that historically suppressed this.
 
@@ -546,8 +546,8 @@ class Config
      *
      * @param  array       $config            The configuration to store
      * @param  array|null  $htaccessResults   Freshly run capability test
-     *                                        results to stamp into the
-     *                                        environment snapshot (null
+     *                                        results to store in their own
+     *                                        option (#690, best effort; null
      *                                        keeps the stored results)
      */
     public static function saveConfiguration($config, $htaccessResults = null)
@@ -562,7 +562,8 @@ class Config
 
         // A config that predates the extraction may still carry capability
         // test results (in memory or from a not-yet-migrated store). Move
-        // them into the snapshot instead of writing them into the config.
+        // them into their own option (#690) instead of writing them into
+        // the config.
         $legacyHtaccessResults = null;
         if (isset($config['base-htaccess-on-these-capability-tests']) &&
             is_array($config['base-htaccess-on-these-capability-tests'])) {
@@ -577,20 +578,6 @@ class Config
         // recovery both rely on it reflecting when the generated files were
         // written.
         $environment = EnvironmentCheck::getEnvironmentSnapshot();
-
-        if (is_array($htaccessResults)) {
-            $environment[EnvironmentCheck::HTACCESS_RESULTS_KEY] = $htaccessResults;
-        } else {
-            $storedEnvironment = EnvironmentCheck::getStoredEnvironmentSnapshot();
-            if ($storedEnvironment !== false &&
-                isset($storedEnvironment[EnvironmentCheck::HTACCESS_RESULTS_KEY]) &&
-                is_array($storedEnvironment[EnvironmentCheck::HTACCESS_RESULTS_KEY])) {
-                $environment[EnvironmentCheck::HTACCESS_RESULTS_KEY] =
-                    $storedEnvironment[EnvironmentCheck::HTACCESS_RESULTS_KEY];
-            } elseif ($legacyHtaccessResults !== null) {
-                $environment[EnvironmentCheck::HTACCESS_RESULTS_KEY] = $legacyHtaccessResults;
-            }
-        }
 
         // Persist to the database (#283). The legacy config file is
         // no longer written: the migration copies it into the database
@@ -611,6 +598,18 @@ class Config
             $success = false;
         }
         if ($success) {
+            // Store the capability test results in their own option (#690).
+            // Best effort: a failed write here does not fail the save - the
+            // previously stored results remain in effect and the tests are
+            // simply re-run on a later regeneration if they are missing.
+            // A legacy in-config value is only adopted when nothing is
+            // stored yet (it may be older than the stored results).
+            if (is_array($htaccessResults)) {
+                HTAccessCapabilityResults::saveResults($htaccessResults);
+            } elseif ($legacyHtaccessResults !== null &&
+                HTAccessCapabilityResults::getStoredResults() === false) {
+                HTAccessCapabilityResults::saveResults($legacyHtaccessResults);
+            }
             State::setState('configured', true);
             // No alter-html mirrors to update anymore (#668): the front-end
             // reads the grouped config from the site option directly.
@@ -780,7 +779,7 @@ class Config
 
         // WOD options
         // -------------
-        $capTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        $capTests = HTAccessCapabilityResults::getStoredResults($config);
         $wod = [
             'enable-logging' => $config['enable-logging'],
             'enable-redirection-to-converter' => $config['enable-redirection-to-converter'],
@@ -869,7 +868,7 @@ class Config
         if (!$isHtaccessServer) {
             return true;
         }
-        $capTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        $capTests = HTAccessCapabilityResults::getStoredResults($config);
         if (!is_array($capTests)) {
             $capTests = [];
         }
@@ -912,7 +911,7 @@ class Config
      */
     public static function saveConfigurationAndWodOptions($config)
     {
-        $storedCapabilityTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        $storedCapabilityTests = HTAccessCapabilityResults::getStoredResults($config);
         $capabilityTests = null;
         if ($storedCapabilityTests === false) {
             $capabilityTests = self::runCapabilityTests();
@@ -1001,7 +1000,7 @@ class Config
             $rewriteRulesNeedsUpdate = HTAccessRules::doesRewriteRulesNeedUpdate($config);
         }
 
-        $storedCapabilityTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        $storedCapabilityTests = HTAccessCapabilityResults::getStoredResults($config);
         $capabilityTests = null;
         if ($storedCapabilityTests === false || $rewriteRulesNeedsUpdate) {
             $capabilityTests = self::runCapabilityTests();
