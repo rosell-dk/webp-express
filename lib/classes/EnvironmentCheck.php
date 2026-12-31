@@ -28,23 +28,30 @@ use \WebPExpress\Paths;
 class EnvironmentCheck
 {
     /**
-     * Key under which the URL path the generated rules point to at save time
-     * is stored inside the environment snapshot (#684). It shares the
-     * image roots already in the snapshot; there is no separate nested
-     * "paths-used-in-htaccess" set anymore.
+     * Site option holding the environment baseline (#690 naming): the
+     * cheap, per-save facts drift detection (#659) compares against -
+     * doc-root availability flags and the document root. The build inputs
+     * of the generated files themselves (capability tests, wod-url-path,
+     * image-roots as embedded) live in the .htaccess foundation
+     * (`HTAccessFoundation`), stamped only at rule generation.
+     *
+     * @see docs/system/environment-snapshot.md
      */
-    const WOD_URL_PATH_KEY = 'wod-url-path';
+    const OPTION = 'webp-express-environment-at-generation';
 
     /**
-     * The current environment snapshot.
+     * The current environment baseline.
      *
-     * The snapshot describes the environment as it was when the
-     * generated files (.htaccess rules, wod-options) were last written.
-     * Config::saveConfiguration() stamps it on every save (the
-     * single funnel through which both are regenerated), so that drift
-     * can be detected later. It is machine state, not a user setting,
-     * so since #684 it lives in its own site option rather than inside
-     * the main configuration.
+     * Describes the environment as it was when the configuration was last
+     * saved. Config::saveConfiguration() stamps it on every save, so that
+     * drift can be detected later (#659). It is machine state, not a user
+     * setting, so it lives in its own site option rather than inside the
+     * main configuration (#684, renamed in #690).
+     *
+     * Note the current image roots are deliberately not part of the
+     * baseline; drift detection merges in the fresh definitions itself
+     * (see detect()), and the stored definitions come from the .htaccess
+     * foundation.
      *
      * @return  array
      */
@@ -53,9 +60,7 @@ class EnvironmentCheck
             'doc-root-available' => PathHelper::isDocRootAvailable(),
             'doc-root-resolvable' => PathHelper::isDocRootAvailableAndResolvable(),
             'doc-root-usable-for-structuring' => Paths::canUseDocRootForRelPaths(),
-            'image-roots' => Paths::getImageRootsDef(),
             'document-root' => (PathHelper::isDocRootAvailable() ? $_SERVER['DOCUMENT_ROOT'] : null),
-            self::WOD_URL_PATH_KEY => Paths::getWodUrlPath(),
         ];
     }
 
@@ -69,11 +74,11 @@ class EnvironmentCheck
      * @return boolean
      */
     public static function saveEnvironmentSnapshot($snapshot) {
-        $existing = get_site_option('webp-express-environment-snapshot', false);
+        $existing = get_site_option(self::OPTION, false);
         if (is_array($existing) && ($existing == $snapshot)) {
             return true;
         }
-        return (update_site_option('webp-express-environment-snapshot', $snapshot) !== false);
+        return (update_site_option(self::OPTION, $snapshot) !== false);
     }
 
     /**
@@ -86,7 +91,7 @@ class EnvironmentCheck
         if (!function_exists('get_site_option')) {
             return false;
         }
-        $snapshot = get_site_option('webp-express-environment-snapshot', false);
+        $snapshot = get_site_option(self::OPTION, false);
         return is_array($snapshot) ? $snapshot : false;
     }
 
@@ -107,15 +112,26 @@ class EnvironmentCheck
      */
     public static function getStoredSnapshot($config = null) {
         $stored = self::getStoredEnvironmentSnapshot();
-        if ($stored !== false) {
-            return $stored;
+        if ($stored === false) {
+            if (!is_array($config) || !isset($config['environment-when-config-was-saved']) || !is_array($config['environment-when-config-was-saved'])) {
+                return false;
+            }
+            $stored = $config['environment-when-config-was-saved'];
+            if (!isset($stored['document-root']) && isset($config['document-root'])) {
+                $stored['document-root'] = $config['document-root'];
+            }
         }
-        if (!is_array($config) || !isset($config['environment-when-config-was-saved']) || !is_array($config['environment-when-config-was-saved'])) {
-            return false;
-        }
-        $stored = $config['environment-when-config-was-saved'];
-        if (!isset($stored['document-root']) && isset($config['document-root'])) {
-            $stored['document-root'] = $config['document-root'];
+        // The image-root definitions the generated files were built from
+        // live in the .htaccess foundation (#690); merge them in so every
+        // consumer (drift comparison, CacheMover) sees one stored set.
+        // A legacy in-config definition wins over nothing - foundation
+        // first, legacy group only as fallback.
+        if (!isset($stored[HTAccessFoundation::IMAGE_ROOTS_KEY])) {
+            $foundation = HTAccessFoundation::getFoundation();
+            if ($foundation !== false && isset($foundation[HTAccessFoundation::IMAGE_ROOTS_KEY]) &&
+                is_array($foundation[HTAccessFoundation::IMAGE_ROOTS_KEY])) {
+                $stored[HTAccessFoundation::IMAGE_ROOTS_KEY] = $foundation[HTAccessFoundation::IMAGE_ROOTS_KEY];
+            }
         }
         return $stored;
     }
@@ -279,7 +295,9 @@ class EnvironmentCheck
         if ($stored === false) {
             return ['checked' => false, 'drift' => false, 'changes' => []];
         }
-        $result = self::compareSnapshots($stored, self::getEnvironmentSnapshot());
+        $current = self::getEnvironmentSnapshot();
+        $current[HTAccessFoundation::IMAGE_ROOTS_KEY] = Paths::getImageRootsDef();
+        $result = self::compareSnapshots($stored, $current);
         $result['checked'] = true;
         return $result;
     }

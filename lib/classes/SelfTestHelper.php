@@ -574,7 +574,7 @@ class SelfTestHelper
 
     public static function capabilityTests($config)
     {
-        $capTests = HTAccessCapabilityResults::getStoredResults($config);
+        $capTests = HTAccessFoundation::getCapabilityTests($config);
         if ($capTests === false) {
             $capTests = [];
         }

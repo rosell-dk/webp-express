@@ -129,8 +129,8 @@ and the storage form is chosen for resilience:
 So a platform change spells trouble only for the pieces frozen at save
 time: abs-path-only defs, the save-time `wod-url-path` and `image-roots`
 in the environment snapshot (moved from `paths-used-in-htaccess`, #665,
-and into the dedicated `webp-express-environment-snapshot` site option
-since #684), and - on setups where
+and into the dedicated site options since #684 — the paths themselves in
+the .htaccess foundation, `webp-express-htaccess-foundation`, since #690), and - on setups where
 no doc-root rel-path could be calculated at save time, so no token arm
 was emitted - the image-roots redirect-to-existing and bigger-than-source
 checks. Discovering that

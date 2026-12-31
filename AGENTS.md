@@ -223,7 +223,7 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
 | `docs/publishing-linux.md` | only when publishing from Linux; may be stale |
 | `docs/regex.md` | changing the URL/HTML regexes used for rewriting |
 | `docs/system/paths.md` | touching anything that handles absolute paths, `DOCUMENT_ROOT`, image roots or the sanity checks |
-| `docs/system/htaccess-capability-tests.md` | touching the .htaccess capability probes, their storage (`HTAccessCapabilityResults`) or any consumer of the stored results |
+| `docs/system/htaccess-capability-tests.md` | touching the .htaccess capability probes, the .htaccess foundation (`HTAccessFoundation`) or any consumer of the stored results |
 | `docs/system/environment-snapshot.md` | touching the environment snapshot, drift detection (#659), the paths-used-in-htaccess record or CacheMover's save-time definitions |
 | `docker/README.md` | verifying against a real WordPress (rewrite rules, direct delivery, multisite, LiteSpeed): the `apache`/`release-test`/`nginx`/`litespeed` environments and the eight multisite scenarios |
 | `docs/future.md` | packaging, CI and structure ideas; not yet implemented |

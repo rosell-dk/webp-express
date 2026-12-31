@@ -1,12 +1,22 @@
-# The environment snapshot: what it is bound to, who reads it, and the naming problem
+# The environment baseline and the .htaccess foundation
 
-The environment snapshot is the stored answer to: *"what did the platform
-look like when the generated files were last written?"* It lives in the
-`webp-express-environment-snapshot` site option, is produced by
-`EnvironmentCheck::getEnvironmentSnapshot()` and stamped by
-`Config::saveConfiguration()` on every save.
+Two stored sets, two lifetimes (#690 naming decision, 2026-12-31):
 
-Its keys:
+- **`.htaccess` foundation** (`webp-express-htaccess-foundation`, via
+  `HTAccessFoundation`): what the rules on disk were *built from* —
+  `capability-tests`, `wod-url-path`, `image-roots` (as embedded). Stamped
+  only at rule generation. See
+  [htaccess-capability-tests.md](htaccess-capability-tests.md) for the
+  capability entry.
+- **Environment baseline** (`webp-express-environment-at-generation`, via
+  `EnvironmentCheck`): the cheap per-save facts drift detection compares
+  against — the three doc-root flags and `document-root`. Stamped by
+  `Config::saveConfiguration()` on every save. It answers: *"what did the
+  platform look like when the configuration was last saved?"*
+
+`EnvironmentCheck::getStoredSnapshot()` merges the two into one stored set
+for its consumers (drift comparison, CacheMover) — baseline keys, plus
+`image-roots` from the foundation. The baseline keys:
 
 | Key | Producer | Meaning |
 | --- | --- | --- |
@@ -14,8 +24,6 @@ Its keys:
 | `doc-root-resolvable` | `PathHelper::isDocRootAvailableAndResolvable()` | …and resolvable to this installation? |
 | `doc-root-usable-for-structuring` | `Paths::canUseDocRootForRelPaths()` | Can it anchor relative paths / doc-root structuring? |
 | `document-root` | `$_SERVER['DOCUMENT_ROOT']` (or `null`) | The document root at save time |
-| `image-roots` | `Paths::getImageRootsDef()` | Image-root definitions (rel-path or abs-path spelling) at save time |
-| `wod-url-path` | `Paths::getWodUrlPath()` | The URL path embedded in the generated rules for the on-demand scripts |
 
 ## Its three roles (consumers)
 
@@ -38,7 +46,7 @@ detects either having gone stale.
 ### 2. "Paths used in .htaccess" record (#665)
 
 `Config::getStoredPathsUsedInHtaccess()` reads `wod-url-path` +
-`image-roots` out of the snapshot. `HTAccessRules::arePathsUsedInHTAccessOutdated2()`
+`image-roots` out of the .htaccess foundation. `HTAccessRules::arePathsUsedInHTAccessOutdated2()`
 compares them (exact `!=`, unlike the location-aware drift comparison)
 against what new rules *would* embed, to decide whether the rules need
 updating on the next save; `lib/options/page-messages.php` shows the admin
@@ -69,12 +77,14 @@ always calls `HTAccess::saveRules()`), but **not** for every caller:
 - A pause-only `saveConfiguration()` from `ConversionErrorRecovery` stamps
   it without rebuilding anything.
 
-In those cases the snapshot stops meaning "environment when the files were
-written" and becomes "environment at last save" — which can *mask* drift
-in roles 1 and 2 (stored paths are updated to current, so both comparisons
-come back equal while the files still embed the old ones). This is the
-same class of false-timestamp problem that #690 fixed for the capability
-results in the snapshot; for the snapshot proper it remains open.
+In those cases the *baseline* stops meaning "environment when the files were
+written" and becomes "environment at last save" — which can *mask* a pure
+doc-root flag flip in role 1 (the stored paths themselves no longer move:
+`image-roots`/`wod-url-path` now live in the foundation and are only
+stamped at generation, so role 2 is immune). This is the same class of
+false-timestamp problem that #690 fixed for the capability results; for
+the baseline flags it remains open (mitigated in practice by the
+`image-roots` location/form comparison in `detect()`).
 
 ## Relation to the capability results (#690)
 
@@ -91,11 +101,21 @@ role 1's doc-root flags. The overlap is real but partial:
 - The three doc-root flags + `document-root` are role 1 only.
 - `capability-tests` would be role 2 only.
 
-## Naming/structure options under consideration
+## Naming/structure decision (2026-12-31)
 
-The name `environment-snapshot` says none of this. It is bound to three
-different moments (drift baseline, rules build, cache layout) with
-different correct stamping disciplines. Candidates:
+Decided after the deep dive above: **two foundations**. The lifetimes
+genuinely differ — the baseline is cheap and stamped per save, the
+.htaccess foundation is stamped only at rule generation — and a single
+option would need either the false-timestamp trap closed by forcing
+regeneration on saves that don't touch the generated files, or per-section
+stamping that amounts to the same split. Drift recovery already
+regenerates *both* artefacts together, and the expensive capability
+probes are only re-run at rule generation, so check costs stay split by
+key even though recovery is unified. `image-roots` lives solely in the
+.htaccess foundation; the baseline's consumers merge it in via
+`getStoredSnapshot()` (no duplication).
+
+The candidates that were on the table:
 
 1. **One foundation option** — e.g. `webp-express-generated-files-foundation`
    holding all keys, with the discipline documented per key. Simple, but
@@ -127,11 +147,11 @@ different correct stamping disciplines. Candidates:
    something like `webp-express-htaccess-capabilities-at-htaccess-generation`.
    Honest names, current lifetimes, least churn.
 
-None of these is implemented yet; see #690's PR discussion. Current lean
-(2026-12-31, maintainer): the capability results fold into the htaccess
-foundation (`capability-tests` key alongside `wod-url-path`/`image-roots`)
-rather than a standalone option — the name should make the binding to
-`.htaccess` generation apparent, since misunderstanding it already caused
-the #690 detour. Whether that foundation stands alone (option 2) or the
-whole thing is one foundation (option 1, strict-stamping variant) is
-decided after the PR review.
+Implemented as option 2 with the second option named for what it binds to
+(`environment-at-generation`, not wod-specific — the baseline guards both
+artefacts): `webp-express-htaccess-foundation` {`capability-tests`,
+`wod-url-path`, `image-roots`} and `webp-express-environment-at-generation`
+{doc-root flags, `document-root`}. The caveat in "When it is stamped"
+remains open for the baseline keys (per-save stamping can mask a pure
+flag flip on saves that don't regenerate; the `image-roots` comparison in
+`detect()` still catches the location/form consequences).

@@ -5,7 +5,7 @@ namespace WebPExpress\Migrations;
 use \WebPExpress\Config;
 use \WebPExpress\DismissableGlobalMessages;
 use \WebPExpress\EnvironmentCheck;
-use \WebPExpress\HTAccessCapabilityResults;
+use \WebPExpress\HTAccessFoundation;
 use \WebPExpress\FileHelper;
 use \WebPExpress\Paths;
 
@@ -119,12 +119,7 @@ class ConfigToDatabaseMigrator
             $hasCapabilityTestsKey &&
             is_array($config['base-htaccess-on-these-capability-tests'])
         );
-        $existing = EnvironmentCheck::getStoredEnvironmentSnapshot();
-        $existingNeedsNormalization = (
-            $existing !== false &&
-            array_key_exists('paths-used-in-htaccess', $existing)
-        );
-        if (!$hasSnapshot && !$hasCapabilityTests && !$existingNeedsNormalization) {
+        if (!$hasSnapshot && !$hasCapabilityTests) {
             // Drop a malformed legacy value as well, so the key never stays
             // in the stored configuration.
             if ($hasCapabilityTestsKey) {
@@ -133,25 +128,40 @@ class ConfigToDatabaseMigrator
             return true;
         }
 
-        // Merge with any already-stored snapshot, so extracting one piece
-        // never drops another (e.g. a retry after a partially completed
-        // previous run, or capability results already stored by a save).
-        $snapshot = ($existing === false) ? [] : $existing;
-        if ($existingNeedsNormalization) {
-            $snapshot = self::flattenPathsUsedInEnvironmentGroup($snapshot);
-        }
-        if ($hasSnapshot) {
-            $snapshot = array_merge($snapshot, $config['environment-when-config-was-saved']);
-        }
-        // The results go to their own option (#690), not into the snapshot.
-        // (The brief #684 snapshot placement never shipped, so no snapshot
-        // carrying them needs migrating.)
-        if ($hasCapabilityTests &&
-            !HTAccessCapabilityResults::saveResults($config['base-htaccess-on-these-capability-tests'])) {
-            return false;
+        // Split the legacy group by foundation (#690): the cheap
+        // environment baseline (doc-root flags, document-root) goes to the
+        // environment option, the .htaccess build inputs (wod-url-path,
+        // image-roots) go to the .htaccess foundation. The brief #684
+        // placements inside the old snapshot option never shipped, so no
+        // already-stored snapshot needs normalizing/migrating.
+        $group = $hasSnapshot
+            ? self::flattenPathsUsedInEnvironmentGroup($config['environment-when-config-was-saved'])
+            : [];
+
+        $existingEnv = EnvironmentCheck::getStoredEnvironmentSnapshot();
+        $envSnapshot = ($existingEnv === false) ? [] : $existingEnv;
+        foreach (array('doc-root-available', 'doc-root-resolvable', 'doc-root-usable-for-structuring', 'document-root') as $envKey) {
+            if (array_key_exists($envKey, $group)) {
+                $envSnapshot[$envKey] = $group[$envKey];
+            }
         }
 
-        if (!EnvironmentCheck::saveEnvironmentSnapshot($snapshot)) {
+        $existingFoundation = HTAccessFoundation::getFoundation();
+        $foundation = ($existingFoundation === false) ? [] : $existingFoundation;
+        foreach (array(HTAccessFoundation::WOD_URL_PATH_KEY, HTAccessFoundation::IMAGE_ROOTS_KEY) as $foundationKey) {
+            if (array_key_exists($foundationKey, $group)) {
+                $foundation[$foundationKey] = $group[$foundationKey];
+            }
+        }
+        if ($hasCapabilityTests) {
+            $foundation[HTAccessFoundation::CAPABILITY_TESTS_KEY] = $config['base-htaccess-on-these-capability-tests'];
+        }
+
+        if (!HTAccessFoundation::saveFoundation($foundation)) {
+            return false;
+        }
+        if (($hasSnapshot || $existingEnv !== false) &&
+            !EnvironmentCheck::saveEnvironmentSnapshot($envSnapshot)) {
             return false;
         }
         if ($hasSnapshot) {

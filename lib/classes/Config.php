@@ -250,7 +250,7 @@ class Config
         // Capability tests are environment state, stored in the environment
         // snapshot (#684), and are not run as a side effect of loading the
         // config: they do HTTP loopback probes. Consumers read the stored
-        // results (HTAccessCapabilityResults::getStoredResults) or run them
+        // results (HTAccessFoundation::getCapabilityTests) or run them
         // explicitly when regenerating the generated files. The $forMigration
         // argument is kept for callers that historically suppressed this.
 
@@ -500,12 +500,12 @@ class Config
      * last written: the "wod-url-path" the rules point to and the
      * image-roots definitions they were built from.
      *
-     * Since #684 both live directly in the environment snapshot option
-     * ("wod-url-path" at the top level, "image-roots" already part of the
-     * snapshot). Older placements are read tolerantly: the nested
-     * "paths-used-in-htaccess" entry in the snapshot option or in the
-     * "environment-when-config-was-saved" group, and the legacy config top
-     * level (#665).
+     * Since #690 both live in the .htaccess foundation
+     * (`HTAccessFoundation`), stamped at rule generation. Older placements
+     * are read tolerantly: the nested "paths-used-in-htaccess" entry in
+     * the "environment-when-config-was-saved" group, and the legacy config
+     * top level (#665). The brief #684 placement inside the environment
+     * snapshot option never shipped, so it needs no fallback.
      *
      * @param  array|mixed  $config   Loaded config
      *
@@ -513,20 +513,15 @@ class Config
      */
     public static function getStoredPathsUsedInHtaccess($config)
     {
-        $snapshot = EnvironmentCheck::getStoredEnvironmentSnapshot();
-        if ($snapshot !== false) {
-            if (isset($snapshot[EnvironmentCheck::WOD_URL_PATH_KEY])) {
-                $stored = [
-                    'wod-url-path' => $snapshot[EnvironmentCheck::WOD_URL_PATH_KEY],
-                ];
-                if (isset($snapshot['image-roots']) && is_array($snapshot['image-roots'])) {
-                    $stored['image-roots'] = $snapshot['image-roots'];
-                }
-                return $stored;
+        $foundation = HTAccessFoundation::getFoundation();
+        if ($foundation !== false && isset($foundation[HTAccessFoundation::WOD_URL_PATH_KEY])) {
+            $stored = [
+                'wod-url-path' => $foundation[HTAccessFoundation::WOD_URL_PATH_KEY],
+            ];
+            if (isset($foundation['image-roots']) && is_array($foundation['image-roots'])) {
+                $stored['image-roots'] = $foundation['image-roots'];
             }
-            if (isset($snapshot['paths-used-in-htaccess']) && is_array($snapshot['paths-used-in-htaccess'])) {
-                return $snapshot['paths-used-in-htaccess'];
-            }
+            return $stored;
         }
         if (!is_array($config)) {
             return false;
@@ -605,10 +600,10 @@ class Config
             // A legacy in-config value is only adopted when nothing is
             // stored yet (it may be older than the stored results).
             if (is_array($htaccessResults)) {
-                HTAccessCapabilityResults::saveResults($htaccessResults);
+                HTAccessFoundation::saveCapabilityTests($htaccessResults);
             } elseif ($legacyHtaccessResults !== null &&
-                HTAccessCapabilityResults::getStoredResults() === false) {
-                HTAccessCapabilityResults::saveResults($legacyHtaccessResults);
+                HTAccessFoundation::getCapabilityTests() === false) {
+                HTAccessFoundation::saveCapabilityTests($legacyHtaccessResults);
             }
             State::setState('configured', true);
             // No alter-html mirrors to update anymore (#668): the front-end
@@ -779,7 +774,7 @@ class Config
 
         // WOD options
         // -------------
-        $capTests = HTAccessCapabilityResults::getStoredResults($config);
+        $capTests = HTAccessFoundation::getCapabilityTests($config);
         $wod = [
             'enable-logging' => $config['enable-logging'],
             'enable-redirection-to-converter' => $config['enable-redirection-to-converter'],
@@ -868,7 +863,7 @@ class Config
         if (!$isHtaccessServer) {
             return true;
         }
-        $capTests = HTAccessCapabilityResults::getStoredResults($config);
+        $capTests = HTAccessFoundation::getCapabilityTests($config);
         if (!is_array($capTests)) {
             $capTests = [];
         }
@@ -911,7 +906,7 @@ class Config
      */
     public static function saveConfigurationAndWodOptions($config)
     {
-        $storedCapabilityTests = HTAccessCapabilityResults::getStoredResults($config);
+        $storedCapabilityTests = HTAccessFoundation::getCapabilityTests($config);
         $capabilityTests = null;
         if ($storedCapabilityTests === false) {
             $capabilityTests = self::runCapabilityTests();
@@ -1000,7 +995,7 @@ class Config
             $rewriteRulesNeedsUpdate = HTAccessRules::doesRewriteRulesNeedUpdate($config);
         }
 
-        $storedCapabilityTests = HTAccessCapabilityResults::getStoredResults($config);
+        $storedCapabilityTests = HTAccessFoundation::getCapabilityTests($config);
         $capabilityTests = null;
         if ($storedCapabilityTests === false || $rewriteRulesNeedsUpdate) {
             $capabilityTests = self::runCapabilityTests();

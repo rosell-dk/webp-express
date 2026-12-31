@@ -945,7 +945,7 @@ class HTAccessRules
         ];
         $config = array_merge($defaults, $config);
 
-        $capTests = HTAccessCapabilityResults::getStoredResults($config);
+        $capTests = HTAccessFoundation::getCapabilityTests($config);
         $capTestsChanged = false;
         if ($capTests === false) {
             $capTests = Config::runCapabilityTests();
@@ -969,12 +969,13 @@ class HTAccessRules
             $capTestsChanged = true;
         }
         if ($capTestsChanged) {
-            // The stored results must reflect what the rules being generated
-            // here were tailored with (#690 invariant): persist the merged
-            // set instead of letting it evaporate. Best effort - generation
+            // The foundation must reflect what the rules being generated
+            // here were built from (#690 invariant): persist the merged
+            // build inputs (capability results, wod-url-path, image-roots)
+            // instead of letting them evaporate. Best effort - generation
             // is only reached from HTAccess::saveRules(), the real write
-            // path, and a failed write simply keeps the previous set.
-            HTAccessCapabilityResults::saveResults($capTests);
+            // path, and a failed write simply keeps the previous foundation.
+            HTAccessFoundation::saveBuildInputs($capTests);
         }
 
         self::$config = $config;

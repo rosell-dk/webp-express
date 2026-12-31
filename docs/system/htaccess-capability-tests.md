@@ -49,31 +49,37 @@ proposed in #691.
 
 ## Where they are stored
 
-Since #690, in their own site option, `webp-express-htaccess-results`,
-accessed only through `HTAccessCapabilityResults`
-(`lib/classes/HTAccessCapabilityResults.php`):
+Since #690, under the `capability-tests` key of the **.htaccess
+foundation** (`webp-express-htaccess-foundation` site option, accessed only
+through `HTAccessFoundation` in `lib/classes/HTAccessFoundation.php`) —
+the foundation holds all the build inputs of the rules on disk
+(`capability-tests`, `wod-url-path`, `image-roots`):
 
-- `HTAccessCapabilityResults::getStoredResults($config = null)` — primary
-  store is the option; for backwards compatibility a legacy top-level
+- `HTAccessFoundation::getCapabilityTests($config = null)` — primary store
+  is the foundation; for backwards compatibility a legacy top-level
   `base-htaccess-on-these-capability-tests` value carried by the given
   config is honoured (configs the file→database migration has not reached
   yet, and fabricated configs in tests). The brief #684 placement inside
   the environment snapshot never shipped, so it needs no fallback.
-- `HTAccessCapabilityResults::saveResults($results)` — called by
-  `Config::saveConfiguration()` when fresh results are passed in, and by
-  `ConfigToDatabaseMigrator` when extracting the released in-config values.
+- `HTAccessFoundation::saveCapabilityTests($results)` — merges fresh
+  results into the foundation; called by `Config::saveConfiguration()`
+  when fresh results are passed in, and by `ConfigToDatabaseMigrator` when
+  extracting the released in-config values.
+  `HTAccessFoundation::saveBuildInputs($capTests)` additionally records
+  the `wod-url-path` and `image-roots` used at generation time.
 - `Config::saveConfiguration()` stores fresh results **best effort, after**
-  config and environment snapshot have been saved successfully: a failed
+  config and environment baseline have been saved successfully: a failed
   write does not fail or roll back the save; the previously stored results
   simply remain in effect.
 - A copy is also published into the generated wod-options file under the
   historical key `base-htaccess-on-these-capability-tests`, because the
   standalone scripts read it from there (`Config::generateWodOptionsFromConfigObj()`).
 
-They are deliberately **not** part of the environment snapshot
-(`webp-express-environment-snapshot`): the snapshot is cheap and stamped on
-every save, the probes are expensive and refresh only when files are
-rewritten. `compareSnapshots()` never reads the results.
+They are deliberately **not** part of the environment baseline
+(`webp-express-environment-at-generation`, see
+[environment-snapshot.md](environment-snapshot.md)): the baseline is cheap
+and stamped on every save, the probes are expensive and refresh only when
+files are rewritten. `compareSnapshots()` never reads the results.
 
 ### The invariant: the store records the build inputs
 
