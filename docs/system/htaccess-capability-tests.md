@@ -33,13 +33,14 @@ Only when generated files are (re)written — never on config load
   forced path used by the platform-change recovery (#659).
 - `Config::saveConfigurationAndWodOptions()` — when no stored results
   exist (used by the conversion-error recovery fallback, #687).
-- `HTAccessRules::setInternalProperties()` — transient fallback when rules
-  are generated with no stored results: the full set is run there but
-  **not persisted**. The same method also fills in `modHeaderWorking`,
-  `canRunTestScriptInWOD` and `canRunTestScriptInWOD2` individually when
-  they are missing from an otherwise stored set (historical compromise:
-  those three must not force a rule regeneration on their own). These
-  fill-ins are not persisted either.
+- `HTAccessRules::setInternalProperties()` — fallback when rules are
+  generated with no stored results: the full set is run there, and the same
+  method also fills in `modHeaderWorking`, `canRunTestScriptInWOD` and
+  `canRunTestScriptInWOD2` individually when they are missing from an
+  otherwise stored set (historical compromise: those three must not force
+  a rule regeneration on their own). Generation is only reached from
+  `HTAccess::saveRules()` (the real write path), and since #690 the merged
+  set is persisted from there (best effort) — see the invariant below.
 
 Consequence: stored results can be arbitrarily old. A hosting change that
 flips a capability is only noticed at the next settings save or
@@ -73,6 +74,33 @@ They are deliberately **not** part of the environment snapshot
 (`webp-express-environment-snapshot`): the snapshot is cheap and stamped on
 every save, the probes are expensive and refresh only when files are
 rewritten. `compareSnapshots()` never reads the results.
+
+### The invariant: the store records the build inputs
+
+Plainly said, the tests exist in the first place to tailor the `.htaccess`
+files. The stored results are therefore not "the latest probe outcome" in
+the abstract — they are **the results the on-disk `.htaccess` files were
+built with**. Everything above follows from keeping that true:
+
+- Results are refreshed only as part of (re)building the generated files,
+  and the rules are then generated from the stored set. `Config::saveConfigurationAndHTAccess()`
+  always regenerates the rules after saving, so on that path the invariant
+  holds by construction — including when the best-effort write of fresh
+  results fails (the rules are then built from the previous stored set,
+  which is still what the store holds).
+- `HTAccessRules` persists even its transient runs/fill-ins for exactly
+  this reason: values used to tailor a generation must not evaporate.
+- Two windows where store and rules can briefly disagree, both converging
+  at the next settings save (which regenerates the rules unconditionally):
+  `saveConfigurationAndWodOptions()` (conversion-error recovery) can store
+  fresh results to publish a wod-options file without rebuilding the
+  rules; and the migration finalizer can publish wod-options immediately
+  while deferring `.htaccess` regeneration (#683).
+- Corollary for #691 (periodic re-check): a fresh probe that disagrees with
+  the store means "the rules on disk were built for a different server
+  than the current one". The meaningful reactions are *regenerate the
+  rules* or *tell the admin to* — silently overwriting the store would
+  destroy the record of what the current rules assume.
 
 ## What they are used for
 

@@ -946,8 +946,10 @@ class HTAccessRules
         $config = array_merge($defaults, $config);
 
         $capTests = HTAccessCapabilityResults::getStoredResults($config);
+        $capTestsChanged = false;
         if ($capTests === false) {
             $capTests = Config::runCapabilityTests();
+            $capTestsChanged = true;
         }
         // We currently accept that the following capability tests might not
         // have been run (we did not want to force recreation of .htaccess because of these)
@@ -956,12 +958,23 @@ class HTAccessRules
         // - "canRunTestScriptInWOD2"
         if (!isset($capTests['modHeaderWorking'])) {
             $capTests['modHeaderWorking'] = HTAccessCapabilityTestRunner::modHeaderWorking();
+            $capTestsChanged = true;
         }
         if (!isset($capTests['canRunTestScriptInWOD'])) {
             $capTests['canRunTestScriptInWOD'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD();
+            $capTestsChanged = true;
         }
         if (!isset($capTests['canRunTestScriptInWOD2'])) {
             $capTests['canRunTestScriptInWOD2'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD2();
+            $capTestsChanged = true;
+        }
+        if ($capTestsChanged) {
+            // The stored results must reflect what the rules being generated
+            // here were tailored with (#690 invariant): persist the merged
+            // set instead of letting it evaporate. Best effort - generation
+            // is only reached from HTAccess::saveRules(), the real write
+            // path, and a failed write simply keeps the previous set.
+            HTAccessCapabilityResults::saveResults($capTests);
         }
 
         self::$config = $config;

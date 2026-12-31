@@ -50,7 +50,10 @@ class HTAccessCapabilityResults
 
     /**
      * Persist .htaccess capability test results to their dedicated site
-     * option (#690). An unchanged value counts as success:
+     * option (#690). The stored set is the build input of the on-disk
+ * .htaccess files: it must record the results those files were tailored
+ * with, so callers persist a merged set whenever generation used values
+ * beyond the previously stored ones. An unchanged value counts as success:
      * update_site_option() returns false in that case, which is not a
      * failure.
      *
@@ -59,6 +62,9 @@ class HTAccessCapabilityResults
      * @return boolean
      */
     public static function saveResults($results) {
+        if (!function_exists('get_site_option') || !function_exists('update_site_option')) {
+            return false;
+        }
         $existing = get_site_option(self::OPTION, false);
         if (is_array($existing) && ($existing == $results)) {
             return true;

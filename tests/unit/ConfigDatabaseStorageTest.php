@@ -443,6 +443,25 @@ namespace WebPExpressTests {
          * @runInSeparateProcess
          * @preserveGlobalState disabled
          */
+        public function testSaveResultsStoresInOwnOptionAndUnchangedCountsAsSuccess()
+        {
+            $this->setUpFixtures();
+            $results = ['modRewriteWorking' => true];
+
+            $this->assertTrue(HTAccessCapabilityResults::saveResults($results));
+            $this->assertSame($results, $GLOBALS['we_test_site_options']['webp-express-htaccess-results']);
+
+            // update_site_option() returns false for an unchanged value;
+            // that must not count as failure
+            $writesBefore = $GLOBALS['we_test_site_option_writes'];
+            $this->assertTrue(HTAccessCapabilityResults::saveResults($results));
+            $this->assertSame($writesBefore, $GLOBALS['we_test_site_option_writes']);
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
         public function testSaveConfigurationStoresCapabilityTestsInOwnOption()
         {
             $this->setUpFixtures();
