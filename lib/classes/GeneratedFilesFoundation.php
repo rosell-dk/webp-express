@@ -195,7 +195,7 @@ class GeneratedFilesFoundation
      */
     public static function stamp($capabilityTests)
     {
-        $foundation = EnvironmentCheck::getEnvironmentSnapshot();
+        $foundation = EnvironmentSnapshot::getEnvironmentSnapshot();
         $foundation[self::CAPABILITY_TESTS_KEY] = $capabilityTests;
         return self::saveFoundation($foundation);
     }

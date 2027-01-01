@@ -71,8 +71,9 @@ regenerates both artefacts together.
 ## Consumers
 
 - `EnvironmentCheck::detect()` compares the stored foundation against the
-  current environment for drift detection (#659); `getStoredSnapshot()` is
-  the tolerant reader used by drift detection and `CacheMover`.
+  current environment for drift detection (#659), using
+  `EnvironmentSnapshot::getStoredSnapshot()` and `compareSnapshots()`;
+  `EnvironmentSnapshot` also serves `CacheMover`.
 - `Config::getStoredPathsUsedInHtaccess()` reads `wod-url-path` and
   `image-roots` for the outdated-rules check and the settings-page warning
   (#665).

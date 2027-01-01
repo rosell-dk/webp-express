@@ -65,7 +65,7 @@ namespace WebPExpressTests {
          * blog-dependent snapshot it guarded against no longer exists
          * since the #612 destination convention. Source guard, because
          * runCheckAndRecover() is a thin WordPress wrapper - the pure
-         * comparison logic is covered by EnvironmentCheckTest, and the
+         * comparison logic is covered by EnvironmentSnapshotTest, and the
          * live multisite behaviour is covered by the docker scenarios.
          */
         public function testRunCheckAndRecoverHasNoMultisiteGate()

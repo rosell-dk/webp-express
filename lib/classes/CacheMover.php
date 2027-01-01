@@ -164,7 +164,7 @@ class CacheMover
      * @return  array  [$numFilesMoved, $numFilesFailedMoving]
      */
     public static function moveFromDocRootLayout($newConfig, $oldConfig) {
-        $storedSnapshot = EnvironmentCheck::getStoredSnapshot($oldConfig);
+        $storedSnapshot = EnvironmentSnapshot::getStoredSnapshot($oldConfig);
         if (
             $storedSnapshot === false ||
             !isset($storedSnapshot['image-roots']) ||

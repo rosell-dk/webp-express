@@ -145,7 +145,7 @@ namespace WebPExpressTests {
 
     use PHPUnit\Framework\TestCase;
     use WebPExpress\Config;
-    use WebPExpress\EnvironmentCheck;
+    use WebPExpress\EnvironmentSnapshot;
     use WebPExpress\GeneratedFilesFoundation;
     use WebPExpress\Migrations\ConfigToDatabaseMigrator;
     use WebPExpress\PathHelper;
@@ -1024,7 +1024,7 @@ namespace WebPExpressTests {
          * @runInSeparateProcess
          * @preserveGlobalState disabled
          */
-        public function testEnvironmentCheckReadsStoredSnapshotFromFoundationOption()
+        public function testEnvironmentSnapshotReadsStoredSnapshotFromFoundationOption()
         {
             $this->setUpFixtures();
             $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
@@ -1034,7 +1034,7 @@ namespace WebPExpressTests {
                 'capability-tests' => ['modRewriteWorking' => true],
             ];
 
-            $stored = EnvironmentCheck::getStoredSnapshot();
+            $stored = EnvironmentSnapshot::getStoredSnapshot();
 
             $this->assertTrue($stored['doc-root-available']);
             $this->assertSame('/var/www/site', $stored['document-root']);
@@ -1047,7 +1047,7 @@ namespace WebPExpressTests {
             $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
                 'capability-tests' => ['modRewriteWorking' => true],
             ];
-            $this->assertFalse(EnvironmentCheck::getStoredSnapshot());
+            $this->assertFalse(EnvironmentSnapshot::getStoredSnapshot());
         }
     }
 }
