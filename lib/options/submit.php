@@ -704,12 +704,11 @@ if ($sanitized['operation-mode'] != $sanitized['change-operation-mode']) {
     }
 }
 
-// PS: The environment snapshot - including the .htaccess capability test
-// results since #684 - is its own site option, stamped by
-// Config::saveConfiguration() (on every save, including the ones made
-// by migrations and the platform-change recovery - #659). The capability
-// tests are run and stored by Config::saveConfigurationAndHTAccess() when
-// the rewrite rules need updating.
+// PS: The generated-files foundation (environment baseline, paths and
+// .htaccess capability results) is its own site option since #694. It is
+// stamped only by a successful full generation in
+// Config::saveConfigurationAndHTAccess(), after both generated artefacts
+// are written.
 
 // SAVE!
 // -----

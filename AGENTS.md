@@ -221,6 +221,7 @@ gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
 | `docs/publishing-linux.md` | only when publishing from Linux; may be stale |
 | `docs/regex.md` | changing the URL/HTML regexes used for rewriting |
 | `docs/paths.md` | touching anything that handles absolute paths, `DOCUMENT_ROOT`, image roots or the sanity checks |
+| `docs/generated-files-foundation.md` | touching the generated-files foundation, capability test results, drift baseline (#659), the paths-used-in-htaccess record or CacheMover's generation-time definitions |
 | `docker/README.md` | verifying against a real WordPress (rewrite rules, direct delivery, multisite, LiteSpeed): the `apache`/`release-test`/`nginx`/`litespeed` environments and the eight multisite scenarios |
 | `docs/future.md` | packaging, CI and structure ideas; not yet implemented |
 | GitHub issues (labels `P0`/`P1`/`P2`) | internal engineering decisions and open work; `docs/todos/README.md` is only the old-todo-number index |

@@ -4,8 +4,8 @@ namespace WebPExpress\Migrations;
 
 use \WebPExpress\Config;
 use \WebPExpress\DismissableGlobalMessages;
-use \WebPExpress\EnvironmentCheck;
 use \WebPExpress\FileHelper;
+use \WebPExpress\GeneratedFilesFoundation;
 use \WebPExpress\Paths;
 
 /**
@@ -55,7 +55,7 @@ class ConfigToDatabaseMigrator
         if ($databaseConfig !== false) {
             // Already migrated. Still extract a snapshot or capability test
             // results that a previous version of this migrator/plugin stored
-            // inside the config, so the separation (#684) converges
+            // inside the config, so the foundation (#694) converges
             // idempotently.
             if (!self::extractConfigStateToOptions($databaseConfig)) {
                 return false;
@@ -83,18 +83,17 @@ class ConfigToDatabaseMigrator
     }
 
     /**
-     * Move environment state out of the given config into the dedicated
-     * environment snapshot site option (#684), preserving the stored values
-     * verbatim (moved, not re-stamped - drift detection must keep comparing
-     * against when the files were actually written): the legacy
+     * Move generation state out of the given config into the single
+     * generated-files foundation site option (#694), preserving the stored
+     * values verbatim (moved, not re-stamped - drift detection must keep
+     * comparing against when the files were actually written): the legacy
      * "environment-when-config-was-saved" group, the legacy
-     * "paths-used-in-htaccess" set (flattened into the snapshot's
-     * "wod-url-path" and existing "image-roots") and the legacy capability
-     * test results ("base-htaccess-on-these-capability-tests"). No-op when
-     * the config carries none of them and the stored snapshot is already in
-     * the current shape.
+     * "paths-used-in-htaccess" set (flattened into "wod-url-path" and
+     * "image-roots") and the legacy capability test results
+     * ("base-htaccess-on-these-capability-tests"). No-op when the config
+     * carries none of them.
      *
-     * Existing snapshot fields not present in the config are preserved, so
+     * Existing foundation fields not present in the config are preserved, so
      * extracting one piece never drops another. The legacy placements are
      * only removed from the config after the site-option write succeeded, so
      * a failed write never loses them.
@@ -117,12 +116,7 @@ class ConfigToDatabaseMigrator
             $hasCapabilityTestsKey &&
             is_array($config['base-htaccess-on-these-capability-tests'])
         );
-        $existing = EnvironmentCheck::getStoredEnvironmentSnapshot();
-        $existingNeedsNormalization = (
-            $existing !== false &&
-            array_key_exists('paths-used-in-htaccess', $existing)
-        );
-        if (!$hasSnapshot && !$hasCapabilityTests && !$existingNeedsNormalization) {
+        if (!$hasSnapshot && !$hasCapabilityTests) {
             // Drop a malformed legacy value as well, so the key never stays
             // in the stored configuration.
             if ($hasCapabilityTestsKey) {
@@ -131,22 +125,20 @@ class ConfigToDatabaseMigrator
             return true;
         }
 
-        // Merge with any already-stored snapshot, so extracting one piece
-        // never drops another (e.g. a retry after a partially completed
-        // previous run, or capability results already stored by a save).
-        $snapshot = ($existing === false) ? [] : $existing;
-        if ($existingNeedsNormalization) {
-            $snapshot = self::flattenPathsUsedInEnvironmentGroup($snapshot);
-        }
-        if ($hasSnapshot) {
-            $snapshot = array_merge($snapshot, $config['environment-when-config-was-saved']);
-        }
-        if ($hasCapabilityTests) {
-            $snapshot[EnvironmentCheck::HTACCESS_RESULTS_KEY] = $config['base-htaccess-on-these-capability-tests'];
-        }
-
-        if (!EnvironmentCheck::saveEnvironmentSnapshot($snapshot)) {
-            return false;
+        // Merge into the stored foundation, so extracting one piece never
+        // drops another (e.g. a retry after a partially completed previous
+        // run). Legacy values overwrite fields present in the config; fields
+        // not mentioned in the config stay as already stored.
+        $legacy = GeneratedFilesFoundation::fromLegacyConfig($config);
+        if (count($legacy) > 0) {
+            $existing = GeneratedFilesFoundation::getFoundation();
+            $foundation = ($existing === false) ? [] : $existing;
+            foreach ($legacy as $key => $value) {
+                $foundation[$key] = $value;
+            }
+            if (!GeneratedFilesFoundation::saveFoundation($foundation)) {
+                return false;
+            }
         }
         if ($hasSnapshot) {
             unset($config['environment-when-config-was-saved']);
@@ -187,9 +179,9 @@ class ConfigToDatabaseMigrator
 
     /**
      * Flatten a legacy "paths-used-in-htaccess" entry inside an environment
-     * snapshot/group into the flat snapshot shape (#684): "wod-url-path"
-     * becomes a top-level snapshot entry and the image roots already live
-     * there as "image-roots". Existing flat values win. Idempotent.
+     * snapshot/group into the flat shape: "wod-url-path" becomes a top-level
+     * entry and the image roots already live there as "image-roots".
+     * Existing flat values win. Idempotent.
      *
      * @param  array  $group
      * @return array
@@ -217,7 +209,7 @@ class ConfigToDatabaseMigrator
      * "paths-used-in-htaccess") into the
      * "environment-when-config-was-saved" group, where they belong next
      * to the other save-time environment values (#665), flattening the
-     * legacy paths set into "wod-url-path" + "image-roots" (#684).
+     * legacy paths set into "wod-url-path" + "image-roots".
      *
      * The values are moved, not re-stamped: the stored snapshots must
      * keep describing the actual last save, so that the platform-change

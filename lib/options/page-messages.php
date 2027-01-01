@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 use \WebPExpress\HTAccessCapabilityTestRunner;
 use \WebPExpress\Config;
 use \WebPExpress\ConvertersHelper;
-use \WebPExpress\EnvironmentCheck;
+use \WebPExpress\GeneratedFilesFoundation;
 use \WebPExpress\DismissableMessages;
 use \WebPExpress\FileHelper;
 use \WebPExpress\HTAccess;
@@ -28,7 +28,7 @@ if (!(State::getState('configured', false))) {
 
 }
 
-$storedCapTests = EnvironmentCheck::getStoredHtaccessResults($config);
+$storedCapTests = GeneratedFilesFoundation::getCapabilityTests($config);
 if ($storedCapTests === false) {
     $storedCapTests = [];
 }

@@ -37,9 +37,18 @@ class PluginActivate
                     '<a href="' . Paths::getSettingsUrl() . '">(here)</a>.'
             );
         } else {
-            $rulesResult = HTAccess::saveRules($config, false);
-
-            $rulesSaveSuccess = $rulesResult[0];
+            // Route through the full generation funnel so the generated-files
+            // foundation is stamped together with both generated artefacts
+            // (#694).
+            $saveResult = Config::saveConfigurationAndHTAccess($config);
+            $rulesResult = (is_array($saveResult) && isset($saveResult['htaccess-result']))
+                ? $saveResult['htaccess-result']
+                : [false, [], [], [], []];
+            $rulesSaveSuccess = (
+                is_array($saveResult) &&
+                !empty($saveResult['saved-both-config']) &&
+                !empty($rulesResult[0])
+            );
             if ($rulesSaveSuccess) {
                 Messenger::addMessage(
                     'success',

@@ -88,9 +88,9 @@ class HTAccessRules
      */
     public static function arePathsUsedInHTAccessOutdated2($oldConfig, $pathsGoingToBeUsedInHtaccess = null)
     {
-        // Tolerant reader (#665): the stored set lives inside the
-        // environment snapshot group since the config-to-database migration; older configs
-        // carry it at the config top level.
+        // Tolerant reader (#665/#694): the stored set lives in the
+        // generated-files foundation; older configs carry it in the
+        // environment group or at the config top level until migrated.
         $storedPathsUsedInHtaccess = Config::getStoredPathsUsedInHtaccess($oldConfig);
         if ($storedPathsUsedInHtaccess === false) {
             return true;
@@ -906,7 +906,7 @@ class HTAccessRules
         return $rules;
     }
 
-    private static function setInternalProperties($config, $htaccessDir = 'index')
+    private static function setInternalProperties($config, $htaccessDir = 'index', $capabilityTests = null)
     {
         self::$useDocRootForStructuringCacheDir = (
             ($config['destination-structure'] == 'doc-root') &&
@@ -945,9 +945,12 @@ class HTAccessRules
         ];
         $config = array_merge($defaults, $config);
 
-        $capTests = EnvironmentCheck::getStoredHtaccessResults($config);
-        if ($capTests === false) {
-            $capTests = Config::runCapabilityTests();
+        $capTests = $capabilityTests;
+        if (!is_array($capTests)) {
+            $capTests = GeneratedFilesFoundation::getCapabilityTests($config);
+            if ($capTests === false) {
+                $capTests = Config::runCapabilityTests();
+            }
         }
         // We currently accept that the following capability tests might not
         // have been run (we did not want to force recreation of .htaccess because of these)
@@ -1091,13 +1094,14 @@ class HTAccessRules
     // https://stackoverflow.com/questions/34124819/mod-rewrite-set-custom-header-through-htaccess
     /**
      *
-     *  PS: The capability test results stored in the environment snapshot
+     *  PS: The capability test results from the generated-files foundation
      *  (or, for legacy configs, the config's old top-level property) are
-     *  used. Make sure they are up-to-date before calling this method.
+     *  used, unless an explicit set is passed in by the generation funnel.
+     *  This method does not write the foundation.
      */
-    public static function generateHTAccessRulesFromConfigObj($config, $htaccessDir = 'index', $dirContainsSourceImages = true, $dirContainsWebPImages = true)
+    public static function generateHTAccessRulesFromConfigObj($config, $htaccessDir = 'index', $dirContainsSourceImages = true, $dirContainsWebPImages = true, $capabilityTests = null)
     {
-        self::setInternalProperties($config, $htaccessDir);
+        self::setInternalProperties($config, $htaccessDir, $capabilityTests);
         self::$dirContainsSourceImages = $dirContainsSourceImages;
         self::$dirContainsWebPImages = $dirContainsWebPImages;
 

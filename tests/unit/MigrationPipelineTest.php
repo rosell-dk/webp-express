@@ -177,9 +177,12 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
             $this->assertArrayNotHasKey('document-root', $stored);
             $this->assertArrayNotHasKey('paths-used-in-htaccess', $stored);
+            $foundation = $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'];
+            $this->assertSame('/var/www', $foundation['document-root']);
+            $this->assertSame('wod.php', $foundation['wod-url-path']);
         }
 
-        public function testContextSaveExtractsCapabilityTestsToTheEnvironmentSnapshot()
+        public function testContextSaveExtractsCapabilityTestsToTheFoundation()
         {
             $GLOBALS['we_test_site_options'] = [];
             $GLOBALS['we_test_options'] = [];
@@ -197,7 +200,7 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
             $this->assertSame(
                 $capabilityTests,
-                $GLOBALS['we_test_site_options']['webp-express-environment-snapshot']['htaccess-results']
+                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']['capability-tests']
             );
         }
 
@@ -363,11 +366,11 @@ namespace WebPExpressTests {
             $this->assertFalse(MigrationRegenerator::getPendingRegeneration());
         }
 
-        public function testFinalizerFindsCapabilityTestsInTheEnvironmentSnapshot()
+        public function testFinalizerFindsCapabilityTestsInTheFoundation()
         {
             $GLOBALS['we_test_site_options'] = [
-                'webp-express-environment-snapshot' => [
-                    'htaccess-results' => ['modRewriteWorking' => true],
+                'webp-express-generated-files-foundation' => [
+                    'capability-tests' => ['modRewriteWorking' => true],
                 ],
             ];
             $GLOBALS['we_test_options'] = [];
@@ -502,7 +505,7 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
             $this->assertSame(
                 ['document-root' => '/var/www/site'],
-                $GLOBALS['we_test_site_options']['webp-express-environment-snapshot']
+                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
             );
 
             \WebPExpress\FileHelper::rrmdir($base);
@@ -639,7 +642,7 @@ namespace WebPExpressTests {
                 'converters' => [
                     ['converter' => 'gd', 'options' => ['skip-pngs' => false]],
                 ],
-                // Legacy placements normalized by the #684 migrator.
+                // Legacy placements normalized by the #694 migrator.
                 'base-htaccess-on-these-capability-tests' => $capabilityTests,
                 'document-root' => '/var/www/site',
                 'paths-used-in-htaccess' => $legacyPaths,
@@ -660,12 +663,13 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('paths-used-in-htaccess', $stored);
             $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
 
-            $snapshot = $GLOBALS['we_test_site_options']['webp-express-environment-snapshot'];
-            $this->assertSame('/var/www/site', $snapshot['document-root']);
-            $this->assertSame($capabilityTests, $snapshot['htaccess-results']);
-            $this->assertSame($legacyPaths['wod-url-path'], $snapshot['wod-url-path']);
-            $this->assertSame($legacyPaths['image-roots'], $snapshot['image-roots']);
-            $this->assertArrayNotHasKey('paths-used-in-htaccess', $snapshot);
+            $this->assertArrayNotHasKey('webp-express-environment-snapshot', $GLOBALS['we_test_site_options']);
+            $foundation = $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'];
+            $this->assertSame('/var/www/site', $foundation['document-root']);
+            $this->assertSame($capabilityTests, $foundation['capability-tests']);
+            $this->assertSame($legacyPaths['wod-url-path'], $foundation['wod-url-path']);
+            $this->assertSame($legacyPaths['image-roots'], $foundation['image-roots']);
+            $this->assertArrayNotHasKey('paths-used-in-htaccess', $foundation);
 
             // With capability results known, the finalizer writes wod-options
             // immediately (publishing the historical key for the scripts) and

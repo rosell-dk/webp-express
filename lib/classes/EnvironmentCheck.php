@@ -9,17 +9,18 @@ use \WebPExpress\PathHelper;
 use \WebPExpress\Paths;
 
 /**
- * Detects changes in the platform configuration since the config was last
- * saved - "image-root drift" - and recovers by regenerating (#659).
+ * Detects changes in the platform configuration since the generated files
+ * were last written - "image-root drift" - and recovers by regenerating
+ * (#659).
  *
  * The image roots in config.json / wod-options.json and the paths embedded
- * in the .htaccess rules are snapshots from the last settings save. The
+ * in the .htaccess rules are snapshots from the last generation. The
  * WordPress-side pipeline recomputes its paths and self-heals, but the
  * visitor-facing runtime (webp-on-demand / webp-realizer) deliberately
- * works from the snapshot. This class compares the stored save-time
- * snapshots against the current environment; the daily cron callback
- * (runCheckAndRecover) regenerates config, wod options and .htaccess when
- * they have drifted.
+ * works from the snapshot. This class compares the stored generation
+ * foundation (`GeneratedFilesFoundation`, #694) against the current
+ * environment; the daily cron callback (runCheckAndRecover) regenerates
+ * config, wod options and .htaccess when they have drifted.
  *
  * The comparison itself (compareSnapshots) is deliberately pure - no
  * WordPress access, no filesystem - so it is unit-testable. The
@@ -28,32 +29,11 @@ use \WebPExpress\Paths;
 class EnvironmentCheck
 {
     /**
-     * Key under which the .htaccess capability test results live inside the
-     * environment snapshot (#684). They describe the server environment at
-     * the time the generated files were last written, just like the rest of
-     * the snapshot, so they share its option instead of being part of the
-     * main configuration.
-     */
-    const HTACCESS_RESULTS_KEY = 'htaccess-results';
-
-    /**
-     * Key under which the URL path the generated rules point to at save time
-     * is stored inside the environment snapshot (#684). It shares the
-     * image roots already in the snapshot; there is no separate nested
-     * "paths-used-in-htaccess" set anymore.
-     */
-    const WOD_URL_PATH_KEY = 'wod-url-path';
-
-    /**
      * The current environment snapshot.
      *
-     * The snapshot describes the environment as it was when the
-     * generated files (.htaccess rules, wod-options) were last written.
-     * Config::saveConfiguration() stamps it on every save (the
-     * single funnel through which both are regenerated), so that drift
-     * can be detected later. It is machine state, not a user setting,
-     * so since #684 it lives in its own site option rather than inside
-     * the main configuration.
+     * Describes the environment as it is now. The same values are captured
+     * (together with the capability test results) into the generated-files
+     * foundation only when both generated artefacts are rebuilt (#694).
      *
      * @return  array
      */
@@ -64,96 +44,45 @@ class EnvironmentCheck
             'doc-root-usable-for-structuring' => Paths::canUseDocRootForRelPaths(),
             'image-roots' => Paths::getImageRootsDef(),
             'document-root' => (PathHelper::isDocRootAvailable() ? $_SERVER['DOCUMENT_ROOT'] : null),
-            self::WOD_URL_PATH_KEY => Paths::getWodUrlPath(),
+            GeneratedFilesFoundation::WOD_URL_PATH_KEY => Paths::getWodUrlPath(),
         ];
     }
 
     /**
-     * Persist the environment snapshot to its dedicated site option
-     * (#684). An unchanged value counts as success: update_site_option()
-     * returns false in that case, which is not a failure.
+     * The stored generation snapshot, read tolerantly.
      *
-     * @param  array  $snapshot
+     * Primary store is the generated-files foundation site option (#694).
+     * For backwards compatibility legacy placements carried by the given
+     * config are honoured too: the "environment-when-config-was-saved"
+     * group, the config top-level entries (#665) and the generated-files
+     * foundation fields - configs the migration has not reached yet, and
+     * fabricated configs in tests.
      *
-     * @return boolean
-     */
-    public static function saveEnvironmentSnapshot($snapshot) {
-        $existing = get_site_option('webp-express-environment-snapshot', false);
-        if (is_array($existing) && ($existing == $snapshot)) {
-            return true;
-        }
-        return (update_site_option('webp-express-environment-snapshot', $snapshot) !== false);
-    }
-
-    /**
-     * The stored environment snapshot from its dedicated site option
-     * (#684), or false when none has been stored yet.
-     *
-     * @return  array|false
-     */
-    public static function getStoredEnvironmentSnapshot() {
-        if (!function_exists('get_site_option')) {
-            return false;
-        }
-        $snapshot = get_site_option('webp-express-environment-snapshot', false);
-        return is_array($snapshot) ? $snapshot : false;
-    }
-
-    /**
-     * The stored .htaccess capability test results (#684).
-     *
-     * Primary store: the "htaccess-results" entry inside the dedicated
-     * environment snapshot site option. For backwards compatibility a
-     * legacy top-level "base-htaccess-on-these-capability-tests" value
-     * carried by the given config is honoured too (configs the migration
-     * has not reached yet, and fabricated configs in tests).
-     *
-     * @param  array|null  $config   Loaded config (optional, legacy fallback)
-     *
-     * @return  array|false   The stored results, or false when none exist
-     */
-    public static function getStoredHtaccessResults($config = null)
-    {
-        $snapshot = self::getStoredEnvironmentSnapshot();
-        if ($snapshot !== false && isset($snapshot[self::HTACCESS_RESULTS_KEY]) &&
-            is_array($snapshot[self::HTACCESS_RESULTS_KEY])) {
-            return $snapshot[self::HTACCESS_RESULTS_KEY];
-        }
-        if (is_array($config) && isset($config['base-htaccess-on-these-capability-tests']) &&
-            is_array($config['base-htaccess-on-these-capability-tests'])) {
-            return $config['base-htaccess-on-these-capability-tests'];
-        }
-        return false;
-    }
-
-    /**
-     * The stored environment snapshot, read tolerantly.
-     *
-     * Primary store is the dedicated site option (#684). For backwards
-     * compatibility a snapshot carried by the given config is honoured
-     * too: inside the "environment-when-config-was-saved" group, or at
-     * the config top level for the entries that used to live there
-     * (#665) - configs the migration has not reached yet, and fabricated
-     * configs in tests.
-     *
-     * @param  array|null  $config   Loaded config (optional)
+     * @param  array|null  $config  Loaded config (optional)
      *
      * @return  array|false   False if there is no snapshot at all
      *                       (it predates the feature - nothing to compare)
      */
     public static function getStoredSnapshot($config = null) {
-        $stored = self::getStoredEnvironmentSnapshot();
-        if ($stored !== false) {
-            return $stored;
-        }
-        if (!is_array($config) || !isset($config['environment-when-config-was-saved']) || !is_array($config['environment-when-config-was-saved'])) {
+        $stored = GeneratedFilesFoundation::getStoredFoundation($config);
+        if ($stored === false) {
             return false;
         }
-        $stored = $config['environment-when-config-was-saved'];
-        if (!isset($stored['document-root']) && isset($config['document-root'])) {
-            $stored['document-root'] = $config['document-root'];
+        $hasEnvironmentData = false;
+        $keys = [
+            'doc-root-available',
+            'doc-root-resolvable',
+            'doc-root-usable-for-structuring',
+            'document-root',
+            GeneratedFilesFoundation::IMAGE_ROOTS_KEY,
+        ];
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $stored)) {
+                $hasEnvironmentData = true;
+                break;
+            }
         }
-        return $stored;
+        return $hasEnvironmentData ? $stored : false;
     }
 
     /**

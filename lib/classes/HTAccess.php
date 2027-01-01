@@ -313,7 +313,7 @@ class HTAccess
         ];
     }
 
-    public static function saveRules($config, $showMessage = true) {
+    public static function saveRules($config, $showMessage = true, $capabilityTests = null) {
         list($success, $failedDeactivations, $successfulDeactivations) = self::deactivateHTAccessRules('# The rules have left the building');
 
         $rootsToPutRewritesIn = $config['scope'];
@@ -359,7 +359,8 @@ class HTAccess
                 $config,
                 $rootId,
                 $dirContainsSourceImages,
-                $dirContainsWebPImages
+                $dirContainsWebPImages,
+                $capabilityTests
             );
             $success = self::saveHTAccessRules(
                 $rootId,
