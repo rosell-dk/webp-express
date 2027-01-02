@@ -3,7 +3,7 @@
 namespace WebPExpressTests;
 
 use PHPUnit\Framework\TestCase;
-use WebPExpress\Config;
+use WebPExpress\WodOptions;
 
 /**
  * When is the generated wod-options file needed at all (#283
@@ -46,20 +46,20 @@ class WodOptionsFileNeededTest extends TestCase
     public function testNeededWhenRedirectionToConverterIsEnabled()
     {
         $config = $this->configWithProbes($this->provenProbes(), true, false);
-        $this->assertTrue(Config::isWodOptionsFileNeeded($config, 'Apache/2.4'));
+        $this->assertTrue(WodOptions::isNeeded($config, 'Apache/2.4'));
     }
 
     public function testNeededWhenRedirectionToWebpRealizerIsEnabled()
     {
         $config = $this->configWithProbes($this->provenProbes(), false, true);
-        $this->assertTrue(Config::isWodOptionsFileNeeded($config, 'Apache/2.4'));
+        $this->assertTrue(WodOptions::isNeeded($config, 'Apache/2.4'));
     }
 
     public function testNotNeededWhenBothRedirectionsOffAndHtaccessStackProven()
     {
         $config = $this->configWithProbes($this->provenProbes(), false, false);
-        $this->assertFalse(Config::isWodOptionsFileNeeded($config, 'Apache/2.4'));
-        $this->assertFalse(Config::isWodOptionsFileNeeded($config, 'LiteSpeed'));
+        $this->assertFalse(WodOptions::isNeeded($config, 'Apache/2.4'));
+        $this->assertFalse(WodOptions::isNeeded($config, 'LiteSpeed'));
     }
 
     public function testNeededWhenServerSoftwareIsNginxEvenWithProbes()
@@ -67,7 +67,7 @@ class WodOptionsFileNeededTest extends TestCase
         // Hand-written nginx rules point at the wod scripts and are
         // invisible to the plugin - the file must stay.
         $config = $this->configWithProbes($this->provenProbes(), false, false);
-        $this->assertTrue(Config::isWodOptionsFileNeeded($config, 'nginx/1.25'));
+        $this->assertTrue(WodOptions::isNeeded($config, 'nginx/1.25'));
     }
 
     public function testNeededWhenServerSoftwareIsIndeterminate()
@@ -75,8 +75,8 @@ class WodOptionsFileNeededTest extends TestCase
         // PHP-FPM behind a proxy does not reliably report the front
         // server - indeterminate means keep the file (fail-safe).
         $config = $this->configWithProbes($this->provenProbes(), false, false);
-        $this->assertTrue(Config::isWodOptionsFileNeeded($config, ''));
-        $this->assertTrue(Config::isWodOptionsFileNeeded($config, null));
+        $this->assertTrue(WodOptions::isNeeded($config, ''));
+        $this->assertTrue(WodOptions::isNeeded($config, null));
     }
 
     public function testNeededWhenProbesAreMissing()
@@ -84,11 +84,11 @@ class WodOptionsFileNeededTest extends TestCase
         // capability array present but without the rewrite probes
         // (configs stored before modRewriteWorking was saved)
         $config = $this->configWithProbes(['passThroughHeaderWorking' => false]);
-        $this->assertTrue(Config::isWodOptionsFileNeeded($config, 'Apache/2.4'));
+        $this->assertTrue(WodOptions::isNeeded($config, 'Apache/2.4'));
 
         // no capability results at all
         $config = ['enable-redirection-to-converter' => false, 'enable-redirection-to-webp-realizer' => false];
-        $this->assertTrue(Config::isWodOptionsFileNeeded($config, 'Apache/2.4'));
+        $this->assertTrue(WodOptions::isNeeded($config, 'Apache/2.4'));
     }
 
     public function testNeededWhenRewriteProbeDidNotPass()
@@ -96,12 +96,12 @@ class WodOptionsFileNeededTest extends TestCase
         $probes = $this->provenProbes();
         $probes['modRewriteWorking'] = false;
         $config = $this->configWithProbes($probes);
-        $this->assertTrue(Config::isWodOptionsFileNeeded($config, 'Apache/2.4'));
+        $this->assertTrue(WodOptions::isNeeded($config, 'Apache/2.4'));
 
         // null (inconclusive - loopback request failed) must also keep it
         $probes['modRewriteWorking'] = null;
         $config = $this->configWithProbes($probes);
-        $this->assertTrue(Config::isWodOptionsFileNeeded($config, 'Apache/2.4'));
+        $this->assertTrue(WodOptions::isNeeded($config, 'Apache/2.4'));
     }
 
     public function testNeededWhenEnvPassthroughProbeDidNotPass()
@@ -109,16 +109,16 @@ class WodOptionsFileNeededTest extends TestCase
         $probes = $this->provenProbes();
         $probes['passThroughEnvWorking'] = false;
         $config = $this->configWithProbes($probes);
-        $this->assertTrue(Config::isWodOptionsFileNeeded($config, 'Apache/2.4'));
+        $this->assertTrue(WodOptions::isNeeded($config, 'Apache/2.4'));
 
         $probes['passThroughEnvWorking'] = null;
         $config = $this->configWithProbes($probes);
-        $this->assertTrue(Config::isWodOptionsFileNeeded($config, 'Apache/2.4'));
+        $this->assertTrue(WodOptions::isNeeded($config, 'Apache/2.4'));
     }
 
     public function testNotNeededWithMissingFlagKeysWhenStackIsProven()
     {
         $config = ['base-htaccess-on-these-capability-tests' => $this->provenProbes()];
-        $this->assertFalse(Config::isWodOptionsFileNeeded($config, 'Apache/2.4'));
+        $this->assertFalse(WodOptions::isNeeded($config, 'Apache/2.4'));
     }
 }

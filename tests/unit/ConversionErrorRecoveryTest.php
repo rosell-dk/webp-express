@@ -121,6 +121,7 @@ namespace WebPExpressTests {
     use WebPExpress\FileHelper;
     use WebPExpress\Flags;
     use WebPExpress\Paths;
+    use WebPExpress\WodOptions;
 
     /**
      * #687: marker flags planted by the standalone scripts, and the
@@ -569,7 +570,7 @@ namespace WebPExpressTests {
 
                 // If wod-options is generated later, paused-until is stripped
                 // so the reverse flag is the sole standalone pause signal.
-                $wodOptions = Config::generateWodOptionsFromConfigObj($stored);
+                $wodOptions = WodOptions::generate($stored);
                 $wodEwww = null;
                 foreach ($wodOptions['webp-convert']['convert']['converters'] as $converter) {
                     if ($converter['converter'] == 'ewww') {

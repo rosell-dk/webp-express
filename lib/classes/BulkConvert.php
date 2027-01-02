@@ -311,7 +311,7 @@ class BulkConvert
     public static function convertFile($source)
     {
         $config = Config::loadConfigAndFix();
-        $options = Config::generateWodOptionsFromConfigObj($config);
+        $options = WodOptions::generate($config);
 
         $destination = ConvertHelperIndependent::getDestination(
             $source,

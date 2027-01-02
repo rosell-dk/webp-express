@@ -186,7 +186,7 @@ class CLI extends \WP_CLI_Command
         if (isset($assoc_args['converter'])) {
 
             $converter = $assoc_args['converter'];
-            $convertOptions = Config::generateWodOptionsFromConfigObj($config)['webp-convert']['convert'];
+            $convertOptions = WodOptions::generate($config)['webp-convert']['convert'];
 
             // find the converter
             $optionsForThisConverter = null;

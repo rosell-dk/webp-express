@@ -107,8 +107,8 @@ regenerates both runtime config files together.
   `image-roots` for the outdated-rules check and the settings-page warning
   (#665).
 - `RuntimeConfigFoundation::getCapabilityTests()` feeds `HTAccessRules`,
-  `Config::generateWodOptionsFromConfigObj()`,
-  `Config::isWodOptionsFileNeeded()`, `SelfTestHelper` and page messages.
+  `WodOptions::generate()`,
+  `WodOptions::isNeeded()`, `SelfTestHelper` and page messages.
 - Copying the capability results into the generated `wod-options.json`
   under the historical `base-htaccess-on-these-capability-tests` key is
   preserved for the standalone scripts.

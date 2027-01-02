@@ -147,6 +147,7 @@ namespace WebPExpressTests {
     use WebPExpress\Config;
     use WebPExpress\EnvironmentSnapshot;
     use WebPExpress\RuntimeConfigFoundation;
+    use WebPExpress\WodOptions;
     use WebPExpress\Migrations\ConfigToDatabaseMigrator;
     use WebPExpress\PathHelper;
     use WebPExpress\Paths;
@@ -701,19 +702,19 @@ namespace WebPExpressTests {
             $config['enable-redirection-to-converter'] = false;
             $config['enable-redirection-to-webp-realizer'] = false;
 
-            $wodOptions = Config::generateWodOptionsFromConfigObj($config);
+            $wodOptions = WodOptions::generate($config);
             $this->assertSame($proven, $wodOptions['wod']['base-htaccess-on-these-capability-tests']);
-            $this->assertFalse(Config::isWodOptionsFileNeeded($config, 'Apache/2.4'));
+            $this->assertFalse(WodOptions::isNeeded($config, 'Apache/2.4'));
 
             // Explicit overrides are used before the foundation is stamped.
             $fresh = [
                 'modRewriteWorking' => false,
                 'passThroughEnvWorking' => false,
             ];
-            $wodOptions = Config::generateWodOptionsFromConfigObj($config, $fresh);
+            $wodOptions = WodOptions::generate($config, $fresh);
             $this->assertSame($fresh, $wodOptions['wod']['base-htaccess-on-these-capability-tests']);
-            $this->assertTrue(Config::isWodOptionsFileNeeded($config, 'Apache/2.4', $fresh));
-            $this->assertFalse(Config::isWodOptionsFileNeeded($config, 'Apache/2.4', $proven));
+            $this->assertTrue(WodOptions::isNeeded($config, 'Apache/2.4', $fresh));
+            $this->assertFalse(WodOptions::isNeeded($config, 'Apache/2.4', $proven));
         }
 
         /**
@@ -788,7 +789,7 @@ namespace WebPExpressTests {
             file_put_contents(Paths::getOldWodOptionsFileName(), json_encode(['marker' => 'old-wod']));
 
             $this->assertSame('old-config', Config::loadConfig()['marker']);
-            $this->assertSame('old-wod', Config::loadWodOptions()['marker']);
+            $this->assertSame('old-wod', WodOptions::load()['marker']);
             $this->assertFileExists(Paths::getOldConfigFileName());
             $this->assertFileExists(Paths::getOldWodOptionsFileName());
         }
