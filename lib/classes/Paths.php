@@ -178,19 +178,29 @@ class Paths
         return false;
     }
 
+    /**
+     * Build image-root definitions for the selected root ids (#696).
+     *
+     * Schema: "abs-path" is always stored; "rel-path" is added per root when
+     * that root can be expressed relative to the document root without
+     * traversal. The rel-path decision is per root, not all-or-nothing for the
+     * whole set. Readers resolve rel-path against the current document root
+     * when available and fall back to abs-path otherwise.
+     */
     public static function getImageRootsDefForSelectedIds($ids) {
-        $canUseDocRootForRelPaths = self::canUseDocRootForRelPaths();
-
         $mapping = [];
         foreach ($ids as $rootId) {
+            $absPath = self::getAbsDirById($rootId);
             $obj = [
                 'id' => $rootId,
+                ImageRoot::ABS_PATH_KEY => $absPath,
             ];
-            $absPath = self::getAbsDirById($rootId);
-            if ($canUseDocRootForRelPaths) {
-                $obj['rel-path'] = PathHelper::getRelPathFromDocRootToDirNoDirectoryTraversalAllowed($absPath);
-            } else {
-                $obj['abs-path'] = $absPath;
+            if (PathHelper::isDocRootAvailable()) {
+                try {
+                    $obj[ImageRoot::REL_PATH_KEY] = PathHelper::getRelPathFromDocRootToDirNoDirectoryTraversalAllowed($absPath);
+                } catch (\Exception $e) {
+                    // Not beneath the document root (or not resolvable): keep abs-path only for this root.
+                }
             }
             $obj['url'] = self::getUrlById($rootId);
             $mapping[] = $obj;

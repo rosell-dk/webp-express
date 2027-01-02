@@ -171,6 +171,111 @@ class EnvironmentSnapshotTest extends TestCase
         $this->assertContains('the location of the themes images folder has changed', $result['changes']);
     }
 
+    public function testDetectsRootMissingInCurrentDef()
+    {
+        $current = $this->currentSnapshot();
+        unset($current['image-roots'][1]);
+        $current['image-roots'] = array_values($current['image-roots']);
+
+        $result = EnvironmentSnapshot::compareSnapshots($this->currentSnapshot(), $current);
+
+        $this->assertTrue($result['drift']);
+        $this->assertContains('the location of the themes images folder has changed', $result['changes']);
+    }
+
+    /**
+     * New-format definitions carry both abs-path and rel-path (#696). On a
+     * uniform site move the abs-paths change too, but the rel-paths stay the
+     * same - only the document root change is reported, not false per-root
+     * changes.
+     */
+    public function testNewFormatUniformMoveOnlyReportsDocumentRoot()
+    {
+        $stored = $this->newFormatSnapshot('/old/site');
+        $current = $this->newFormatSnapshot('/moved/site');
+
+        $result = EnvironmentSnapshot::compareSnapshots($stored, $current);
+
+        $this->assertTrue($result['drift']);
+        $this->assertSame(['the document root has changed (was the site moved?)'], $result['changes']);
+    }
+
+    public function testNewFormatFormFlipWithSameLocationIsNotReportedPerRoot()
+    {
+        $stored = $this->newFormatSnapshot('/var/www/site');
+        $current = $stored;
+        $current['doc-root-available'] = false;
+        $current['doc-root-resolvable'] = false;
+        $current['doc-root-usable-for-structuring'] = false;
+        $current['document-root'] = null;
+        // Generation with no document root emits abs-path only.
+        $current['image-roots'] = [
+            ['id' => 'uploads', 'abs-path' => '/var/www/site/wp-content/uploads', 'url' => 'x'],
+            ['id' => 'themes', 'abs-path' => '/var/www/site/wp-content/themes', 'url' => 'x'],
+        ];
+
+        $result = EnvironmentSnapshot::compareSnapshots($stored, $current);
+
+        $this->assertTrue($result['drift']);
+        $this->assertSame(['the document root is no longer usable'], $result['changes']);
+    }
+
+    public function testUpgradingLegacyRelOnlyDefsToNewSchemaIsNotADrift()
+    {
+        $stored = $this->currentSnapshot(); // legacy rel-path-only fixtures
+        $current = $this->newFormatSnapshot('/var/www/site');
+
+        $result = EnvironmentSnapshot::compareSnapshots($stored, $current);
+
+        $this->assertFalse($result['drift']);
+        $this->assertSame([], $result['changes']);
+    }
+
+    /**
+     * The document root was reconfigured to somewhere else without moving the
+     * site: the fresh definitions fall back to the same abs-paths, so only the
+     * document root change is reported as the root cause.
+     */
+    public function testDocumentRootChangedWithoutSiteMoveOnlyReportsDocumentRoot()
+    {
+        $stored = $this->newFormatSnapshot('/var/www/site');
+        $current = $stored;
+        $current['document-root'] = '/somewhere/else';
+        $current['image-roots'] = [
+            ['id' => 'uploads', 'abs-path' => '/var/www/site/wp-content/uploads', 'url' => 'x'],
+            ['id' => 'themes', 'abs-path' => '/var/www/site/wp-content/themes', 'url' => 'x'],
+        ];
+
+        $result = EnvironmentSnapshot::compareSnapshots($stored, $current);
+
+        $this->assertTrue($result['drift']);
+        $this->assertSame(['the document root has changed (was the site moved?)'], $result['changes']);
+    }
+
+    private function newFormatSnapshot($documentRoot)
+    {
+        return [
+            'doc-root-available' => true,
+            'doc-root-resolvable' => true,
+            'doc-root-usable-for-structuring' => true,
+            'image-roots' => [
+                [
+                    'id' => 'uploads',
+                    'abs-path' => $documentRoot . '/wp-content/uploads',
+                    'rel-path' => 'wp-content/uploads',
+                    'url' => 'x',
+                ],
+                [
+                    'id' => 'themes',
+                    'abs-path' => $documentRoot . '/wp-content/themes',
+                    'rel-path' => 'wp-content/themes',
+                    'url' => 'x',
+                ],
+            ],
+            'document-root' => $documentRoot,
+        ];
+    }
+
     public function testGetStoredSnapshotReadsLegacyDocumentRootPlacement()
     {
         // #665: configs saved before the #659 work may carry the

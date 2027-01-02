@@ -13,7 +13,10 @@ class DestinationOptions
     /**
      * Constructor.
      *
-     * @param  array  $imageRootDef   assoc array containing "id", "url" and either "abs-path", "rel-path" or both.
+     * @param  boolean  $mingled
+     * @param  boolean  $useDocRoot
+     * @param  boolean  $replaceExt
+     * @param  array    $scope        Selected image-root ids
      */
     public function __construct($mingled, $useDocRoot, $replaceExt, $scope)
     {

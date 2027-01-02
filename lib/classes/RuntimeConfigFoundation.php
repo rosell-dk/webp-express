@@ -12,7 +12,10 @@ namespace WebPExpress;
  *   tailored with (`Config::runCapabilityTests()`),
  * - "wod-url-path": the URL path embedded in the rules for the on-demand
  *   scripts,
- * - "image-roots": the image-root definitions embedded in the rules,
+ * - "image-roots": the image-root definitions embedded in the rules. New
+ *   definitions carry abs-path (always) and rel-path (when computable)
+ *   (#696); legacy either/or definitions are preserved and understood
+ *   verbatim,
  * - the doc-root availability flags and "document-root" used for drift
  *   detection (#659).
  *

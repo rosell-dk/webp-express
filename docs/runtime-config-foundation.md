@@ -22,7 +22,7 @@ old name for dev installs).
 | --- | --- |
 | `capability-tests` | The HTTP loopback probe results the rules were tailored with (`Config::runCapabilityTests()`) |
 | `wod-url-path` | The URL path embedded in the rules for the on-demand scripts |
-| `image-roots` | The image-root definitions embedded in the rules/wod options |
+| `image-roots` | The image-root definitions embedded in the rules/wod options. Since #696 generated definitions carry `abs-path` always plus optional `rel-path`; legacy either/or shapes are kept verbatim until regeneration stamps fresh ones |
 | `doc-root-available`, `doc-root-resolvable`, `doc-root-usable-for-structuring` | Doc-root availability flags used for drift detection (#659) |
 | `document-root` | The document root at generation time |
 

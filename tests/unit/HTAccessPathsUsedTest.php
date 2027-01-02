@@ -138,4 +138,105 @@ class HTAccessPathsUsedTest extends TestCase
     {
         $this->assertTrue(HTAccessRules::arePathsUsedInHTAccessOutdated2(['operation-mode' => 'cdn-friendly'], $this->freshSet()));
     }
+
+    /**
+     * A root present in the stored set but absent from the fresh set is a
+     * change too (both directions are compared, #696 review).
+     */
+    public function testOutdatedWhenRootPresentInStoredButMissingInFresh()
+    {
+        $old = $this->oldConfig();
+        $old['environment-when-config-was-saved']['paths-used-in-htaccess']['image-roots'][] =
+            ['id' => 'themes', 'rel-path' => 'wp-content/themes', 'url' => 'http://example.com/wp-content/themes'];
+
+        $this->assertTrue(HTAccessRules::arePathsUsedInHTAccessOutdated2($old, $this->freshSet()));
+        $this->assertSame(
+            ['image-roots'],
+            HTAccessRules::getChangedPathsUsedInHtaccess($old, $this->freshSet())
+        );
+    }
+
+    /**
+     * #696: an old rel-path-only stored set upgraded to the new schema
+     * (abs-path added, same rel-path) is not a paths change.
+     */
+    public function testNotOutdatedWhenNewSchemaAddsAbsPathToSameRelPath()
+    {
+        $old = $this->oldConfig();
+        $fresh = $this->freshSet();
+        $fresh['image-roots'][0]['abs-path'] = '/var/www/site/wp-content/uploads';
+
+        $this->assertFalse(HTAccessRules::arePathsUsedInHTAccessOutdated2($old, $fresh));
+        $this->assertSame([], HTAccessRules::getChangedPathsUsedInHtaccess($old, $fresh));
+    }
+
+    /**
+     * #696: form flips are compared by location here too (same shared
+     * semantics as EnvironmentSnapshot), so a stored rel-path and a fresh
+     * abs-path resolving to the same location is not outdated.
+     */
+    public function testNotOutdatedForRelToAbsFormFlipWithSameLocation()
+    {
+        $old = $this->oldConfig();
+        $old['environment-when-config-was-saved']['document-root'] = '/var/www/site';
+        $fresh = $this->freshSet();
+        $fresh['image-roots'] = [
+            ['id' => 'uploads', 'abs-path' => '/var/www/site/wp-content/uploads', 'url' => 'http://example.com/wp-content/uploads'],
+        ];
+
+        $this->assertFalse(HTAccessRules::arePathsUsedInHTAccessOutdated2($old, $fresh));
+    }
+
+    public function testOutdatedForRelToAbsFormFlipWithMovedLocation()
+    {
+        $old = $this->oldConfig();
+        $old['environment-when-config-was-saved']['document-root'] = '/var/www/site';
+        $fresh = $this->freshSet();
+        $fresh['image-roots'] = [
+            ['id' => 'uploads', 'abs-path' => '/moved/site/wp-content/uploads', 'url' => 'http://example.com/wp-content/uploads'],
+        ];
+
+        $this->assertTrue(HTAccessRules::arePathsUsedInHTAccessOutdated2($old, $fresh));
+        $this->assertSame(
+            ['image-roots'],
+            HTAccessRules::getChangedPathsUsedInHtaccess($old, $fresh)
+        );
+    }
+
+    public function testOutdatedWhenBothFormsPresentAndRelPathChanged()
+    {
+        $old = $this->oldConfig();
+        $old['environment-when-config-was-saved']['paths-used-in-htaccess']['image-roots'][0]['abs-path'] =
+            '/var/www/site/wp-content/uploads';
+        $fresh = $this->freshSet();
+        $fresh['image-roots'][0]['abs-path'] = '/var/www/site/wp-content/uploads';
+        $fresh['image-roots'][0]['rel-path'] = 'wp-content/uploads-moved';
+
+        $this->assertTrue(HTAccessRules::arePathsUsedInHTAccessOutdated2($old, $fresh));
+    }
+
+    /**
+     * The outdated-rules warning in page-messages uses the same per-property
+     * helper, so a form flip of the same location is not listed as changed
+     * while an actual change is.
+     */
+    public function testChangedPathsHelperReportsOnlyActualChanges()
+    {
+        $old = $this->oldConfig();
+        $fresh = $this->freshSet();
+        $this->assertSame([], HTAccessRules::getChangedPathsUsedInHtaccess($old, $fresh));
+
+        $fresh['image-roots'][0]['rel-path'] = 'wp-content/uploads-moved';
+        $this->assertSame(
+            ['image-roots'],
+            HTAccessRules::getChangedPathsUsedInHtaccess($old, $fresh)
+        );
+
+        $fresh = $this->freshSet();
+        $fresh['wod-url-path'] = 'moved/wod.php';
+        $this->assertSame(
+            ['wod-url-path'],
+            HTAccessRules::getChangedPathsUsedInHtaccess($old, $fresh)
+        );
+    }
 }

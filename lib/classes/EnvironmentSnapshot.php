@@ -2,6 +2,7 @@
 
 namespace WebPExpress;
 
+use \WebPExpress\ImageRoot;
 use \WebPExpress\PathHelper;
 use \WebPExpress\Paths;
 
@@ -86,9 +87,9 @@ class EnvironmentSnapshot
      * The changes are reported as short human-readable phrases (they end up
      * in an admin notice), and consequences are not reported as changes of
      * their own: when the document root availability flips, the image-root
-     * definitions change their storage form (rel-path <-> abs-path) and the
-     * destination structure may be flipped as part of the recovery - only the
-     * root cause is listed.
+     * definitions change their storage form (rel-path disappears from the new
+     * format, legacy either/or shapes flip) and the destination structure may
+     * be flipped as part of the recovery - only the root cause is listed.
      *
      * @param  array  $stored    The stored snapshot (see getStoredSnapshot())
      * @param  array  $current    The current snapshot (see getEnvironmentSnapshot())
@@ -141,12 +142,13 @@ class EnvironmentSnapshot
     }
 
     /**
-     * Compare two image-root definitions (arrays of assoc arrays with "id" and
-     * either "rel-path" or "abs-path"). Root ids missing on either side count
-     * as changes; per root, the actual LOCATION is compared, independent of
-     * the storage form - when the shape flipped (rel-path <-> abs-path, which
-     * happens when the document root availability changes), the rel-path is
-     * resolved against the document root that was current at the time.
+     * Compare two image-root definition sets.
+     *
+     * Root ids missing on either side count as changes; per root, the actual
+     * location is compared through ImageRoot::locationChanged(), which shares
+     * its semantics with the outdated-rules check (#696). New-format
+     * definitions carry both abs-path and optional rel-path; legacy
+     * either/or definitions are still understood.
      *
      * @param  array         $storedDefs
      * @param  array         $currentDefs
@@ -162,69 +164,33 @@ class EnvironmentSnapshot
 
         $storedById = [];
         foreach ($storedDefs as $def) {
-            if (isset($def['id'])) {
+            if (is_array($def) && isset($def['id'])) {
                 $storedById[$def['id']] = $def;
             }
         }
 
         $changes = [];
+        $currentIds = [];
         foreach ($currentDefs as $def) {
-            if (!isset($def['id'])) {
+            if (!is_array($def) || !isset($def['id'])) {
                 continue;
             }
             $id = $def['id'];
+            $currentIds[$id] = true;
             if (!isset($storedById[$id])) {
                 $changes[] = 'the location of the ' . $id . ' images folder has changed';
                 continue;
             }
             $storedDef = $storedById[$id];
-            if (self::imageRootDefChanged($storedDef, $def, $storedDocumentRoot, $currentDocumentRoot)) {
+            if (ImageRoot::locationChanged($storedDef, $def, $storedDocumentRoot, $currentDocumentRoot)) {
                 $changes[] = 'the location of the ' . $id . ' images folder has changed';
             }
         }
+        foreach ($storedById as $storedId => $storedDef) {
+            if (!isset($currentIds[$storedId])) {
+                $changes[] = 'the location of the ' . $storedId . ' images folder has changed';
+            }
+        }
         return $changes;
-    }
-
-    /**
-     * Has the actual location of a single image root changed?
-     *
-     * A rel-path <-> abs-path form flip of the same location is not reported
-     * as a separate location change: it is a consequence of the document
-     * root availability changing, which compareSnapshots() already reports
-     * as the root cause. That root cause still makes 'drift' true and
-     * triggers regeneration. Regeneration is still needed when rel-path
-     * stops being usable (a rel-only definition cannot resolve without
-     * DOCUMENT_ROOT); it is the doc-root flag drift that guarantees the
-     * recovery runs, not the per-root location list.
-     *
-     * @param  array         $storedDef
-     * @param  array         $currentDef
-     * @param  string|null   $storedDocumentRoot
-     * @param  string|null   $currentDocumentRoot
-     *
-     * @return  boolean
-     */
-    private static function imageRootDefChanged($storedDef, $currentDef, $storedDocumentRoot, $currentDocumentRoot) {
-        if (isset($currentDef['rel-path']) && isset($storedDef['rel-path'])) {
-            return ($storedDef['rel-path'] !== $currentDef['rel-path']);
-        }
-        if (isset($currentDef['abs-path']) && isset($storedDef['abs-path'])) {
-            return ($storedDef['abs-path'] !== $currentDef['abs-path']);
-        }
-
-        // The storage form flipped (rel-path <-> abs-path). Compare the
-        // actual locations: resolve the rel-path spelling against the
-        // document root that was current when it was stored.
-        if (isset($currentDef['abs-path']) && isset($storedDef['rel-path']) && !is_null($storedDocumentRoot)) {
-            $storedAbs = PathHelper::relPathToAbsPath($storedDef['rel-path'], $storedDocumentRoot);
-            return ($storedAbs !== $currentDef['abs-path']);
-        }
-        if (isset($currentDef['rel-path']) && isset($storedDef['abs-path']) && !is_null($currentDocumentRoot)) {
-            $currentAbs = PathHelper::relPathToAbsPath($currentDef['rel-path'], $currentDocumentRoot);
-            return ($storedDef['abs-path'] !== $currentAbs);
-        }
-
-        // not comparable - count it as changed (fail safe)
-        return true;
     }
 }

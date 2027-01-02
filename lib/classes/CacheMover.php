@@ -154,9 +154,10 @@ class CacheMover
      * The "from" folders cannot be located with the current document root
      * (that is why the ordinary move() refuses). Instead, the save-time
      * image-root definitions are used: when the doc-root structure was in
-     * use, every definition carries the rel-path from the document root,
-     * and the doc-root cache folder of a root is
-     * [cache root]/doc-root/[that rel-path].
+     * use, every definition carries its rel-path from the document root (or,
+     * for legacy abs-path-only definitions, it can be derived from the
+     * save-time document root), and the doc-root cache folder of a root is
+     * [cache root]/doc-root/[that rel-path] (#696).
      *
      * @param  array  $newConfig   destination-structure: image-roots
      * @param  array  $oldConfig   destination-structure: doc-root
@@ -180,21 +181,28 @@ class CacheMover
             return [0, 0];
         }
         $storedDefs = $storedSnapshot['image-roots'];
+        $storedDocumentRoot = isset($storedSnapshot['document-root'])
+            ? $storedSnapshot['document-root']
+            : null;
 
         $numFilesMovedTotal = 0;
         $numFilesFailedMovingTotal = 0;
         foreach ($storedDefs as $storedDef) {
-            if (!isset($storedDef['id']) || !isset($storedDef['rel-path'])) {
-                // without the save-time rel-path, the doc-root cache folder of
-                // this root cannot be located. Skip it (its old files are
-                // left behind, unused)
+            if (!is_array($storedDef) || !isset($storedDef['id'])) {
+                continue;
+            }
+            $relPath = ImageRoot::getRelPathFromDef($storedDef, $storedDocumentRoot);
+            if ($relPath === null) {
+                // without the save-time rel-path (or a document root to derive
+                // it from), the doc-root cache folder of this root cannot be
+                // located. Skip it (its old files are left behind, unused)
                 continue;
             }
             $rootId = $storedDef['id'];
 
             $isUploadsMingled = (($newConfig['destination-folder'] == 'mingled') && ($rootId == 'uploads'));
 
-            $fromDir = Paths::getCacheDirAbs() . '/doc-root/' . $storedDef['rel-path'];
+            $fromDir = Paths::getCacheDirAbs() . '/doc-root/' . $relPath;
             $fromExt = $oldConfig['destination-extension'];
 
             $toDir = self::getDestinationFolderForImageRoot($newConfig, $rootId);

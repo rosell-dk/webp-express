@@ -92,8 +92,10 @@ namespace WebPExpressTests {
      *
      * This used to be the unsolved case ("we do not know what the unresolved
      * symlink is"). It is now handled by design: no rel-path can be computed
-     * for the physical dirs, so the image-root definitions fall back to
-     * abs-path and the destination structure falls back to image-roots.
+     * for the physical dirs, so their image-root definitions carry abs-path
+     * only (the rel-path decision is per root since #696; the index root,
+     * which is beneath the document root, still carries rel-path) and the
+     * destination structure falls back to image-roots.
      * These tests verify that fallback end to end. (The one known
      * degradation this test used to pin - direct delivery never firing
      * because the rules anchored on the physical spelling - was lifted by
@@ -174,15 +176,21 @@ namespace WebPExpressTests {
             $_SERVER['DOCUMENT_ROOT'] = $this->docRoot;
 
             // ---- 1. The document root cannot be used ----
-            // No rel-path can be computed for the physical dirs, so the whole
-            // def falls back to abs-path and the structure to image-roots.
+            // No rel-path can be computed for the physical dirs, so those defs
+            // are abs-path only and the structure falls back to image-roots.
+            // The index root IS beneath the document root, and since #696 the
+            // rel-path decision is per root.
             $this->assertFalse(Paths::canUseDocRootForRelPaths());
             $this->assertFalse(Paths::canUseDocRootForStructuringCacheDir());
 
             $def = Paths::getImageRootsDefForSelectedIds(Paths::getImageRootIds());
             foreach ($def as $rootDef) {
                 $this->assertArrayHasKey('abs-path', $rootDef, 'def for ' . $rootDef['id'] . ' must have abs-path');
-                $this->assertArrayNotHasKey('rel-path', $rootDef, 'def for ' . $rootDef['id'] . ' must not have rel-path');
+                if ($rootDef['id'] === 'index') {
+                    $this->assertSame('.', $rootDef['rel-path']);
+                } else {
+                    $this->assertArrayNotHasKey('rel-path', $rootDef, 'def for ' . $rootDef['id'] . ' must not have rel-path');
+                }
             }
 
             // ---- 2. The .htaccess generation honors the fallback ----

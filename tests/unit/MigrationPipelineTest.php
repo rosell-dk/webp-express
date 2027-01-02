@@ -145,7 +145,7 @@ namespace WebPExpressTests {
     {
         public function testAllStepClassesExistAndImplementTheInterface()
         {
-            for ($n = 1; $n <= 19; $n++) {
+            for ($n = 1; $n <= 20; $n++) {
                 $class = '\WebPExpress\Migrations\Steps\Migrate' . $n;
                 $this->assertTrue(class_exists($class), $class . ' should be autoloadable');
                 $this->assertInstanceOf(MigrationStep::class, new $class());
@@ -237,7 +237,7 @@ namespace WebPExpressTests {
             \WebPExpress\State::setState('dismissableGlobalMessageIds', []);
 
             $ctx = new MigrationContext([]);
-            // Queued by Migrate18 (0.26.0); flushed before Migrate19 runs.
+            // Queued by Migrate18 (0.26.0); flushed before later steps run.
             $ctx->addGlobalDismissableMessage('0.26.0/gd-lossless');
             $ctx->flushMessages();
 
@@ -501,11 +501,11 @@ namespace WebPExpressTests {
             ]));
 
             if (!defined('WEBPEXPRESS_MIGRATION_VERSION')) {
-                define('WEBPEXPRESS_MIGRATION_VERSION', '19');
+                define('WEBPEXPRESS_MIGRATION_VERSION', '20');
             }
             require dirname(__DIR__, 2) . '/lib/migrate/migrate.php';
 
-            $this->assertSame('19', $GLOBALS['we_test_options']['webp-express-migration-version']);
+            $this->assertSame('20', $GLOBALS['we_test_options']['webp-express-migration-version']);
             $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
             $this->assertSame('cdn-friendly', $stored['operation-mode']);
             $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
@@ -519,7 +519,7 @@ namespace WebPExpressTests {
 
         /**
          * Full runner path from a 0.x install: raw options -> Migrate1
-         * through Migrate19, per-step persist, post-persist cleanup,
+         * through Migrate20, per-step persist, post-persist cleanup,
          * and the current-release Gd notice must survive to the end.
          */
         public function testFullMigrationChainFromLegacyVersionZero()
@@ -546,11 +546,11 @@ namespace WebPExpressTests {
             ];
 
             if (!defined('WEBPEXPRESS_MIGRATION_VERSION')) {
-                define('WEBPEXPRESS_MIGRATION_VERSION', '19');
+                define('WEBPEXPRESS_MIGRATION_VERSION', '20');
             }
             require dirname(__DIR__, 2) . '/lib/migrate/migrate.php';
 
-            $this->assertSame('19', $GLOBALS['we_test_options']['webp-express-migration-version']);
+            $this->assertSame('20', $GLOBALS['we_test_options']['webp-express-migration-version']);
             $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
             $this->assertIsArray($stored);
             $this->assertSame('varied-image-responses', $stored['operation-mode']);
@@ -565,7 +565,7 @@ namespace WebPExpressTests {
             // Finalizer deferred regeneration because capability tests are unknown.
             $this->assertArrayHasKey('webp-express-regeneration-pending', $GLOBALS['we_test_site_options']);
 
-            // The current-release notice queued at Migrate18 survived Migrate19.
+            // The current-release notice queued at Migrate18 survived Migrate20.
             $this->assertContains(
                 '0.26.0/gd-lossless',
                 \WebPExpress\State::getState('dismissableGlobalMessageIds', [])
@@ -576,7 +576,7 @@ namespace WebPExpressTests {
 
         /**
          * Full runner path from released 0.25.19 (stored version 17):
-         * config file -> database, Migrate18 + Migrate19, deferred
+         * config file -> database, Migrate18 through Migrate20, deferred
          * regeneration and the current-release Gd notice.
          */
         public function testMigrate9RenamesBothEwwwKeys()
@@ -655,11 +655,11 @@ namespace WebPExpressTests {
             ]));
 
             if (!defined('WEBPEXPRESS_MIGRATION_VERSION')) {
-                define('WEBPEXPRESS_MIGRATION_VERSION', '19');
+                define('WEBPEXPRESS_MIGRATION_VERSION', '20');
             }
             require dirname(__DIR__, 2) . '/lib/migrate/migrate.php';
 
-            $this->assertSame('19', $GLOBALS['we_test_options']['webp-express-migration-version']);
+            $this->assertSame('20', $GLOBALS['we_test_options']['webp-express-migration-version']);
             $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
             $this->assertIsArray($stored);
             $this->assertSame('varied-image-responses', $stored['operation-mode']);
@@ -679,7 +679,7 @@ namespace WebPExpressTests {
 
             // With capability results known, the finalizer writes wod-options
             // immediately (publishing the historical key for the scripts) and
-            // still defers .htaccess regeneration requested by Migrate19.
+            // still defers .htaccess regeneration requested by Migrate20.
             $wodFile = $configDir . '/wod-options.testhash.json';
             $this->assertFileExists($wodFile);
             $wodOptions = json_decode(file_get_contents($wodFile), true);
@@ -687,6 +687,13 @@ namespace WebPExpressTests {
                 $capabilityTests,
                 $wodOptions['wod']['base-htaccess-on-these-capability-tests']
             );
+            // The generated wod-options file uses the new image-root schema
+            // (#696): abs-path is always present. The stored foundation above
+            // still carries the legacy values verbatim until regeneration
+            // succeeds and re-stamps it.
+            foreach ($wodOptions['wod']['image-roots'] as $rootDef) {
+                $this->assertArrayHasKey('abs-path', $rootDef);
+            }
             $this->assertArrayHasKey('webp-express-regeneration-pending', $GLOBALS['we_test_site_options']);
 
             $this->assertContains(
@@ -695,6 +702,30 @@ namespace WebPExpressTests {
             );
 
             \WebPExpress\FileHelper::rrmdir($base);
+        }
+
+        public function testMigrate20RequestsRegenerationWithoutReStampingFoundation()
+        {
+            $GLOBALS['we_test_site_options'] = [];
+            $GLOBALS['we_test_options'] = [];
+            $legacyFoundation = [
+                'document-root' => '/old/root',
+                'image-roots' => [
+                    ['id' => 'uploads', 'rel-path' => 'wp-content/uploads', 'url' => 'http://example.com/wp-content/uploads'],
+                ],
+            ];
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $legacyFoundation;
+
+            $ctx = new MigrationContext(['operation-mode' => 'varied-image-responses']);
+            (new \WebPExpress\Migrations\Steps\Migrate20())->up($ctx);
+
+            $this->assertTrue($ctx->needsHtaccessRegeneration);
+            $this->assertTrue($ctx->needsWodOptionsRegeneration);
+            // Values are historical baseline data - never converted in place.
+            $this->assertSame(
+                $legacyFoundation,
+                $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']
+            );
         }
     }
 }
