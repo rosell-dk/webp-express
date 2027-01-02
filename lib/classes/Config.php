@@ -903,18 +903,17 @@ class Config
      *  Save config and wod-options, but do not update htaccess.
      *  The foundation is intentionally not stamped here: only a full
      *  generation of both generated artefacts may advance it (#694).
+     *  Capability results are reused from the foundation only; no probes
+     *  are run for a wod-only write, so the wod file cannot embed transient
+     *  results that nothing records.
      *  Returns success (boolean)
      */
     public static function saveConfigurationAndWodOptions($config)
     {
-        $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
-        if ($capabilityTests === false) {
-            $capabilityTests = self::runCapabilityTests();
-        }
         if (!(self::saveConfiguration($config))) {
             return false;
         }
-        return self::saveWodOptionsFileIfNeeded($config, $capabilityTests);
+        return self::saveWodOptionsFileIfNeeded($config);
     }
 
     /**
@@ -944,7 +943,7 @@ class Config
         // A completed regeneration fulfils any pending post-migration
         // regeneration request, whichever path (next admin request or
         // the cron backstop) performed it (#683).
-        $failed = (is_array($result) && empty($result['saved-both-config']));
+        $failed = (is_array($result) && !self::didFullGenerationSucceed($result));
         if (!$failed) {
             require_once dirname(__DIR__) . '/migrate/MigrationRegenerator.php';
             MigrationRegenerator::clearPendingRegeneration();
@@ -982,10 +981,18 @@ class Config
 
     /**
      * Save config + wod-options + .htaccess in one full generation, then
-     * stamp the generated-files foundation if all writes succeeded (#694).
+     * stamp the generated-files foundation if the generated artefacts are
+     * in their intended state and the stamp succeeded (#694).
      *
      * $rewriteRulesNeedsUpdate decides whether the capability probes are
      * re-run; the rules are always regenerated on this path.
+     *
+     * Return keys (until the result contract is redesigned):
+     * - saved-main-config / saved-both-config: database config and wod side
+     * - rules-needed-update / htaccess-result: rule update outcome
+     * - foundation-stamped: whether the generation foundation was persisted
+     *
+     * Use didFullGenerationSucceed() when the caller needs all of the above.
      */
     public static function saveConfigurationAndHTAccess($config, $forceRuleUpdating = false)
     {
@@ -1008,31 +1015,59 @@ class Config
             return [
                 'saved-both-config' => false,
                 'saved-main-config' => false,
+                'foundation-stamped' => false,
             ];
         }
         if (!self::saveWodOptionsFileIfNeeded($config, $capabilityTests)) {
             return [
                 'saved-both-config' => false,
                 'saved-main-config' => true,
+                'foundation-stamped' => false,
             ];
         }
 
         $rulesResult = HTAccess::saveRules($config, false, $capabilityTests);
 
-        // Only advance the foundation after both generated artefacts were
-        // written successfully. On failure the previous foundation stays,
+        // Only advance the foundation after both generated artefacts are in
+        // their intended state. On failure the previous foundation stays,
         // so drift/outdated detection keeps seeing that the files were not
         // rebuilt (#694).
+        $foundationStamped = false;
         if (!empty($rulesResult[0])) {
-            GeneratedFilesFoundation::stamp($capabilityTests);
+            $foundationStamped = (bool) GeneratedFilesFoundation::stamp($capabilityTests);
         }
 
         return [
             'saved-both-config' => true,
             'saved-main-config' => true,
             'rules-needed-update' => $rewriteRulesNeedsUpdate,
-            'htaccess-result' => $rulesResult
+            'htaccess-result' => $rulesResult,
+            'foundation-stamped' => $foundationStamped,
         ];
+    }
+
+    /**
+     * Did a saveConfigurationAndHTAccess() call complete the full
+     * generation: config/wod writes, rule write and foundation stamp?
+     *
+     * Centralizes the condition while the legacy result keys exist; the
+     * result contract itself is tracked for redesign in #698.
+     *
+     * @param  array|mixed  $result
+     *
+     * @return boolean
+     */
+    public static function didFullGenerationSucceed($result)
+    {
+        return (
+            is_array($result) &&
+            !empty($result['saved-main-config']) &&
+            !empty($result['saved-both-config']) &&
+            !empty($result['foundation-stamped']) &&
+            isset($result['htaccess-result']) &&
+            is_array($result['htaccess-result']) &&
+            !empty($result['htaccess-result'][0])
+        );
     }
 
     public static function getConverterByName($config, $converterName)

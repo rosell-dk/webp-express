@@ -85,11 +85,10 @@ usable and `abs-path` otherwise; `ImageRoot::getAbsPath()` re-joins
 
 ## Fresh vs stored image roots
 
-The image roots in the stored configuration (the `webp-express-config`
-database option since 0.26.0 - previously the `config.json` file, #283) /
-`wod-options.json` are a snapshot from the
-last generation - but not everything in that snapshot is equally fragile,
-and the storage form is chosen for resilience:
+The image roots in the generated-files foundation
+(`webp-express-generated-files-foundation` since #694) / `wod-options.json`
+are a snapshot from the last generation - but not everything in that
+snapshot is equally fragile, and the storage form is chosen for resilience:
 
 - The def is stored as a **rel-path whenever a rel-path can be computed**.
   `ImageRoot::getAbsPath()` joins it with the *current* `DOCUMENT_ROOT` at
@@ -99,8 +98,8 @@ and the storage form is chosen for resilience:
   abs-paths.
 - The def is stored as an **abs-path only when no rel-path can be
   computed** (e.g. the #335 shape: symlinked `wp-content` with a physical
-  `WP_CONTENT_DIR`, outside the document root). Such defs freeze at save
-  time and do drift on a move.
+  `WP_CONTENT_DIR`, outside the document root). Such defs freeze at
+  generation time and do drift on a move.
 - Everything that bootstraps WordPress recomputes the image roots at call
   time via `Paths::getImageRootsDef()` (Convert, Bulk Convert, the File
   Manager, the log viewers) and self-heals regardless of the stored form.

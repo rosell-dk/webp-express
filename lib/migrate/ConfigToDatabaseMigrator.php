@@ -125,23 +125,46 @@ class ConfigToDatabaseMigrator
             return true;
         }
 
-        // Merge into the stored foundation, so extracting one piece never
-        // drops another (e.g. a retry after a partially completed previous
-        // run). Legacy values overwrite fields present in the config; fields
-        // not mentioned in the config stay as already stored.
+        // Merge into the stored foundation, filling only missing keys so a
+        // newer foundation already stored is never overwritten by stale
+        // legacy config values (matching the readers' precedence). Existing
+        // foundation fields not mentioned in the config stay too.
         $legacy = GeneratedFilesFoundation::fromLegacyConfig($config);
         if (count($legacy) > 0) {
             $existing = GeneratedFilesFoundation::getFoundation();
             $foundation = ($existing === false) ? [] : $existing;
             foreach ($legacy as $key => $value) {
-                $foundation[$key] = $value;
+                if (!array_key_exists($key, $foundation)) {
+                    $foundation[$key] = $value;
+                }
             }
             if (!GeneratedFilesFoundation::saveFoundation($foundation)) {
                 return false;
             }
         }
         if ($hasSnapshot) {
-            unset($config['environment-when-config-was-saved']);
+            // Preserve unrecognised/future keys in the group instead of
+            // silently dropping them; known keys have been extracted.
+            $recognizedGroupKeys = [
+                'doc-root-available',
+                'doc-root-resolvable',
+                'doc-root-usable-for-structuring',
+                'document-root',
+                GeneratedFilesFoundation::IMAGE_ROOTS_KEY,
+                GeneratedFilesFoundation::WOD_URL_PATH_KEY,
+            ];
+            $group = $config['environment-when-config-was-saved'];
+            $unknown = [];
+            foreach ($group as $key => $value) {
+                if (!in_array($key, $recognizedGroupKeys, true)) {
+                    $unknown[$key] = $value;
+                }
+            }
+            if (count($unknown) > 0) {
+                $config['environment-when-config-was-saved'] = $unknown;
+            } else {
+                unset($config['environment-when-config-was-saved']);
+            }
         }
         unset($config['base-htaccess-on-these-capability-tests']);
         return true;

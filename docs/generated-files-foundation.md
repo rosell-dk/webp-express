@@ -35,22 +35,36 @@ actual last generation.
 
 ## Stamping rule
 
-The foundation is stamped **only after a successful full generation** that
-writes both `.htaccess` and `wod-options.json`: `Config::saveConfigurationAndHTAccess()`
-stamps it after the wod/file writes and rule writes succeeded. On a failed
-write the previous foundation stays in place, so drift/outdated detection
-still sees that the files were not rebuilt.
+The foundation is stamped **only after a successful full generation**:
+`Config::saveConfigurationAndHTAccess()` stamps it after both `.htaccess`
+and `wod-options.json` are in their intended state (the wod-options file is
+written or removed when not needed) and the `update_site_option()` write
+succeeds. On a failed write the previous foundation stays in place, so
+drift/outdated detection still sees that the files were not rebuilt.
+
+`Config::didFullGenerationSucceed($result)` is the helper callers use to
+check the complete outcome (config + wod side, rules and foundation stamp).
+The return contract of `saveConfigurationAndHTAccess()` itself is still
+legacy-shaped and tracked for a separate redesign in #698.
 
 Saves that do not regenerate the files do **not** advance the foundation:
 
 - a config-only/pause-only `Config::saveConfiguration()` does not touch it;
 - a wod-only `Config::saveConfigurationAndWodOptions()` does not touch it
-  (if the environment changed, the old baseline remains so drift is still
-  detected and recovery regenerates both artefacts together);
+  and reuses stored capability results only (if the environment changed,
+  the old baseline remains so drift is still detected and recovery
+  regenerates both artefacts together);
 - the migration finalizer may write `wod-options.json` early, but leaves the
   foundation unchanged until the deferred full regeneration runs;
 - plugin reactivation goes through the full generation funnel so the
   foundation is stamped together with both artefacts.
+
+The foundation update itself is a plain site-option update, not a
+compare-and-swap transaction. Concurrent generations (e.g. cron and an
+admin save) can interleave; the last write wins and the next drift check
+will recover. WordPress core provides no CAS primitive for site options, so
+this is a known limitation rather than something the plugin can make truly
+atomic across files and the database.
 
 The capability results used for a generation are passed explicitly through
 the generation path (including the historical `modHeaderWorking` /

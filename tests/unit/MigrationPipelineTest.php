@@ -368,10 +368,11 @@ namespace WebPExpressTests {
 
         public function testFinalizerFindsCapabilityTestsInTheFoundation()
         {
+            $foundation = [
+                'capability-tests' => ['modRewriteWorking' => true],
+            ];
             $GLOBALS['we_test_site_options'] = [
-                'webp-express-generated-files-foundation' => [
-                    'capability-tests' => ['modRewriteWorking' => true],
-                ],
+                'webp-express-generated-files-foundation' => $foundation,
             ];
             $GLOBALS['we_test_options'] = [];
 
@@ -387,6 +388,11 @@ namespace WebPExpressTests {
             $this->assertTrue($complete);
             $this->assertSame(1, $writes);
             $this->assertFalse(MigrationRegenerator::getPendingRegeneration());
+            // The early wod-options write does not touch the foundation.
+            $this->assertSame(
+                $foundation,
+                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+            );
         }
 
         public function testFinalizerStillDefersWhenHtaccessNeedsRegeneration()

@@ -416,6 +416,72 @@ namespace WebPExpressTests {
          * @runInSeparateProcess
          * @preserveGlobalState disabled
          */
+        public function testEnsureConfigMigratedToDatabaseDoesNotOverwriteExistingFoundationKeys()
+        {
+            $this->setUpFixtures();
+            $GLOBALS['we_test_site_options']['webp-express-config'] = [
+                'operation-mode' => 'cdn-friendly',
+                'environment-when-config-was-saved' => [
+                    'document-root' => '/legacy/root',
+                    'paths-used-in-htaccess' => [
+                        'wod-url-path' => 'legacy-wod.php',
+                        'image-roots' => [['id' => 'uploads', 'rel-path' => 'legacy-uploads']],
+                    ],
+                ],
+            ];
+            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
+                'document-root' => '/newer/root',
+                'capability-tests' => ['modRewriteWorking' => true],
+            ];
+
+            $this->assertTrue(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
+
+            $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
+            $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
+            $foundation = $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'];
+            // Existing foundation values win over overlapping legacy keys.
+            $this->assertSame('/newer/root', $foundation['document-root']);
+            $this->assertSame(['modRewriteWorking' => true], $foundation['capability-tests']);
+            // Missing fields are still filled from the legacy config.
+            $this->assertSame('legacy-wod.php', $foundation['wod-url-path']);
+            $this->assertSame(
+                [['id' => 'uploads', 'rel-path' => 'legacy-uploads']],
+                $foundation['image-roots']
+            );
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testEnsureConfigMigratedToDatabasePreservesUnrecognisedGroupKeys()
+        {
+            $this->setUpFixtures();
+            $GLOBALS['we_test_site_options']['webp-express-config'] = [
+                'operation-mode' => 'cdn-friendly',
+                'environment-when-config-was-saved' => [
+                    'document-root' => '/var/www/site',
+                    'future-key' => 'keep-me',
+                ],
+            ];
+
+            $this->assertTrue(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
+
+            $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
+            $this->assertSame(
+                ['future-key' => 'keep-me'],
+                $stored['environment-when-config-was-saved']
+            );
+            $this->assertSame(
+                '/var/www/site',
+                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']['document-root']
+            );
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
         public function testEnsureConfigMigratedToDatabaseExtractsCapabilityTestsIntoFoundation()
         {
             $this->setUpFixtures();
@@ -860,14 +926,18 @@ namespace WebPExpressTests {
             $this->prepareGenerationFixtures();
             $capabilityTests = $this->completeCapabilityTests();
             $config = Config::fix(['operation-mode' => 'cdn-friendly'], false, true);
+            $seeded = $this->currentFoundation($capabilityTests);
+            $seeded['document-root'] = '/old/root';
+            $seeded['doc-root-available'] = false;
             $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] =
-                $this->currentFoundation($capabilityTests);
+            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = $seeded;
 
             $result = Config::saveConfigurationAndHTAccess($config);
 
             $this->assertTrue($result['saved-both-config']);
             $this->assertTrue($result['htaccess-result'][0]);
+            $this->assertTrue($result['foundation-stamped']);
+            $this->assertTrue(Config::didFullGenerationSucceed($result));
             $this->assertArrayNotHasKey('webp-express-environment-snapshot', $GLOBALS['we_test_site_options']);
             $foundation = $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'];
             foreach ([
@@ -885,6 +955,7 @@ namespace WebPExpressTests {
             $this->assertSame(Paths::getWodUrlPath(), $foundation['wod-url-path']);
             $this->assertSame(Paths::getImageRootsDef(), $foundation['image-roots']);
             $this->assertSame($_SERVER['DOCUMENT_ROOT'], $foundation['document-root']);
+            $this->assertNotSame('/old/root', $foundation['document-root']);
         }
 
         /**
@@ -927,6 +998,38 @@ namespace WebPExpressTests {
             $result = Config::saveConfigurationAndHTAccess($config);
 
             $this->assertFalse($result['htaccess-result'][0]);
+            $this->assertFalse($result['foundation-stamped']);
+            $this->assertFalse(Config::didFullGenerationSucceed($result));
+            $this->assertSame(
+                $staleFoundation,
+                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+            );
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testFoundationStampFailureIsReportedSeparatelyFromFileWrites()
+        {
+            $this->prepareGenerationFixtures();
+            $capabilityTests = $this->completeCapabilityTests();
+            $config = Config::fix(['operation-mode' => 'cdn-friendly'], false, true);
+            $staleFoundation = $this->currentFoundation($capabilityTests);
+            $staleFoundation['document-root'] = '/old/root';
+            $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
+            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = $staleFoundation;
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-generated-files-foundation';
+
+            $result = Config::saveConfigurationAndHTAccess($config);
+
+            // File/config writes succeeded; the stamp failure is reported
+            // separately instead of being conflated with them.
+            $this->assertTrue($result['saved-both-config']);
+            $this->assertTrue($result['saved-main-config']);
+            $this->assertTrue($result['htaccess-result'][0]);
+            $this->assertFalse($result['foundation-stamped']);
+            $this->assertFalse(Config::didFullGenerationSucceed($result));
             $this->assertSame(
                 $staleFoundation,
                 $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
@@ -957,6 +1060,8 @@ namespace WebPExpressTests {
 
             $this->assertFalse($result['saved-both-config']);
             $this->assertTrue($result['saved-main-config']);
+            $this->assertFalse($result['foundation-stamped']);
+            $this->assertFalse(Config::didFullGenerationSucceed($result));
             $this->assertSame(
                 $staleFoundation,
                 $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
@@ -982,6 +1087,32 @@ namespace WebPExpressTests {
             $this->assertSame(
                 $staleFoundation,
                 $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+            );
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testWodOnlySaveWithoutCapabilityResultsDoesNotRunOrEmbedProbes()
+        {
+            $this->prepareGenerationFixtures();
+            $config = Config::fix(['operation-mode' => 'varied-image-responses'], false, true);
+            $config['enable-redirection-to-converter'] = true;
+
+            $this->assertTrue(Config::saveConfigurationAndWodOptions($config));
+
+            // No foundation/capability results were fabricated for a
+            // wod-only save.
+            $this->assertArrayNotHasKey(
+                'webp-express-generated-files-foundation',
+                $GLOBALS['we_test_site_options']
+            );
+            $wodOptions = json_decode(file_get_contents(Paths::getWodOptionsFileName()), true);
+            $this->assertIsArray($wodOptions);
+            $this->assertArrayNotHasKey(
+                'base-htaccess-on-these-capability-tests',
+                $wodOptions['wod']
             );
         }
 
@@ -1018,6 +1149,20 @@ namespace WebPExpressTests {
                 [['id' => 'uploads', 'rel-path' => 'wp-content/uploads']],
                 $foundation['image-roots']
             );
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testPluginReactivationRoutesThroughFullGenerationFunnel()
+        {
+            $source = file_get_contents(dirname(dirname(__DIR__)) . '/lib/classes/PluginActivate.php');
+            $this->assertStringContainsString(
+                'Config::saveConfigurationAndHTAccess($config)',
+                $source
+            );
+            $this->assertStringNotContainsString('HTAccess::saveRules(', $source);
         }
 
         /**

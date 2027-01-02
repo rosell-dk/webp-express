@@ -125,11 +125,7 @@ class EnvironmentCheck
         // old config and rules untouched (they are simply not overwritten),
         // which is recorded and reported rather than retried blindly.        
         $recovery = Config::saveConfigurationAndHTAccess($config, true);
-        $recovered = (
-            is_array($recovery) &&
-            isset($recovery['saved-both-config']) &&
-            $recovery['saved-both-config']
-        );
+        $recovered = Config::didFullGenerationSucceed($recovery);
 
         $numMoved = 0;
         $numFailedMoving = 0;

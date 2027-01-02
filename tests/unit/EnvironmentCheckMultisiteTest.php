@@ -49,6 +49,7 @@ namespace WebPExpressTests {
 
     use PHPUnit\Framework\TestCase;
     use WebPExpress\EnvironmentCheck;
+    use WebPExpress\GeneratedFilesFoundation;
 
     class EnvironmentCheckMultisiteTest extends TestCase
     {
@@ -111,6 +112,30 @@ namespace WebPExpressTests {
         {
             $GLOBALS['we_test_site_options'] = [];
             $this->assertFalse(EnvironmentCheck::getPlatformChangeEvent());
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testFoundationIsStoredAsSiteOption()
+        {
+            $GLOBALS['we_test_site_options'] = [];
+            $GLOBALS['we_test_options'] = [];
+            $foundation = [
+                'document-root' => '/var/www/site',
+                'capability-tests' => ['modRewriteWorking' => true],
+            ];
+
+            $this->assertTrue(GeneratedFilesFoundation::saveFoundation($foundation));
+            $this->assertSame(
+                $foundation,
+                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+            );
+            $this->assertArrayNotHasKey(
+                'webp-express-generated-files-foundation',
+                $GLOBALS['we_test_options']
+            );
         }
 
         /**
