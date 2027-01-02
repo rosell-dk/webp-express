@@ -7,6 +7,7 @@ use \WebPConvert\Convert\Converters\Ewww;
 use \WebPExpress\ConvertHelperIndependent;
 use \WebPExpress\Config;
 use \WebPExpress\ConvertersHelper;
+use \WebPExpress\WodOptions;
 use \WebPExpress\ImageRoots;
 use \WebPExpress\SanityCheck;
 use \WebPExpress\SanityException;
@@ -82,7 +83,7 @@ class Convert
             // -------------------------------
             $checking = 'configuration file (options)';
             if (is_null($convertOptions)) {
-                $wodOptions = Config::generateWodOptionsFromConfigObj($config);
+                $wodOptions = WodOptions::generate($config);
                 if (!isset($wodOptions['webp-convert']['convert'])) {
                     throw new SanityException('conversion options are missing');
                 }
@@ -312,7 +313,7 @@ class Convert
                 // We need to "regenerate" webp-convert options in order to use the ones specified in the config-overrides
                 // And we need to merge the general options (such as quality etc) into the option for the specific converter
 
-                $generalWebpConvertOptions = Config::generateWodOptionsFromConfigObj($config)['webp-convert']['convert'];
+                $generalWebpConvertOptions = WodOptions::generate($config)['webp-convert']['convert'];
                 $converterSpecificWebpConvertOptions = isset($converter['options']) ? $converter['options'] : [];
 
                 $webpConvertOptions = array_merge($generalWebpConvertOptions, $converterSpecificWebpConvertOptions);

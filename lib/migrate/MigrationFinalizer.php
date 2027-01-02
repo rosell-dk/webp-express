@@ -2,7 +2,7 @@
 
 namespace WebPExpress\Migrations;
 
-use \WebPExpress\Config;
+use \WebPExpress\WodOptions;
 use \WebPExpress\RuntimeConfigFoundation;
 use \WebPExpress\MigrationRegenerator;
 
@@ -43,8 +43,8 @@ class MigrationFinalizer
             if (is_callable($writeWodOptions)) {
                 $wodOptionsWritten = (bool) call_user_func($writeWodOptions, $ctx->config);
             } else {
-                $wodOptions = Config::generateWodOptionsFromConfigObj($ctx->config);
-                $wodOptionsWritten = Config::saveWodOptionsFile($wodOptions);
+                $wodOptions = WodOptions::generate($ctx->config);
+                $wodOptionsWritten = WodOptions::save($wodOptions);
             }
         }
 

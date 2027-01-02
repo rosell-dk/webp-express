@@ -314,7 +314,7 @@ CVE-2025-11379 hardening) or by inspecting the config dir. The file is only
 generated when the standalone scripts can actually be called (either
 redirection option enabled) - or kept when the .htaccess serving stack is
 not positively proven by the capability probes; see
-`Config::isWodOptionsFileNeeded()` (#283).
+`WodOptions::isNeeded()` (#283).
 
 ## Sanity checks (`SanityCheck`)
 

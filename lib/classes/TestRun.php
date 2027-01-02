@@ -4,6 +4,7 @@ namespace WebPExpress;
 
 use \WebPExpress\Config;
 use \WebPExpress\ConvertersHelper;
+use \WebPExpress\WodOptions;
 use \WebPExpress\Paths;
 use \WebPExpress\FileHelper;
 
@@ -72,7 +73,7 @@ class TestRun
         self::$warnings = [];
 
         // We need wod options.
-        // But we cannot simply use loadWodOptions - because that would leave out the deactivated
+        // But we cannot simply use WodOptions::load() - because that would leave out the deactivated
         // converters. And we need to test all converters - even the deactivated ones.
         // So we load config, set "deactivated" to false, and generate Wod options from the config
         $config = Config::loadConfigAndFix();
@@ -82,7 +83,7 @@ class TestRun
             $converter['deactivated'] = false;
         }
 
-        $options = Config::generateWodOptionsFromConfigObj($config);
+        $options = WodOptions::generate($config);
         $options['converters'] = ConvertersHelper::normalize($options['webp-convert']['convert']['converters']);
 
         $previousErrorHandler = set_error_handler(
