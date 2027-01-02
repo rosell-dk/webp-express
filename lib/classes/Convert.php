@@ -7,6 +7,7 @@ use \WebPConvert\Convert\Converters\Ewww;
 use \WebPExpress\ConvertHelperIndependent;
 use \WebPExpress\Config;
 use \WebPExpress\ConvertersHelper;
+use \WebPExpress\WodOptions;
 use \WebPExpress\ImageRoots;
 use \WebPExpress\SanityCheck;
 use \WebPExpress\SanityException;
@@ -51,7 +52,7 @@ class Convert
         );
     }
 
-    public static function convertFile($source, $config = null, $convertOptions = null, $converter = null)
+    public static function convertFile($source, $config = null, $convertOptions = null, $converter = null, $destinationOverride = null)
     {
         try {
             // Check source
@@ -82,7 +83,7 @@ class Convert
             // -------------------------------
             $checking = 'configuration file (options)';
             if (is_null($convertOptions)) {
-                $wodOptions = Config::generateWodOptionsFromConfigObj($config);
+                $wodOptions = WodOptions::generate($config);
                 if (!isset($wodOptions['webp-convert']['convert'])) {
                     throw new SanityException('conversion options are missing');
                 }
@@ -99,6 +100,14 @@ class Convert
             $destination = self::getDestination($source, $config);
 
             $destination = SanityCheck::absPath($destination);
+
+            // Convert somewhere else while keeping the destination for the
+            // result metadata. Bulk Reconvert uses this to avoid destroying a
+            // working webp before the new conversion has succeeded.
+            $target = $destination;
+            if (!is_null($destinationOverride)) {
+                $target = SanityCheck::absPath($destinationOverride);
+            }
 
             // Check log dir
             // -------------------------------
@@ -121,26 +130,33 @@ class Convert
         // Done with sanitizing, lets get to work!
         // ---------------------------------------
 //return false;
-        $result = ConvertHelperIndependent::convert($source, $destination, $convertOptions, $logDir, $converter);
+        $imageRoots = new ImageRoots(Paths::getImageRootsDef());
+        $result = ConvertHelperIndependent::convert(
+            $source,
+            $target,
+            $convertOptions,
+            $logDir,
+            $converter,
+            ConvertHelperIndependent::buildAllowedRoots($imageRoots, Paths::getWebPExpressContentDirAbs())
+        );
 
 //error_log('looki:' . $source . $converter);
-        // If we are using stack converter, check if Ewww discovered invalid api key
+        // If ewww was in the stack and failed, flag it for WordPress-side
+        // counting/pausing (#687).
         //if (is_null($converter)) {
-            if (isset(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion)) {
-                // We got an invalid or exceeded api key (at least one).
-                //error_log('look:' . print_r(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion, true));
-                EwwwTools::markApiKeysAsNonFunctional(
-                    Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion,
-                    Paths::getConfigDirAbs()
-                );
+            if (!empty(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion)) {
+                // ewww was in the stack and failed. The WordPress side
+                // counts consistent failures and pauses ewww (#687).
+                Flags::plant(Flags::EWWW_FAILED, Paths::getWebPExpressContentDirAbs());
+                Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion = null;
             }
         //}
 
-        self::updateBiggerThanOriginalMark($source, $destination, $config);
+        self::updateBiggerThanOriginalMark($source, $target, $config);
 
         if ($result['success'] === true) {
             $result['filesize-original'] = @filesize($source);
-            $result['filesize-webp'] = @filesize($destination);
+            $result['filesize-webp'] = @filesize($target);
             $result['destination-path'] = $destination;
 
             $destinationOptions = DestinationOptions::createFromConfig($config);
@@ -178,16 +194,24 @@ class Convert
      */
     public static function findSource($destination, &$config = null)
     {
-        try {
-            // Check that destination path is sane and inside document root
-            $destination = SanityCheck::absPathIsInDocRoot($destination);
-        } catch (SanityException $e) {
-            return false;
-        }
-
         // Load config if not already loaded
         if (is_null($config)) {
             $config = Config::loadConfigAndFix();
+        }
+
+        try {
+            // Check that destination path is sane. When the doc-root structure is used,
+            // the destination is anchored at the document root (it is inherent to that
+            // structure - it cannot be mapped back to a source without it). The
+            // image-roots structure is anchored at the cache root inside
+            // ConvertHelperIndependent::findSource() instead (#656).
+            if ($config['destination-structure'] == 'doc-root') {
+                $destination = SanityCheck::absPathIsInDocRoot($destination);
+            } else {
+                $destination = SanityCheck::absPath($destination);
+            }
+        } catch (SanityException $e) {
+            return false;
         }
 
         return ConvertHelperIndependent::findSource(
@@ -289,7 +313,7 @@ class Convert
                 // We need to "regenerate" webp-convert options in order to use the ones specified in the config-overrides
                 // And we need to merge the general options (such as quality etc) into the option for the specific converter
 
-                $generalWebpConvertOptions = Config::generateWodOptionsFromConfigObj($config)['webp-convert']['convert'];
+                $generalWebpConvertOptions = WodOptions::generate($config)['webp-convert']['convert'];
                 $converterSpecificWebpConvertOptions = isset($converter['options']) ? $converter['options'] : [];
 
                 $webpConvertOptions = array_merge($generalWebpConvertOptions, $converterSpecificWebpConvertOptions);

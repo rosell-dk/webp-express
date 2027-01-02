@@ -4,7 +4,7 @@ Status: **partially implemented.** The SVN sync step of option A is done
 (`scripts/sync-to-svn.ps1`, issue #640); the rest is still options and decisions.
 This records them so they are not re-litigated from scratch. Update it when a
 direction is chosen or an item is done. Actionable items and their priority live
-in `docs/todos/`.
+in the GitHub issue queue (labels `P0`/`P1`/`P2`).
 
 ## Decisions so far
 
@@ -16,6 +16,11 @@ in `docs/todos/`.
 - **Keep the no-build-step property.** A clone stays directly installable.
 - **Keep `vendor/` committed** for now. This is a deliberate trade: the plugin
   works on hosts without Composer, at the cost of larger diffs.
+- **Dev-only tooling may live in the repo.** The source repo already contains
+  `tests/`, `docs/` and `scripts/`; Docker test environments are no different.
+  The installable-plugin property is protected by the packaging exclude list,
+  not by keeping development files elsewhere. They live in `docker/` and are
+  excluded from the release artifact.
 - **Packaging is manual today.** The next structural change should be an explicit
   release boundary, not a build-required layout.
 
@@ -28,9 +33,9 @@ Ship:
 
 Exclude:
 
-`.git*`, `.github/`, `tests/`, `docs/`, `phpunit.xml.dist`, `composer.lock`,
-`opencode.jsonc`, `drafts/`, `vendor-dev/`, `.vscode/`, and editor/CI config.
-`composer.json` is optional; it is harmless to keep.
+`.git*`, `.github/`, `tests/`, `docs/`, `docker/`, `phpunit.xml.dist`,
+`composer.lock`, `opencode.jsonc`, `drafts/`, `vendor-dev/`, `.vscode/`, and
+editor/CI config. `composer.json` is optional; it is harmless to keep.
 
 Must **not** exclude `test/`. Those images are runtime fixtures used by
 `TestRun`, `SelfTestHelper`, `HTAccess` debug links and
@@ -114,7 +119,7 @@ step that reads the header instead of duplicating the version.
 - PHP: 5.6 is the hard floor (300,000+ active installs, about 1.27% on 5.6). A
   `<=>` in `WodConfigLoader.php` was a violation and has been fixed. The
   committed `webp-convert` copy also ships a PHP 7-only file (`Wpc.php`) despite
-  declaring 5.6 support; see todo 001. Add a PHPCompatibility check so neither
+  declaring 5.6 support; see #672. Add a PHPCompatibility check so neither
   can return.
 - License: `composer.json` says MIT, the plugin header says GPL2, and `LICENSE`
   is GPLv3. Pick one and align the metadata.
@@ -124,6 +129,34 @@ step that reads the header instead of duplicating the version.
 - Naming: `tests/` (development) versus runtime `test/` is a recurring source of
   mistakes. Documenting it is preferable to renaming runtime paths that URLs and
   self-tests depend on.
+
+## Runtime diagnostics channel (wod problem file)
+
+Idea: `webp-on-demand.php` / `webp-realizer.php` append their failures
+(source rejected, config not found, sanity check tripped, etc.) to a file in
+the WebP Express content dir, which the admin side examines and displays
+("N conversion requests failed since the config was saved; the last one was
+for /uploads/... with error X"). The wod scripts cannot bootstrap WordPress,
+so a file is the only channel back to the admin side - they already report
+to the visitor only through the short `X-WebP-Express-Error` header, which
+the admin never sees.
+
+Its role would be diagnostics, not recovery. Drift of the stored image
+roots is detected before the first failed request by comparing the
+`environment-when-config-was-saved` property in `config.json` with the
+current environment (Phase 3 of
+[triage/path-issues.md](triage/path-issues.md), #656). The file would show
+which requests failed and how often - useful for support, and for failures
+the environment comparison cannot see (permission changes, `open_basedir`
+edits, security plugins blocking the scripts). Keep it size-capped and
+self-pruning if ever implemented, and remember that the visitor-facing
+scripts must stay fast - write-and-return, no locking.
+
+Update (#659): a narrow variant of this idea now exists as a **recovery
+flag** - when the conversion scripts' roots-based sanity checks reject,
+they plant a small flag file that the next WordPress request consumes to
+pull the platform-change check forward. It does not display anything; the
+diagnostics display described above remains a future idea.
 
 ## Documentation
 

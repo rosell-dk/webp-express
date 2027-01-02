@@ -36,6 +36,18 @@ class ConvertersHelper
         ]],
     ];
 
+    /**
+     * Whether Gd can encode lossless WebP on this system.
+     *
+     * Same check as \WebPConvert\Convert\Converters\Gd::supportsLossless()
+     *
+     * @return boolean
+     */
+    public static function gdSupportsLossless()
+    {
+        return function_exists('imagewebp') && defined('IMG_WEBP_LOSSLESS');
+    }
+
     public static function getDefaultConverterNames()
     {
         $availableConverterIDs = [];
@@ -123,6 +135,83 @@ class ConvertersHelper
     }
 
     /**
+     * Is a converter temporarily paused (for example ewww after repeated
+     * failures, #687)?
+     *
+     * @param  array        $converter
+     * @param  integer|null $now        Injectable for tests
+     *
+     * @return boolean
+     */
+    public static function isPaused($converter, $now = null)
+    {
+        if (!is_array($converter) || !isset($converter['paused-until'])) {
+            return false;
+        }
+        if (!is_numeric($converter['paused-until'])) {
+            return false;
+        }
+        if (is_null($now)) {
+            $now = time();
+        }
+        return ((int) $converter['paused-until'] > $now);
+    }
+
+    /**
+     * Remove paused converters from a converter stack and strip the
+     * pause marker from the ones that remain. Pure - safe outside
+     * WordPress (used by the standalone conversion scripts).
+     *
+     * @param  array        $converters
+     * @param  integer|null $now         Injectable for tests
+     *
+     * @return array
+     */
+    public static function filterOutPaused($converters, $now = null)
+    {
+        if (!is_array($converters)) {
+            return $converters;
+        }
+        $kept = [];
+        foreach ($converters as $converter) {
+            if (self::isPaused($converter, $now)) {
+                continue;
+            }
+            if (is_array($converter) && isset($converter['paused-until'])) {
+                unset($converter['paused-until']);
+            }
+            $kept[] = $converter;
+        }
+        return $kept;
+    }
+
+    /**
+     * Pause timestamp for a converter in a config array (0 when not paused).
+     * Pure - safe outside WordPress.
+     *
+     * @param  array    $config
+     * @param  string   $converterId
+     *
+     * @return integer
+     */
+    public static function getPausedUntil($config, $converterId)
+    {
+        $pausedUntil = 0;
+        if (!is_array($config) || !isset($config['converters']) || !is_array($config['converters'])) {
+            return $pausedUntil;
+        }
+        foreach ($config['converters'] as $converter) {
+            if (!is_array($converter) || !isset($converter['converter']) || ($converter['converter'] != $converterId)) {
+                continue;
+            }
+            if (isset($converter['paused-until']) && is_numeric($converter['paused-until'])) {
+                $pausedUntil = max($pausedUntil, (int) $converter['paused-until']);
+            }
+        }
+        return $pausedUntil;
+    }
+
+    /**
      * Get working converters.
      *
      * @param  object  $config
@@ -185,6 +274,9 @@ class ConvertersHelper
             if (isset($c['deactivated']) && $c['deactivated']) {
                 continue;
             }
+            if (self::isPaused($c)) {
+                continue;
+            }
             if (isset($c['working']) && !$c['working']) {
                 continue;
             }
@@ -211,6 +303,9 @@ class ConvertersHelper
         $result = [];
         foreach ($converters as $c) {
             if (isset($c['deactivated']) && $c['deactivated']) {
+                continue;
+            }
+            if (self::isPaused($c)) {
                 continue;
             }
             $result[] = $c;

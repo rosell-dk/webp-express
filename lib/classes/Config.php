@@ -8,95 +8,76 @@ class Config
 
 
     /**
-     * Migrate old predictable config files to randomized names (CVE-2025-11379 fix)
-     * This should be called during plugin upgrade or early on admin load
-     */
-    public static function migrateConfigFiles()
-    {
-        $oldConfigFile = Paths::getOldConfigFileName();
-        $newConfigFile = Paths::getConfigFileName();
-        $oldWodFile = Paths::getOldWodOptionsFileName();
-        $newWodFile = Paths::getWodOptionsFileName();
-
-        $migrated = false;
-
-        // Migrate config.json if it exists and new one doesn't
-        if (file_exists($oldConfigFile) && !file_exists($newConfigFile)) {
-            if (@rename($oldConfigFile, $newConfigFile)) {
-                $migrated = true;
-            } elseif (@copy($oldConfigFile, $newConfigFile)) {
-                @unlink($oldConfigFile);
-                $migrated = true;
-            }
-        }
-
-        // Migrate wod-options.json if it exists and new one doesn't
-        if (file_exists($oldWodFile) && !file_exists($newWodFile)) {
-            if (@rename($oldWodFile, $newWodFile)) {
-                $migrated = true;
-            } elseif (@copy($oldWodFile, $newWodFile)) {
-                @unlink($oldWodFile);
-                $migrated = true;
-            }
-        }
-
-        // Clean up any remaining old files (in case new files already existed)
-        if (file_exists($oldConfigFile) && file_exists($newConfigFile)) {
-            @unlink($oldConfigFile);
-        }
-        if (file_exists($oldWodFile) && file_exists($newWodFile)) {
-            @unlink($oldWodFile);
-        }
-
-        return $migrated;
-    }
-
-    /**
-     * Check and perform config file migration if needed (CVE-2025-11379 fix)
-     * This is called early on admin load to ensure migration happens even if options page is never visited
-     *
-     * @return boolean true if its either already migrated or it was migratede successfully or there is no need for migration (in case one starts from newer WebP Express version). false if migration fails
-     */
-    public static function checkAndMigrateConfigIfNeeded()
-    {
-        // Only run once per request to avoid performance impact
-        static $checked = false;
-        if ($checked) {
-            return true;
-        }
-        $checked = true;
-
-        // Check if migration flag is set to avoid checking filesystem on every request
-        if (Option::getOption('webp-express-config-migrated-cve-2025-11379', false)) {
-            return true;
-        }
-
-        // Check if old files exist
-        $oldConfigFile = Paths::getOldConfigFileName();
-        $oldWodFile = Paths::getOldWodOptionsFileName();
-
-        if (file_exists($oldConfigFile) || file_exists($oldWodFile)) {
-            if (self::migrateConfigFiles()) {
-                Option::updateOption('webp-express-config-migrated-cve-2025-11379', true, true);
-                return true;
-            }
-            return false;
-        } else {
-            // No old files found, mark as migrated to avoid future checks
-            Option::updateOption('webp-express-config-migrated-cve-2025-11379', true, true);
-            return true;
-        }
-    }
-
-    /**
-     *  @return  object|false   Returns config object if config file exists and can be read. Otherwise it returns false
+     *  @return  array|false   Returns the stored config if there is one and it can be read. Otherwise it returns false
      */
     public static function loadConfig()
     {
-        // Attempt migration before loading config
-        self::checkAndMigrateConfigIfNeeded();
+        // Primary store: the "webp-express-config" site option (#283).
+        $config = self::loadConfigFromDatabase();
+        if ($config !== false) {
+            return $config;
+        }
 
-        return FileHelper::loadJSONOptions(Paths::getConfigFileName());
+        // Legacy fallback: configs written by older versions to a config
+        // file - including the window between updating the plugin and
+        // the migration having copied the config into the database
+        // (front-end requests run before the admin-side migration), and
+        // pre-CVE-2025-11379 installs that only have the predictable
+        // filename. Read-only: renaming files is migration business
+        // (see lib/migrate/), never something a read should mutate.
+        $config = FileHelper::loadJSONOptions(Paths::getConfigFileName());
+        if ($config === false) {
+            $config = FileHelper::loadJSONOptions(Paths::getOldConfigFileName());
+        }
+        return $config;
+    }
+
+    /**
+     * The main configuration as stored in the database (#283):
+     * the "webp-express-config" site option, so there is one shared
+     * config for the whole network in both network-activated and
+     * per-site-activated multisite - exactly like the legacy file.
+     *
+     * @return  array|false   The stored config array, or false when the
+     *                        database holds none (or something unusable)
+     */
+    public static function loadConfigFromDatabase()
+    {
+        $config = get_site_option('webp-express-config', false);
+        return is_array($config) ? $config : false;
+    }
+
+    /**
+     * Persist the main configuration to the database (#283).
+     * An unchanged value counts as success: update_site_option()
+     * returns false in that case, which is not a failure.
+     *
+     * @param  array  $config   The configuration to store
+     *
+     * @return boolean
+     */
+    public static function saveConfigToDatabase($config)
+    {
+        $existing = get_site_option('webp-express-config', false);
+        if (is_array($existing) && ($existing == $config)) {
+            return true;
+        }
+        return (update_site_option('webp-express-config', $config) !== false);
+    }
+
+    /**
+     * Is a main configuration stored anywhere - database first, then the
+     * legacy file (#283)?
+     *
+     * @return boolean
+     */
+    public static function hasStoredConfig()
+    {
+        if (self::loadConfigFromDatabase() !== false) {
+            return true;
+        }
+        return FileHelper::fileExists(Paths::getConfigFileName())
+            || FileHelper::fileExists(Paths::getOldConfigFileName());
     }
 
     public static function getDefaultConfig($skipQualityAuto = false) {
@@ -138,6 +119,7 @@ class Config
             'jpeg-near-lossless' => 60,
             'quality-auto' => $qualityAuto,
             'max-quality' => 80,
+            'jpeg-auto-limit-headroom' => 30,
             'quality-specific' => 70,
 
             'png-encoding' => 'auto',
@@ -179,14 +161,10 @@ class Config
                     ]
                     */
                 ]
-            ],
-
-            'environment-when-config-was-saved' => [
-                'doc-root-available' => null, // null means unavailable
-                'doc-root-resolvable' => null,
-                'doc-root-usable-for-structuring' => null,
-                'image-roots' => null,
             ]
+            // Note: the runtime-config foundation is not part of the config
+            // defaults - since #694 it is machine state stored in its own
+            // site option (see RuntimeConfigFoundation).
         ];
     }
 
@@ -247,7 +225,7 @@ class Config
      *  Among other things, the config is merged with default config, to ensure all options are present
      *
      */
-    public static function fix($config, $checkQualityDetection = true)
+    public static function fix($config, $checkQualityDetection = true, $forMigration = false)
     {
         if ($config === false) {
             $config = self::getDefaultConfig(!$checkQualityDetection);
@@ -267,13 +245,15 @@ class Config
             // (note that this will not remove old unused properties, if some key should become obsolete)
             $config['alter-html'] = array_replace_recursive($defaultConfig['alter-html'], $config['alter-html']);
 
-            // Make sure new defaults below "environment-when-config-was-saved" are added into the existing array
-            $config['environment-when-config-was-saved'] = array_replace_recursive($defaultConfig['environment-when-config-was-saved'], $config['environment-when-config-was-saved']);
         }
 
-        if (!isset($config['base-htaccess-on-these-capability-tests'])) {
-            self::runAndStoreCapabilityTests($config);
-        }
+        // Capability tests are environment state, stored in the runtime-config
+        // foundation (#694), and are not run as a side effect of loading the
+        // config: they do HTTP loopback probes. Consumers read the stored
+        // results (RuntimeConfigFoundation::getCapabilityTests) or run them
+        // explicitly when regenerating the runtime config files. The
+        // $forMigration argument is kept for callers that historically
+        // suppressed this.
 
         // Apparently, migrate7 did not fix old "operation-mode" values for all.
         // So fix here
@@ -342,16 +322,35 @@ class Config
             $config['converters'] = ConvertersHelper::$defaultConverters;
         }
 
+        // Drop expired/invalid temporary pauses (#687)
+        foreach ($config['converters'] as &$converter) {
+            if (isset($converter['paused-until']) &&
+                (!is_numeric($converter['paused-until']) || ((int) $converter['paused-until'] <= time()))) {
+                unset($converter['paused-until']);
+            }
+        }
+        unset($converter);
+
 
         return $config;
     }
 
 
-    public static function runAndStoreCapabilityTests(&$config)
+    /**
+     * Run the .htaccess capability tests (HTTP loopback probes) and return
+     * the results. Does not store anything by itself.
+     *
+     * @return array
+     */
+    public static function runCapabilityTests()
     {
-        $config['base-htaccess-on-these-capability-tests'] = [
+        return [
             'passThroughHeaderWorking' => HTAccessCapabilityTestRunner::passThroughHeaderWorking(),
             'passThroughEnvWorking' => HTAccessCapabilityTestRunner::passThroughEnvWorking(),
+            // Stored since the conditional wod-options file (#283):
+            // positive proof, together with the env passthrough probe,
+            // that the .htaccess serving stack actually runs.
+            'modRewriteWorking' => HTAccessCapabilityTestRunner::modRewriteWorking(),
             'modHeaderWorking' => HTAccessCapabilityTestRunner::modHeaderWorking(),
             //'grantAllAllowed' => HTAccessCapabilityTestRunner::grantAllAllowed(),
             'canRunTestScriptInWOD' => HTAccessCapabilityTestRunner::canRunTestScriptInWOD(),
@@ -470,9 +469,14 @@ class Config
         return $config;
     }
 
+    /**
+     * Legacy name for hasStoredConfig(): the config may live in the
+     * database (#283), not necessarily in a file. Kept so existing
+     * callers keep working.
+     */
     public static function isConfigFileThere()
     {
-        return (FileHelper::fileExists(Paths::getConfigFileName()));
+        return self::hasStoredConfig();
     }
 
     public static function isConfigFileThereAndOk()
@@ -480,62 +484,101 @@ class Config
         return (self::loadConfig() !== false);
     }
 
+    /**
+     * Legacy entry point for WodOptions::load().
+     *
+     * @deprecated Use WodOptions::load()
+     */
     public static function loadWodOptions()
     {
-        return FileHelper::loadJSONOptions(Paths::getWodOptionsFileName());
+        return WodOptions::load();
     }
 
     /**
-     *  Some of the options in config needs to be quickly accessible
-     *  These are stored in wordpress autoloaded options
+     * The paths the .htaccess rules embedded when the runtime config files were
+     * last written: the "wod-url-path" the rules point to and the
+     * image-roots definitions they were built from.
+     *
+     * Since #694 both live in the runtime-config foundation. Older config
+     * placements are read tolerantly (the nested "paths-used-in-htaccess"
+     * entry in the "environment-when-config-was-saved" group, and the
+     * legacy config top level, #665).
+     *
+     * @param  array|mixed  $config   Loaded config
+     *
+     * @return array|false   The stored set, or false when no placement exists
      */
-    public static function updateAutoloadedOptions($config)
+    public static function getStoredPathsUsedInHtaccess($config)
     {
-        $config = self::fix($config, false);
-
-        Option::updateOption('webp-express-alter-html', $config['alter-html']['enabled'], true);
-        Option::updateOption('webp-express-alter-html-hooks', $config['alter-html']['hooks'], true);
-        Option::updateOption('webp-express-alter-html-replacement', $config['alter-html']['replacement'], true);
-        Option::updateOption('webp-express-alter-html-add-picturefill-js', (($config['alter-html']['replacement'] == 'picture') && (isset($config['alter-html']['alter-html-add-picturefill-js']) && $config['alter-html']['alter-html-add-picturefill-js'])), true);
-
-
-        //Option::updateOption('webp-express-alter-html', $config['alter-html']['enabled'], true);
-
-        $obj = $config['alter-html'];
-        unset($obj['enabled']);
-        $obj['destination-folder'] = $config['destination-folder'];
-        $obj['destination-extension'] = $config['destination-extension'];
-        $obj['destination-structure'] = $config['destination-structure'];
-        $obj['scope'] = $config['scope'];
-        $obj['image-types'] = $config['image-types'];   // 0=none,1=jpg, 2=png, 3=both
-        $obj['prevent-using-webps-larger-than-original'] = $config['prevent-using-webps-larger-than-original'];
-
-        Option::updateOption(
-            'webp-express-alter-html-options',
-            json_encode($obj, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK),
-            true
-        );
+        return RuntimeConfigFoundation::getStoredPathsUsedInHtaccess($config);
     }
 
     /**
-     * Save configuration file. Also updates autoloaded options (such as alter html options)
+     * Save the configuration to the database.
+     *
+     * Does not stamp the runtime-config foundation: only a successful full
+     * regeneration of both runtime config files may advance it (#694).
+     * Legacy machine-state keys carried by a not-yet-migrated config are
+     * moved into the foundation (without overwriting existing values) so
+     * they are not lost when stripped from the config.
+     *
+     * @param  array  $config  The configuration to store
+     *
+     * @return boolean  Whether the configuration was persisted
+     */
+    public static function saveConfiguration($config)
+    {
+        // Preserve legacy machine state carried by a not-yet-migrated
+        // config by moving it into the foundation before it is stripped.
+        $legacyFoundation = RuntimeConfigFoundation::fromLegacyConfig($config);
+
+        // The runtime-config foundation and capability test results are
+        // machine state, not settings (#684/#694): they are no longer stored
+        // inside the configuration. Unset every legacy placement here, so a
+        // loaded old config does not carry them along stale on every save.
+        unset($config['document-root']);
+        unset($config['paths-used-in-htaccess']);
+        unset($config['environment-when-config-was-saved']);
+        unset($config['base-htaccess-on-these-capability-tests']);
+
+        if (count($legacyFoundation) > 0) {
+            $existingFoundation = RuntimeConfigFoundation::getFoundation();
+            $foundation = ($existingFoundation === false) ? [] : $existingFoundation;
+            $changed = false;
+            foreach ($legacyFoundation as $key => $value) {
+                if (!array_key_exists($key, $foundation)) {
+                    $foundation[$key] = $value;
+                    $changed = true;
+                }
+            }
+            if ($changed && !RuntimeConfigFoundation::saveFoundation($foundation)) {
+                return false;
+            }
+        }
+
+        // Persist to the database (#283). The legacy config file is
+        // no longer written: the migration copies it into the database
+        // once (see ConfigToDatabaseMigrator), and a later migration
+        // removes the dormant file.
+        $success = self::saveConfigToDatabase($config);
+        if ($success) {
+            State::setState('configured', true);
+            // No alter-html mirrors to update anymore (#668): the front-end
+            // reads the grouped config from the site option directly.
+        }
+
+        return $success;
+    }
+
+    /**
+     * Legacy name for saveConfiguration(): the configuration no longer
+     * lives in a file (#684).
+     *
+     * @deprecated Use saveConfiguration()
      */
     public static function saveConfigurationFile($config)
     {
-        $config['paths-used-in-htaccess'] = [
-            'wod-url-path' => Paths::getWodUrlPath(),
-        ];
-
-        if (Paths::createConfigDirIfMissing()) {
-            $success = FileHelper::saveJSONOptions(Paths::getConfigFileName(), $config);
-            if ($success) {
-                State::setState('configured', true);
-                self::updateAutoloadedOptions($config);
-            }
-
-            return $success;
-        }
-        return false;
+        return self::saveConfiguration($config);
     }
 
     public static function getCacheControlHeader($config) {
@@ -563,268 +606,117 @@ class Config
 
     }
 
-    public static function generateWodOptionsFromConfigObj($config)
+    /**
+     * Legacy entry point for WodOptions::generate().
+     *
+     * @deprecated Use WodOptions::generate()
+     */
+    public static function generateWodOptionsFromConfigObj($config, $capabilityTests = null)
     {
-
-        // WebP convert options
-        // --------------------
-        $wc = [
-            'converters' => []
-        ];
-
-        // Add active converters
-        foreach ($config['converters'] as $converter) {
-            if (isset($converter['deactivated']) && ($converter['deactivated'])) {
-                continue;
-            }
-            $wc['converters'][] = $converter;
-        }
-
-        // Clean the converter options from junk
-        foreach ($wc['converters'] as &$c) {
-
-            // In cwebp converter options (here in webp express), we have a checkbox "set size"
-            // - there is no such option in webp-convert - so remove.
-            if ($c['converter'] == 'cwebp') {
-                if (isset($c['options']['set-size']) && $c['options']['set-size']) {
-                    unset($c['options']['set-size']);
-                } else {
-                    unset($c['options']['set-size']);
-                    unset($c['options']['size-in-percentage']);
-                }
-            }
-
-            if ($c['converter'] == 'ewww') {
-                $c['options']['check-key-status-before-converting'] = false;
-            }
-
-            // 'id', 'working' and 'error' attributes are used internally in webp-express,
-            // no need to have it in the wod configuration file.
-            unset ($c['id']);
-            unset($c['working']);
-            unset($c['error']);
-
-            if (isset($c['options']['quality']) && ($c['options']['quality'] == 'inherit')) {
-                unset ($c['options']['quality']);
-            }
-            /*
-            if (!isset($c['options'])) {
-                $c = $c['converter'];
-            }*/
-        }
-
-        // Create jpeg options
-        // https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#png-og-jpeg-specific-options
-
-        $auto = (isset($config['quality-auto']) && $config['quality-auto']);
-        $wc['jpeg'] = [
-            'encoding' => $config['jpeg-encoding'],
-            'quality' => ($auto ? 'auto' : $config['quality-specific']),
-        ];
-        if ($auto) {
-            $wc['jpeg']['default-quality'] = $config['quality-specific'];
-            $wc['jpeg']['max-quality'] = $config['max-quality'];
-        }
-        if ($config['jpeg-encoding'] != 'lossy') {
-            if ($config['jpeg-enable-near-lossless']) {
-                $wc['jpeg']['near-lossless'] = $config['jpeg-near-lossless'];
-            } else {
-                $wc['jpeg']['near-lossless'] = 100;
-            }
-        }
-
-        // Create png options
-        // ---
-        $wc['png'] = [
-            'encoding' => $config['png-encoding'],
-            'quality' => $config['png-quality'],
-        ];
-        if ($config['png-encoding'] != 'lossy') {
-            if ($config['png-enable-near-lossless']) {
-                $wc['png']['near-lossless'] = $config['png-near-lossless'];
-            } else {
-                $wc['png']['near-lossless'] = 100;
-            }
-        }
-        if ($config['png-encoding'] != 'lossless') {
-            // Only relevant for pngs, and only for "lossy" (and thus also "auto")
-            $wc['png']['alpha-quality'] = $config['alpha-quality'];
-        }
-
-        // Other convert options
-        $wc['metadata'] = $config['metadata'];
-        $wc['log-call-arguments'] = true; // $config['log-call-arguments'];
-
-        // Serve options
-        // -------------
-        $serve = [
-            'serve-image' => [
-                'headers' => [
-                    'cache-control' => false,
-                    'content-length' => true,
-                    'content-type' => true,
-                    'expires' => false,
-                    'last-modified' => true,
-                    //'vary-accept' => false        // This must be different for webp-on-demand and webp-realizer
-                ]
-            ]
-        ];
-        if ($config['cache-control'] != 'no-header') {
-            $serve['serve-image']['cache-control-header'] = self::getCacheControlHeader($config);
-            $serve['serve-image']['headers']['cache-control'] = true;
-            $serve['serve-image']['headers']['expires'] = true;
-        }
-        $serve['fail'] = $config['fail'];
-
-
-        // WOD options
-        // -------------
-        $wod = [
-            'enable-logging' => $config['enable-logging'],
-            'enable-redirection-to-converter' => $config['enable-redirection-to-converter'],
-            'enable-redirection-to-webp-realizer' => $config['enable-redirection-to-webp-realizer'],
-            'base-htaccess-on-these-capability-tests' => $config['base-htaccess-on-these-capability-tests'],
-            'destination-extension' => $config['destination-extension'],
-            'destination-folder' => $config['destination-folder'],
-            'forward-query-string' => $config['forward-query-string'],
-            //'method-for-passing-source' => $config['method-for-passing-source'],
-            'image-roots' => Paths::getImageRootsDef(),
-            'success-response' => $config['success-response'],
-        ];
-
-
-        // Put it all together
-        // -------------
-
-        //$options = array_merge($wc, $serve, $wod);
-
-        // I'd like to put the webp-convert options in its own key,
-        // but it requires some work. Postponing it to another day that I can uncomment the two next lines (and remove the one above)
-        //$wc = array_merge($wc, $serve);
-        //$options = array_merge($wod, ['webp-convert' => $wc]);
-
-        //$options = array_merge($wod, array_merge($serve, ['conversion' => $wc]));
-
-        $options = [
-            'wod' => $wod,
-            'webp-convert' => array_merge($serve, ['convert' => $wc])
-        ];
-
-
-        return $options;
+        return WodOptions::generate($config, $capabilityTests);
     }
-
-    public static function saveWodOptionsFile($options)
-    {
-        if (Paths::createConfigDirIfMissing()) {
-            return FileHelper::saveJSONOptions(Paths::getWodOptionsFileName(), $options);
-        }
-        return false;
-    }
-
 
     /**
-     *  Save both configuration files, but do not update htaccess
-     *  Returns success (boolean)
+     * Legacy entry point for WodOptions::save().
+     *
+     * @deprecated Use WodOptions::save()
+     */
+    public static function saveWodOptionsFile($options)
+    {
+        return WodOptions::save($options);
+    }
+
+    /**
+     * Legacy entry point for WodOptions::isNeeded().
+     *
+     * @deprecated Use WodOptions::isNeeded()
+     */
+    public static function isWodOptionsFileNeeded($config, $serverSoftware = null, $capabilityTests = null)
+    {
+        return WodOptions::isNeeded($config, $serverSoftware, $capabilityTests);
+    }
+
+    /**
+     * Legacy entry point for WodOptions::saveIfNeeded().
+     *
+     * @deprecated Use WodOptions::saveIfNeeded()
+     */
+    public static function saveWodOptionsFileIfNeeded($config, $capabilityTests = null)
+    {
+        return WodOptions::saveIfNeeded($config, $capabilityTests);
+    }
+
+    /**
+     * Legacy entry point for RuntimeConfigGenerator::saveConfigurationAndWodOptionsFailIfNoCapabilityTests().
+     *
+     * @deprecated Use RuntimeConfigGenerator::saveConfigurationAndWodOptionsFailIfNoCapabilityTests()
+     */
+    public static function saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config)
+    {
+        return RuntimeConfigGenerator::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config);
+    }
+
+    /**
+     * Legacy entry point for RuntimeConfigGenerator::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded().
+     *
+     * @deprecated Use RuntimeConfigGenerator::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded()
+     */
+    public static function saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config)
+    {
+        return RuntimeConfigGenerator::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config);
+    }
+
+    /**
+     * Legacy generic name. Keeps the historic no-htaccess contract by
+     * delegating to the fail-if-missing variant.
+     *
+     * @deprecated Use RuntimeConfigGenerator::saveConfigurationAndWodOptionsFailIfNoCapabilityTests()
+     *             or RuntimeConfigGenerator::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded()
+     */
+    public static function saveConfigurationAndWodOptions($config)
+    {
+        return RuntimeConfigGenerator::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config);
+    }
+
+    /**
+     * Legacy name for saveConfigurationAndWodOptions().
+     *
+     * @deprecated Use RuntimeConfigGenerator::saveConfigurationAndWodOptionsFailIfNoCapabilityTests()
+     *             or RuntimeConfigGenerator::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded()
      */
     public static function saveConfigurationFileAndWodOptions($config)
     {
-        if (!isset($config['base-htaccess-on-these-capability-tests'])) {
-            self::runAndStoreCapabilityTests($config);
-        }
-        if (!(self::saveConfigurationFile($config))) {
-            return false;
-        }
-        $options = self::generateWodOptionsFromConfigObj($config);
-        return (self::saveWodOptionsFile($options));
+        return RuntimeConfigGenerator::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config);
     }
 
     /**
-     * Regenerate config and .htaccess files
+     * Legacy entry point for RuntimeConfigGenerator::regenerateConfigAndHtaccessFiles().
      *
-     * It will only happen if configuration file exists. So the method is meant for updating - ie upon migration.
-     * It updates:
-     * - config files (both) - and ensures that capability tests have been run
-     * - autoloaded options (such as alter html options)
-     * - .htaccess files (all)
+     * @deprecated Use RuntimeConfigGenerator::regenerateConfigAndHtaccessFiles()
      */
-    public static function regenerateConfigAndHtaccessFiles() {
-        self::regenerateConfig(true);
+    public static function regenerateConfigAndHtaccessFiles()
+    {
+        return RuntimeConfigGenerator::regenerateConfigAndHtaccessFiles();
     }
 
     /**
-     * Regenerate config and .htaccess files
+     * Legacy entry point for RuntimeConfigGenerator::regenerateConfig().
      *
-     * It will only happen if configuration file exists. So the method is meant for updating - ie upon migration.
-     * It updates:
-     * - config files (both) - and ensures that capability tests have been run
-     * - autoloaded options (such as alter html options)
-     * - .htaccess files - but only if needed due to configuration changes
+     * @deprecated Use RuntimeConfigGenerator::regenerateConfig()
      */
-    public static function regenerateConfig($forceRuleUpdating = false) {
-        if (!self::isConfigFileThere()) {
-            return;
-        }
-        $config = self::loadConfig();
-        $config = self::fix($config, false);    // fix. We do not need examining if quality detection is working
-        if ($config === false) {
-            return;
-        }
-        self::saveConfigurationAndHTAccess($config, $forceRuleUpdating);
+    public static function regenerateConfig($forceRuleUpdating = false)
+    {
+        return RuntimeConfigGenerator::regenerateConfig($forceRuleUpdating);
     }
 
     /**
+     * Legacy entry point for RuntimeConfigGenerator::saveConfigurationAndHTAccess().
      *
-     *  $rewriteRulesNeedsUpdate:
+     * @deprecated Use RuntimeConfigGenerator::saveConfigurationAndHTAccess()
      */
     public static function saveConfigurationAndHTAccess($config, $forceRuleUpdating = false)
     {
-        // Important to do this check before saving config, because the method
-        // compares against existing config.
-
-        if ($forceRuleUpdating) {
-            $rewriteRulesNeedsUpdate = true;
-        } else {
-            $rewriteRulesNeedsUpdate = HTAccessRules::doesRewriteRulesNeedUpdate($config);
-        }
-
-        if (!isset($config['base-htaccess-on-these-capability-tests']) || $rewriteRulesNeedsUpdate) {
-            self::runAndStoreCapabilityTests($config);
-        }
-
-        if (self::saveConfigurationFile($config)) {
-            $options = self::generateWodOptionsFromConfigObj($config);
-            if (self::saveWodOptionsFile($options)) {
-                if ($rewriteRulesNeedsUpdate) {
-                    $rulesResult = HTAccess::saveRules($config, false);
-                    return [
-                        'saved-both-config' => true,
-                        'saved-main-config' => true,
-                        'rules-needed-update' => true,
-                        'htaccess-result' => $rulesResult
-                    ];
-                }
-                else {
-                    $rulesResult = HTAccess::saveRules($config, false);
-                    return [
-                        'saved-both-config' => true,
-                        'saved-main-config' => true,
-                        'rules-needed-update' => false,
-                        'htaccess-result' => $rulesResult
-                    ];
-                }
-            } else {
-                return [
-                    'saved-both-config' => false,
-                    'saved-main-config' => true,
-                ];
-            }
-        } else {
-            return [
-                'saved-both-config' => false,
-                'saved-main-config' => false,
-            ];
-        }
+        return RuntimeConfigGenerator::saveConfigurationAndHTAccess($config, $forceRuleUpdating);
     }
 
     public static function getConverterByName($config, $converterName)

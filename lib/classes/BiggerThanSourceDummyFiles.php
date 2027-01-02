@@ -51,9 +51,11 @@ APACHE
 
             // We can assume that $rootPath is resolvable using realpath (it ought to exist and be within open_basedir for WP to function)
             // We can also assume that $source is resolvable (it ought to exist and within open_basedir)
-            // So: Resolve both! and test if the resolved source begins with the resolved rootPath.
-            if (strpos($sourceResolved, realpath($rootPath)) !== false) {
-                $relPath = substr($sourceResolved, strlen(realpath($rootPath)) + 1);
+            // So: Resolve both! and test if the resolved source begins with the resolved rootPath,
+            // at a path-separator boundary (#557 - a bare strpos() also matched sibling dirs).
+            $rootPathResolved = realpath($rootPath);
+            if (PathHelper::isPathBelowResolvedDir($sourceResolved, $rootPathResolved)) {
+                $relPath = substr($sourceResolved, strlen($rootPathResolved) + 1);
                 $relPath = ConvertHelperIndependent::appendOrSetExtension($relPath, $destinationFolder, $destinationExt, false);
 
                 return $basedir . '/' . $imageRoot->id . '/' . $relPath;

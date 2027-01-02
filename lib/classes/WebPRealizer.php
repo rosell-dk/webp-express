@@ -20,6 +20,25 @@ use \WebPExpress\WodConfigLoader;
 
 class WebPRealizer extends WodConfigLoader
 {
+    /**
+     * The roots a realizer destination may reside beneath: the uploads folder
+     * (mingled) and the cache root. Anchored here rather than at the document
+     * root, which is not a reliable anchor on all hosts (#656).
+     *
+     * @return  array  Array of absolute root paths (the uploads root is
+     *                 omitted if it cannot be resolved)
+     */
+    private static function getDestinationRoots() {
+        $roots = [];
+        try {
+            $roots[] = self::getImageRootsDef()->byId('uploads')->getAbsPath();
+        } catch (\Exception $e) {
+            // no uploads root (unusual, but then there is nothing to add)
+        }
+        $roots[] = self::$webExpressContentDirAbs . '/webp-images';
+        return $roots;
+    }
+
     private static function getDestinationDocRoot() {
         $docRoot = self::$docRoot;
 
@@ -34,18 +53,18 @@ class WebPRealizer extends WodConfigLoader
             $xdestRel = SanityCheck::noControlChars($_GET['xdestination-rel']);
             $destRel = SanityCheck::pathWithoutDirectoryTraversal(substr($xdestRel, 1));
             $destination = SanityCheck::absPath($docRoot . '/' . $destRel);
-            return SanityCheck::absPathIsInDocRoot($destination);
+            return SanityCheck::filePathWithinOneOfTheseRoots($destination, self::getDestinationRoots());
         }
 
         // Check querystring (full path)
         // - But only on Nginx (our Apache .htaccess rules never passes absolute url)
         if (self::isNginxHandlingImages()) {
             if (isset($_GET['destination'])) {
-                return SanityCheck::absPathIsInDocRoot($_GET['destination']);
+                return SanityCheck::filePathWithinOneOfTheseRoots($_GET['destination'], self::getDestinationRoots());
             }
             if (isset($_GET['xdestination'])) {
                 $xdest = SanityCheck::noControlChars($_GET['xdestination']);
-                return SanityCheck::absPathIsInDocRoot(substr($xdest, 1));
+                return SanityCheck::filePathWithinOneOfTheseRoots(substr($xdest, 1), self::getDestinationRoots());
             }
         }
 
@@ -64,7 +83,7 @@ class WebPRealizer extends WodConfigLoader
             }
         }
         $destination = SanityCheck::absPath($docRoot . $destRel);
-        return SanityCheck::absPathIsInDocRoot($destination);
+        return SanityCheck::filePathWithinOneOfTheseRoots($destination, self::getDestinationRoots());
     }
 
     private static function getDestinationNoDocRoot() {
@@ -247,7 +266,8 @@ class WebPRealizer extends WodConfigLoader
             $destination,
             $serveOptions,
             $logDir,
-            'Conversion triggered with the conversion script (wod/webp-realizer.php)'
+            'Conversion triggered with the conversion script (wod/webp-realizer.php)',
+            ConvertHelperIndependent::buildAllowedRoots(self::getImageRootsDef(), self::$webExpressContentDirAbs)
         );
 
         BiggerThanSourceDummyFiles::updateStatus(
@@ -259,17 +279,30 @@ class WebPRealizer extends WodConfigLoader
             $wodOptions['destination-extension']
         );
 
-        self::fixConfigIfEwwwDiscoveredNonFunctionalApiKeys();
+        self::flagEwwwFailureIfNeeded();
+        self::flagConversionFailureIfNeeded($source, $destination);
     }
 
     public static function processRequest() {
         try {
             self::processRequestNoTryCatch();
         } catch (SanityException $e) {
+            if (strpos($e->getMessage(), 'allowed roots') !== false) {
+                error_log(
+                    'WebP Express: the requested webp was rejected by the roots-based sanity check. If the platform ' .
+                    'configuration has changed since WebP Express was configured, the recovery is to re-save ' .
+                    'the WebP Express settings and regenerate the .htaccess rules ' .
+                    '(the daily platform-change check does this automatically when it can run).'
+                );
+            }
+            // See the note in WebPOnDemand::processRequest() (#659)
+            self::plantRecoveryFlag();
             self::exitWithError('Sanity check failed for ' . self::$checking . ': '. $e->getMessage());
         } catch (ValidateException $e) {
+            self::plantRecoveryFlag();
             self::exitWithError('Validation failed for ' . self::$checking . ': '. $e->getMessage());
         } catch (\Exception $e) {
+            self::plantRecoveryFlag();
             self::exitWithError('Error occured while calculating ' . self::$checking . ': '. $e->getMessage());
         }
     }

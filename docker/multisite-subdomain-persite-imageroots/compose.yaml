@@ -1,0 +1,118 @@
+name: webp-express-multisite-subdomain-persite-imageroots
+
+services:
+
+  db:
+    image: mariadb:11.4
+
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+
+    volumes:
+      - db_data:/var/lib/mysql
+
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  wordpress:
+    build:
+      context: ../multisite-shared
+      dockerfile: Dockerfile
+    image: webp-express-wordpress:php8.3-apache
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    ports:
+      - "8096:80"
+
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DEBUG: "1"
+      # The scenario's URL is http://localhost:<port> - the host-mapped port
+      # is part of the site URL, so browsing works directly and the site never
+      # redirects to an unresolvable hostname. (The cli service gets the same
+      # block: the generated wp-config evals WORDPRESS_CONFIG_EXTRA at runtime
+      # rather than baking it in, so the CLI context must have it too.)
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_ALLOW_MULTISITE', true);
+        define('MULTISITE', true);
+        define('SUBDOMAIN_INSTALL', true);
+        define('DOMAIN_CURRENT_SITE', 'localhost:8096');
+        define('PATH_CURRENT_SITE', '/');
+        define('SITE_ID_CURRENT_SITE', 1);
+        define('BLOG_ID_CURRENT_SITE', 1);
+        define('WP_DEBUG_LOG', true);
+      WEBP_EXPRESS_SELF_TEST_HOST: 127.0.0.1:80
+
+    volumes:
+      # Persistent WordPress installation
+      - wordpress_data:/var/www/html
+
+      # The plugin repository (two levels up), mounted where WordPress expects it
+      - type: bind
+        source: ../..
+        target: /var/www/html/wp-content/plugins/webp-express
+
+  # On-demand WP-CLI, sharing the WordPress installation and the plugin checkout.
+  # Behind a profile, so `docker compose up -d` does not start it.
+  cli:
+    build:
+      context: ../cli
+      dockerfile: Dockerfile
+    image: webp-express-cli:php8.3
+    profiles: ["cli"]
+    # Match the uid of www-data in the WordPress image (33), not the cli
+    # image's own www-data (82), so files created by WP-CLI stay writable
+    # by the web server.
+    user: "33:33"
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+      # The same multisite constants as the wordpress service (the generated
+      # wp-config evals this at runtime - see the note above).
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_ALLOW_MULTISITE', true);
+        define('MULTISITE', true);
+        define('SUBDOMAIN_INSTALL', true);
+        define('DOMAIN_CURRENT_SITE', 'localhost:8096');
+        define('PATH_CURRENT_SITE', '/');
+        define('SITE_ID_CURRENT_SITE', 1);
+        define('BLOG_ID_CURRENT_SITE', 1);
+        define('WP_DEBUG_LOG', true);
+      # The cli container is not a web server: the plugin's capability
+      # self-tests must run against the wordpress service, not 127.0.0.1.
+      WEBP_EXPRESS_SELF_TEST_HOST: wordpress:80
+      # scenario parameters, read by setup.sh / configure.php / verify.php
+      MS_TYPE: subdomain
+      MS_ACTIVATE: persite
+      MS_STRUCTURE: imageroots
+      MS_PORT: 8096
+
+    volumes:
+      - wordpress_data:/var/www/html
+      - type: bind
+        source: ../..
+        target: /var/www/html/wp-content/plugins/webp-express
+
+volumes:
+  db_data:
+  wordpress_data:

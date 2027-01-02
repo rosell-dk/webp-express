@@ -5,6 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) exit; // Exit if accessed directly
 use \WebPExpress\HTAccessCapabilityTestRunner;
 use \WebPExpress\Config;
 use \WebPExpress\ConvertersHelper;
+use \WebPExpress\RuntimeConfigFoundation;
 use \WebPExpress\DismissableMessages;
 use \WebPExpress\FileHelper;
 use \WebPExpress\HTAccess;
@@ -27,7 +28,10 @@ if (!(State::getState('configured', false))) {
 
 }
 
-$storedCapTests = $config['base-htaccess-on-these-capability-tests'];
+$storedCapTests = RuntimeConfigFoundation::getCapabilityTests($config);
+if ($storedCapTests === false) {
+    $storedCapTests = [];
+}
 
 /*
 if (HTAccessCapabilityTestRunner::modRewriteWorking()) {
@@ -197,14 +201,20 @@ if (!Paths::createContentDirIfMissing()) {
     }
 }
 
-if (Config::isConfigFileThere()) {
+if (Config::hasStoredConfig()) {
     if (!Config::isConfigFileThereAndOk()) {
+        // Neither the database option nor the legacy file yielded a
+        // readable configuration (#283). Point at whichever store
+        // actually has something.
         $json = FileHelper::loadFile(Paths::getConfigFileName());
         if ($json === false) {
             Messenger::printMessage(
                 'warning',
-                'Warning: The configuration file is not ok! (cant be read).<br>' .
-                    'file: "' . esc_html(Paths::getConfigFileName()) . '"'
+                file_exists(Paths::getConfigFileName())
+                    ? 'Warning: The configuration file is not ok! (cant be read).<br>' .
+                        'file: "' . esc_html(Paths::getConfigFileName()) . '"'
+                    : 'Warning: The stored configuration could not be read from the database<br>' .
+                        'option: "webp-express-config"'
             );
         } else {
             Messenger::printMessage(
@@ -325,6 +335,7 @@ if (Config::isConfigFileThere()) {
 
             $pathsGoingToBeUsedInHtaccess = [
                 'wod-url-path' => Paths::getWodUrlPath(),
+                'image-roots' => Paths::getImageRootsDef(),
             ];
 
             $config2 = Config::loadConfig();
@@ -340,11 +351,23 @@ if (Config::isConfigFileThere()) {
                 'needs updating! (click <i>Save settings</i> to do so)<br><br>' .
                 'The following have changed:<br>';
 
-            foreach ($config2['paths-used-in-htaccess'] as $prop => $value) {
-                if (isset($pathsGoingToBeUsedInHtaccess[$prop])) {
-                    if ($value != $pathsGoingToBeUsedInHtaccess[$prop]) {
-                        $warningMsg .= '- ' . $prop . '(was: ' . $value . '- but is now: ' . $pathsGoingToBeUsedInHtaccess[$prop] . ')<br>';
-                    }
+            // Tolerant reader (#665): inside the environment snapshot
+            // group since the config-to-database migration, at the top level in older configs.
+            $storedPathsUsed = ($config2 === false)
+                ? false
+                : Config::getStoredPathsUsedInHtaccess($config2);
+            $changedProps = ($config2 === false)
+                ? []
+                : HTAccessRules::getChangedPathsUsedInHtaccess($config2, $pathsGoingToBeUsedInHtaccess);
+            foreach ((is_array($storedPathsUsed) ? $storedPathsUsed : []) as $prop => $value) {
+                if (!in_array($prop, $changedProps, true)) {
+                    continue;
+                }
+                if (is_array($value) || is_array($pathsGoingToBeUsedInHtaccess[$prop])) {
+                    // array props (such as the image-roots definition) are not printable
+                    $warningMsg .= '- ' . $prop . ' (the paths used in the rules have changed)<br>';
+                } else {
+                    $warningMsg .= '- ' . $prop . '(was: ' . $value . '- but is now: ' . $pathsGoingToBeUsedInHtaccess[$prop] . ')<br>';
                 }
             }
 

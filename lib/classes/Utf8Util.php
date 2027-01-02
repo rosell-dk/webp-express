@@ -18,7 +18,7 @@ namespace WebPExpress;
  * - utf8Encode(): a byte-for-byte drop-in replacement for utf8_encode().
  *
  * Neither method requires mbstring or iconv, which are not guaranteed to be
- * available on all hosts. Both are PHP 5.6-compatible (todo 001).
+ * available on all hosts. Both are PHP 5.6-compatible (#672).
  *
  * @see https://github.com/rosell-dk/webp-express/issues/642
  */
@@ -51,6 +51,47 @@ class Utf8Util
     public static function isValidUtf8($string)
     {
         return (preg_match('//u', $string) === 1);
+    }
+
+    /**
+     * Convert a string in an unknown encoding to valid UTF-8.
+     *
+     * Already valid UTF-8 is returned untouched (important: converting it
+     * again would double-encode it). Otherwise the best available guess is
+     * used: mbstring's detected encoding, then Windows-1252 (the usual
+     * filesystem encoding on Windows), then ISO-8859-1 via utf8Encode().
+     *
+     * This is the conversion the bulk listing has always applied to
+     * filenames before putting them in JSON. It lives here so the listing
+     * and the bulk job share it.
+     *
+     * @param  string  $string
+     * @return string  Valid UTF-8.
+     */
+    public static function toValidUtf8($string)
+    {
+        if (self::isValidUtf8($string)) {
+            return $string;
+        }
+
+        if (function_exists('mb_convert_encoding')) {
+            $encoding = mb_detect_encoding($string, mb_detect_order(), true);
+            if ($encoding) {
+                return mb_convert_encoding($string, 'UTF-8', $encoding);
+            }
+            return mb_convert_encoding($string, 'UTF-8', 'Windows-1252');
+        }
+
+        if (function_exists('iconv')) {
+            // iconv fails on bytes undefined in CP1252 (eg 0x81);
+            // fall back to the ISO-8859-1 mapping in that case.
+            $converted = @iconv('CP1252', 'UTF-8', $string);
+            if ($converted !== false) {
+                return $converted;
+            }
+        }
+
+        return self::utf8Encode($string);
     }
 
     /**

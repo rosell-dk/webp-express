@@ -1,63 +1,24 @@
-# Open issues and future work
+# Old todo index (pre-#669)
 
-One file per issue. **This index is the priority list** — reorder the table, not
-the file names. Keep closed issues as the record of why a decision was made.
+Internal work is now tracked in the [GitHub issue queue](https://github.com/rosell-dk/webp-express/issues)
+(labels `P0`/`P1`/`P2`). This file only maps the old `docs/todos/` numbers
+(001-014, removed under #669) to their replacement issues, so references in
+older comments, commits and release notes stay resolvable. The full text of
+each ported todo is preserved in its issue body.
 
-This folder is for internal engineering decisions. The external GitHub issue
-queue (bug reports, feature requests, support questions) is tracked separately in
-[`docs/triage/`](../triage/README.md); link a GitHub issue from a todo when the
-work needs a decision record.
-
-## Conventions
-
-- **Priority**
-  - `P0` — user-facing correctness or compatibility; fix before the next release.
-  - `P1` — release hygiene, metadata, documentation accuracy.
-  - `P2` — developer experience, tooling, future structure.
-- **Status** — `investigating` → `open` → `in progress` → `decided` / `done`.
-  An issue may close as "no code change" with the decision written down.
-- **Type** — `code`, `tooling`, `docs`, `investigate` (may be combined).
-- Add a file, then a row here. When priorities change, reorder this table.
-
-## Priority list
-
-| # | Priority | Issue | Status | Type |
-| --- | --- | --- | --- | --- |
-| [001](001-php-56-compatibility.md) | P0 | PHP 5.6 compatibility | in progress | code, tooling |
-| [002](002-release-artifact.md) | P1 | Release artifact and packaging | open | tooling, docs |
-| [003](003-assets-svn-location.md) | P1 | `assets/` location in SVN | investigating | investigate |
-| [004](004-version-single-source.md) | P1 | Single version source | open | tooling, docs |
-| [005](005-license-metadata.md) | P1 | License metadata mismatch | open | docs |
-| [006](006-publishing-docs.md) | P1 | Publishing document accuracy | open | docs |
-| [007](007-composer-lock-ci.md) | P2 | `composer.lock` and reproducible builds | open | tooling |
-| [008](008-opencode-config.md) | P2 | `opencode.jsonc` setup | open | config, docs |
-| [009](009-test-workflow-windows.md) | P2 | Test workflow on Windows | open | investigate, docs |
-| [010](010-test-vs-tests-naming.md) | P2 | `test/` vs `tests/` naming | decided | docs |
-| [011](011-own-simple-html-dom.md) | P2 | Own the `simple_html_dom` dependency (#531, #630) | open | code, investigate |
-
-## Template
-
-```md
-# NNN — Title
-
-**Priority:** P?
-**Status:** open
-**Type:** code | tooling | docs | investigate
-**Opened:** YYYY-MM-DD
-
-## Problem
-
-What is wrong, and how it shows up.
-
-## Direction
-
-The intended fix or investigation, and any decision already made.
-
-## Tasks
-
-- [ ] Concrete step.
-
-## Notes
-
-Constraints, links, and things not to do.
-```
+| Old todo | Title | Now |
+| --- | --- | --- |
+| 001 | PHP 5.6 compatibility | [#672](https://github.com/rosell-dk/webp-express/issues/672) (P0; completed parts are history in the issue) |
+| 002 | Release artifact and packaging | [#673](https://github.com/rosell-dk/webp-express/issues/673) (P1) |
+| 003 | `assets/` location in SVN | Resolved: SVN root `assets/` verified live and `docs/publishing-windows.md` already routes there; no issue |
+| 004 | Single version source | [#674](https://github.com/rosell-dk/webp-express/issues/674) (P1) |
+| 005 | License metadata mismatch | [#675](https://github.com/rosell-dk/webp-express/issues/675) (P1) |
+| 006 | Publishing document accuracy | [#676](https://github.com/rosell-dk/webp-express/issues/676) (P1) |
+| 007 | `composer.lock` and reproducible builds | [#677](https://github.com/rosell-dk/webp-express/issues/677) (P2) |
+| 008 | `opencode.jsonc` setup | Resolved by removal: no such file in the repo; no issue |
+| 009 | Test workflow on Windows | [#678](https://github.com/rosell-dk/webp-express/issues/678) (P2; setup already documented in `AGENTS.md`, clean-checkout verification remains) |
+| 010 | `test/` vs `tests/` naming | Decided: do not rename (documentation-only, in `AGENTS.md`); no issue. Keep `test/` in the artifact verification list (#673) |
+| 011 | Own the `simple_html_dom` dependency | [#636](https://github.com/rosell-dk/webp-express/issues/636) (pre-existing; tracks #531, #630) |
+| 012 | Bulk Convert job engine | [#679](https://github.com/rosell-dk/webp-express/issues/679) (P0; decision and completed tasks preserved in the issue, remaining tasks listed there) |
+| 013 | Config file debt | Done in [#665](https://github.com/rosell-dk/webp-express/issues/665) (migration 21) |
+| 014 | Store main configuration in database | [#283](https://github.com/rosell-dk/webp-express/issues/283) (pre-existing; 0.26.0 done, migration 23 in 0.27.0 remains) |

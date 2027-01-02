@@ -161,12 +161,14 @@ class WCFMApi
       $config = Config::loadConfigAndFix();
       $defaults = [
           'auto-limit' => (isset($config['quality-auto']) && $config['quality-auto']),
+          'auto-limit-headroom' => ($config['jpeg-auto-limit-headroom'] ? $config['jpeg-auto-limit-headroom'] : 0),
           'alpha-quality' => $config['alpha-quality'],
           'quality' => $config['max-quality'],
           'encoding' => $config['jpeg-encoding'],
           'near-lossless' => ($config['jpeg-enable-near-lossless'] ? $config['jpeg-near-lossless'] : 100),
           'metadata' => $config['metadata'],
           'stack-converters' => ConvertersHelper::getActiveConverterIds($config),
+          'allow-lossy-fallback' => true
 
           // 'method' (I could copy from cwebp...)
           // 'sharp-yuv' (n/a)
@@ -350,8 +352,20 @@ class WCFMApi
           // Get log, if exists. Ignore errors.
           $log = '';
           try {
-            $logFile = ConvertHelperIndependent::getLogFilename($absPath, Paths::getLogDirAbs());
-            if (@file_exists($logFile)) {
+            $logFile = ConvertHelperIndependent::getLogFilename(
+                $absPath,
+                Paths::getLogDirAbs(),
+                ConvertHelperIndependent::buildAllowedRoots($imageRoots, Paths::getWebPExpressContentDirAbs())
+            );
+            if (($logFile === false) || !@file_exists($logFile)) {
+                // Fall back to the pre-unification doc-root location (#657),
+                // where logs written before the unification still live.
+                $legacyLogFile = ConvertHelperIndependent::getLegacyLogFilename($absPath, Paths::getLogDirAbs());
+                if (($legacyLogFile !== false) && @file_exists($legacyLogFile)) {
+                    $logFile = $legacyLogFile;
+                }
+            }
+            if (($logFile !== false) && @file_exists($logFile)) {
                 $logContent = file_get_contents($logFile);
                 if ($log !== false) {
                     $log = $logContent;
@@ -479,7 +493,7 @@ class WCFMApi
 
         $listOptions['filter']['only-unconverted'] = false;
         $listOptions['flattenList'] = false;
-        $listOptions['max-depth'] = 0;
+        $listOptions['filter']['max-depth'] = 0;
 
         //throw new \Exception('Invalid rootId' . print_r($listOptions));
 

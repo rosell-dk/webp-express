@@ -51,14 +51,77 @@ And when switching back, do:
 composer install --no-dev --optimize-autoloader
 ```
 
+## Docker test environments
+
+`docker/` contains ready-made WordPress environments, named after the aspect
+each one focuses on: `apache` (Apache + PHP 8.3, the plugin bind-mounted),
+`release-test` (Apache, for testing the plugin as a zip), `nginx` (nginx +
+PHP-FPM, the nginx rewrite rules), `litespeed` (LiteSpeed Web Server +
+LiteSpeed PHP, its `.htaccess` handling) and the eight `multisite-*` scenario
+environments from the #612 analysis. They need only Docker Desktop, and the
+bind-mounted ones mount this repository as the plugin, so edits are live.
+
+```powershell
+cd docker\apache
+Copy-Item .env.example .env    # first time only
+docker compose up -d
+```
+
+Open http://localhost:8080 (release-test is on 8081, nginx on 8082, litespeed
+on 8083, the multisite scenarios on 8090-8097). Each environment also has an
+on-demand WP-CLI service, useful for testing the CLI:
+
+```powershell
+docker compose run --rm cli wp webp-express convert --help
+```
+
+See [../docker/README.md](../docker/README.md) for details, ports and reset
+commands.
+
+The CLI itself can be integration-tested against the Apache dev environment
+(it must be running, with WordPress installed):
+
+```powershell
+php tests/integration/cli-test.php
+```
+
+That runs `tests/integration/cli-test.php`, which exercises the real
+`wp webp-express` commands (command registration, help, option parsing, the
+error path for invalid values, a conversion in a throwaway uploads folder and
+`flushwebp`). The flush deletes the dev installation's generated webp files;
+they are regenerated on demand.
+
+## Getting the master branch of webp-convert (ie part of testing a webp-convert before webp-convert release)
+
+```
+composer require "rosell-dk/webp-convert:dev-master as 2.10.1" -W
+composer update --no-dev
+git checkout composer.json
+```
+
+The last line reverts the changed composer.json immediately, in order not to accidently commit a require that is only intended for testing
+
 ## Running unit tests
 1. Switch to dev (see previous section)
 2. ```composer test```
 
+### JavaScript unit tests
+
+The Bulk Convert response handling lives in
+`lib/options/js/bulk-convert-response.js`, a plain browser script that is also
+`require()`-able from Node. Its tests use Node's built-in test runner, so there
+is nothing to install and no build step (Node 18+):
+
+```powershell
+composer test-js
+# or directly:
+node --test "tests/js/*.test.js"
+```
+
 ## PHP 5.6 compatibility checks
 
 The runtime tree (plugin root, `lib/`, `wod/`, `wod2/`, `web-service/` and the
-committed `vendor/`) must parse and run on PHP 5.6 (todo 001). Three layers
+committed `vendor/`) must parse and run on PHP 5.6 (#672). Three layers
 (`composer ci` runs the first two plus `composer validate`):
 
 1. `composer test` includes `tests/unit/Php56CompatibilityTest.php`, a
@@ -77,84 +140,59 @@ docker run --rm -v "${PWD}:/app" -w /app php:5.6-cli sh -c 'find webp-express.ph
 
 
 ## Copying WCFM
-I created the following script for building WCFM, copying it to webp-express, etc
+
+The File Manager front end lives in the separate
+[webp-convert-filemanager](https://github.com/rosell-dk/webp-convert-filemanager)
+repository and is embedded from `lib/wcfm/`. `scripts/copy-wcfm.ps1` copies a
+Vite build into the plugin and updates the hashed references in
+`lib/classes/WCFMPage.php`.
+
+Prerequisites: a built file manager (`pnpm build`; Vite writes to `dist/`) and
+PowerShell. By default the script looks for a sibling checkout at
+`..\webp-convert-filemanager\dist`.
+
+```powershell
+# Dry run: show what would be copied, removed and updated
+.\scripts\copy-wcfm.ps1
+
+# Copy the current build and update WCFMPage.php
+.\scripts\copy-wcfm.ps1 -Apply
+
+# Build first (pnpm build), then copy
+.\scripts\copy-wcfm.ps1 -Build -Apply
+
+# Use another checkout or output folder
+.\scripts\copy-wcfm.ps1 -BuildPath C:\code\webp-convert-filemanager\dist -Apply
 ```
-#!/bin/bash
 
-WCFM_PATH=/home/rosell/github/webp-convert-filemanager
-WE_PATH=/home/rosell/github/webp-express
-WE_PATH_WCFM=$WE_PATH/lib/wcfm
-WCFMPage_PATH=/home/rosell/github/webp-express/lib/classes/WCFMPage.php
-WC_PATH=/home/rosell/github/webp-convert
+What the script does:
 
-copyassets() {
-  # remove assets in WebP Express
-  rm -f $WE_PATH_WCFM/index*.css
-  rm -f $WE_PATH_WCFM/index*.js
-  rm -f $WE_PATH_WCFM/vendor*.js
+- copies `index*.js`, `index*.css` and, when present, `vendor*.js` from
+  `<BuildPath>\assets` into `lib/wcfm/`;
+- removes stale hashed bundles, but keeps the hand-written `wcfm-options.js`;
+- rewrites the `index*.js` / `index*.css` references in `WCFMPage.php`;
+- aborts when the build folder is missing, when there is not exactly one index
+  JS/CSS, or when a bundle imports a chunk that would not be copied.
 
-  # copy assets from WCFM
-  cp $WCFM_PATH/dist/assets/index*.css $WE_PATH_WCFM/
-  cp $WCFM_PATH/dist/assets/index*.js $WE_PATH_WCFM/
-  cp $WCFM_PATH/dist/assets/vendor*.js $WE_PATH_WCFM/
+`dist/index.html` and the favicon are not copied: WebP Express enqueues the
+bundles directly from `WCFMPage.php`. Review and commit the result together:
 
-
-  #CSS_FILE = $(ls /home/rosell/github/webp-express/lib/wcfm | grep 'index.*css' | tr '\n' ' ' | sed 's/\s//')
-  CSS_FILE=$(ls $WE_PATH_WCFM | grep 'index.*css' | tr '\n' ' ' | sed 's/\s//')
-  JS_FILE=$(ls $WE_PATH_WCFM | grep 'index.*js' | tr '\n' ' ' | sed 's/\s//')
-
-
-  if [ ! $CSS_FILE ]; then
-    echo "No CSS file! - aborting"
-    exit
-  fi
-  if [ ! $JS_FILE ]; then
-    echo "No JS file! - aborting"
-    exit
-  fi
-
-  echo "CSS file: $CSS_FILE"
-  echo "JS file: $JS_FILE"
-
-  # Update WCFMPage.PHP references
-  sed -i "s/index\..*\.css/$CSS_FILE/g" $WCFMPage_PATH
-  sed -i "s/index\..*\.js/$JS_FILE/g" $WCFMPage_PATH
-}
-
-if [ ! $1 ]; then
-  echo "Missing argument. Must be buildfm, copyfm, build-copyfm or rsync-wc"
-  exit
-fi
-
-buildwcfm() {
-  npm run build --prefix $WCFM_PATH
-}
-
-if [ $1 = "copyfm" ]; then
-  echo "copyfm"
-  copyassets
-fi
-
-if [ $1 = "buildfm" ]; then
-  echo "buildfm"
-  buildwcfm
-fi
-
-if [ $1 = "build-copyfm" ]; then
-  echo "build-copyfm"
-  buildwcfm
-  copyassets
-fi
-
-rsyncwc() {
-  rsync -avh --size-only --exclude '.git' --exclude '.github' --exclude='composer.lock' --exclude='scripts' --exclude='vendor/rosell-dk/webp-convert/.git' --exclude='vendor/rosell-dk/webp-convert/.git' --exclude='.gitignore' "$WC_PATH/src/" "$WE_PATH/vendor/rosell-dk/webp-convert/src"  --delete
-}
-
-if [ $1 = "rsync-wc" ]; then
-  echo "rsync-wc"
-  rsyncwc
-fi
+```powershell
+git status --short -- lib/wcfm lib/classes/WCFMPage.php
+git diff -- lib/classes/WCFMPage.php
 ```
+
+### Legacy: syncing webp-convert source into vendor
+
+The old Linux helper also had a `rsync-wc` mode for mirroring a webp-convert
+checkout into `vendor/`. That is unrelated to WCFM and still Linux-only:
+
+```bash
+rsync -avh --size-only --exclude '.git' --exclude '.github' --exclude='composer.lock' --exclude='scripts' --exclude='vendor/rosell-dk/webp-convert/.git' --exclude='.gitignore' "$WC_PATH/src/" "$WE_PATH/vendor/rosell-dk/webp-convert/src" --delete
+```
+
+Restore the committed vendor folder afterwards (`git checkout -- vendor/`) if it
+was only used for testing.
 
 # Instruction for installing development version, for non-developers :)
 

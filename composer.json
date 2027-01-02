@@ -5,12 +5,13 @@
     "license": "MIT",
     "autoload-dev": {
         "psr-4": {
-            "WebPExpress\\": "lib/classes/"
+            "WebPExpress\\": "lib/classes/",
+            "WebPExpress\\Migrations\\": "lib/migrate/"
         }
     },
     "require": {
         "composer/installers": "^2.4",
-        "rosell-dk/webp-convert": "^2.9.8",
+        "rosell-dk/webp-convert": "^2.10.1",
         "rosell-dk/webp-convert-cloud-service": "^2.0.0",
         "rosell-dk/dom-util-for-webp": "^0.7.3",
         "rosell-dk/htaccess-capability-tester": "^0.9.0",
@@ -29,6 +30,7 @@
             "@phpcompat"
         ],
         "test": "vendor-dev/bin/phpunit",
+        "test-js": "node --test \"tests/js/*.test.js\"",
         "phpcompat": "vendor-dev/bin/phpcs",
         "copylocalwebpconvert": "rsync -varz /home/rosell/github/webp-convert/src/ /home/rosell/github/webp-express/vendor/rosell-dk/webp-convert/src/"        
     },

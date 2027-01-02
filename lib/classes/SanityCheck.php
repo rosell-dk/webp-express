@@ -224,18 +224,30 @@ class SanityCheck
     }
 
     /**
-     * Look if filepath is within multiple dir paths.
-     * Also tries expanding symlinks
+     * Look if a path (which does not have to exist) is within multiple dir paths.
+     *
+     * Lexical and canonicalized containment work for non-existing paths and
+     * roots; symlinks are only expanded for roots that exist and are
+     * resolvable. Entries that are not usable as roots (non-strings, empty,
+     * "/") are skipped, and the check fails closed if no root matches. The
+     * roots are server-configured, never user input.
      *
      * @param  string  $input    Path to file. It may be non-existing.
-     * @param  array   $roots    Allowed root dirs. Note that they must exist in order for symlinks to be expanded.
+     * @param  array   $roots    Allowed root dirs. They do not have to exist.
      */
     public static function filePathWithinOneOfTheseRoots($input, $roots, $errorMsg = 'The path is outside allowed roots.')
     {
         self::absPath($input);
 
         foreach ($roots as $root) {
-            if (self::isFilePathWithinExistingDirPath($input, $root)) {
+            if (!is_string($root)) {
+                continue;
+            }
+            $root = rtrim($root, '/');
+            if ($root === '') {
+                continue;    // "/" must never act as a root
+            }
+            if (PathHelper::isFilePathWithinDirPath($input, $root)) {
                 return $input;
             }
         }

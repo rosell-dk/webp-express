@@ -503,7 +503,7 @@ class SelfTestHelper
         $log[] = '- Destination structure: ' . $config['destination-structure'];
         //$log[] = 'Image types: ' . ;
         //$log[] = '';
-        $log[] = '(To view all configuration, take a look at the config file, which is stored in *' . Paths::getConfigFileName() . '*)';
+        $log[] = '(The main configuration is stored in the *webp-express-config* database option; the wod options file is stored in *' . Paths::getWodOptionsFileName() . '*)';
         //$log[] = '- Config file: (config.json)';
         //$log[] = "'''\n" . json_encode($config, JSON_UNESCAPED_SLASHES | JSON_NUMERIC_CHECK | JSON_PRETTY_PRINT) . "\n'''\n";
         return $log;
@@ -574,7 +574,10 @@ class SelfTestHelper
 
     public static function capabilityTests($config)
     {
-        $capTests = $config['base-htaccess-on-these-capability-tests'];
+        $capTests = RuntimeConfigFoundation::getCapabilityTests($config);
+        if ($capTests === false) {
+            $capTests = [];
+        }
         $log = [];
         $log[] = '#### Live tests of .htaccess capabilities / system configuration:';
         $log[] = 'Unless noted otherwise, the tests are run in *wp-content/webp-express/htaccess-capability-tester*. ';

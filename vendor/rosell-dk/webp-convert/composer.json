@@ -17,6 +17,7 @@
     "test-with-coverage": "phpunit --coverage-text --configuration 'phpunit-with-coverage.xml.dist'",
     "test-41-with-coverage": "phpunit --coverage-text --configuration 'phpunit-41.xml.dist'",
     "test-no-cov": "phpunit --no-coverage tests",
+    "test-docker": "docker compose run --rm --build test",
     "cs-fix-all": [
       "php-cs-fixer fix src"
     ],
@@ -25,7 +26,7 @@
     "phpcs": "phpcs --standard=phpcs-ruleset.xml",
     "phpcs-all": "phpcs --standard=phpcs-ruleset.xml src",
     "phpcbf": "phpcbf --standard=PSR2",
-    "phpstan": "vendor/bin/phpstan analyse src --level=4",
+    "phpstan": "vendor/bin/phpstan analyse src --level=4 --memory-limit=1G",
     "phpstan-global-old": "~/.composer/vendor/bin/phpstan analyse src --level=4",
     "phpstan-global": "~/.config/composer/vendor/bin/phpstan analyse src --level=4"
   },
@@ -48,13 +49,8 @@
   "authors": [
     {
       "name": "Bjørn Rosell",
-      "homepage": "https://www.bitwise-it.dk/contact",
+      "homepage": "https://ko-fi.com/rosell",
       "role": "Project Author"
-    },
-    {
-      "name": "Martin Folkers",
-      "homepage": "https://twobrain.io",
-      "role": "Collaborator"
     }
   ],
   "require": {
@@ -65,7 +61,7 @@
   },
   "suggest": {
       "ext-gd": "to use GD extension for converting. Note: Gd must be compiled with webp support",
-      "ext-imagick": "to use Imagick extension for converting. Note: Gd must be compiled with webp support",
+      "ext-imagick": "to use Imagick extension for converting. Note: imagick must be compiled with webp support",
       "ext-vips": "to use Vips extension for converting."
   },
   "require-dev": {

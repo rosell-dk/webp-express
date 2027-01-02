@@ -18,20 +18,29 @@
                 ]);
                 ?>
             </select>
-            <?php echo helpIcon(
-                '<p>The WebP format supports two types of encoding: lossy and lossless. ' .
-                'With WebP you can have both transparency AND lossy encoding, so "lossy" encoding is not out of the question, just ' .
-                'because the converted file is a PNG.</p>' .
-                '<p>There is no "lossy" option in the combobox, because converting all PNGs to lossy would probably be a bad idea. ' .
-                'However, in many cases you get better compression with lossy. So this is what the "auto" option is for. ' .
-                'With "Auto", WebP Express will try converting to both encodings ' .
-                'and select one that resulted in the smallest file.</p>' .
-                '<p>Note that Gd and Ewww neither supports "Lossless" or "Auto". ' .
-                'Gd can only produce lossy, and will simply do that. ' .
-                'Ewww can not be configured to use a certain encoding, but automatically chooses lossless encoding for PNGs and lossy for JPEGs.' .
-                '</p>' .
-                '<p>You can read more about the option <a target="_blank" href="https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#auto-selecting-between-losslesslossy-encoding">here</a></p>'
-            );?>
+            <?php
+                $gdLosslessHelp = '';
+                if (in_array('gd', \WebPExpress\ConvertersHelper::getWorkingAndActiveConverterIds($config))) {
+                    $gdLosslessHelp = '<p>PS: Gd ' .
+                        (\WebPExpress\ConvertersHelper::gdSupportsLossless() ? 'supports' : 'does not support') .
+                        ' lossless encoding on your system.</p>';
+                }
+                echo helpIcon(
+                    '<p>The WebP format supports two types of encoding: lossy and lossless. ' .
+                    'With WebP you can have both transparency AND lossy encoding, so "lossy" encoding is not out of the question, just ' .
+                    'because the converted file is a PNG.</p>' .
+                    '<p>There is no "lossy" option in the combobox, because converting all PNGs to lossy would probably be a bad idea. ' .
+                    'However, in many cases you get better compression with lossy. So this is what the "auto" option is for. ' .
+                    'With "Auto", WebP Express will try converting to both encodings ' .
+                    'and select one that resulted in the smallest file.</p>' .
+                    '<p>Note that Gd only supports "Lossless" and "Auto" on PHP 8.1+ when the GD build has lossless WebP support. ' .
+                    'On older systems, Gd falls back to lossy. ' .
+                    'Ewww can not be configured to use a certain encoding, but automatically chooses lossless encoding for PNGs and lossy for JPEGs.' .
+                    '</p>' .
+                    $gdLosslessHelp .
+                    '<p>You can read more about the option <a target="_blank" href="https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#auto-selecting-between-losslesslossy-encoding">here</a></p>'
+                );
+            ?>
         </div>
         <div id="png_quality_lossy_div" class="toggler effect-visibility">
             <label>

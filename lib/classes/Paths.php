@@ -178,19 +178,29 @@ class Paths
         return false;
     }
 
+    /**
+     * Build image-root definitions for the selected root ids (#696).
+     *
+     * Schema: "abs-path" is always stored; "rel-path" is added per root when
+     * that root can be expressed relative to the document root without
+     * traversal. The rel-path decision is per root, not all-or-nothing for the
+     * whole set. Readers resolve rel-path against the current document root
+     * when available and fall back to abs-path otherwise.
+     */
     public static function getImageRootsDefForSelectedIds($ids) {
-        $canUseDocRootForRelPaths = self::canUseDocRootForRelPaths();
-
         $mapping = [];
         foreach ($ids as $rootId) {
+            $absPath = self::getAbsDirById($rootId);
             $obj = [
                 'id' => $rootId,
+                ImageRoot::ABS_PATH_KEY => $absPath,
             ];
-            $absPath = self::getAbsDirById($rootId);
-            if ($canUseDocRootForRelPaths) {
-                $obj['rel-path'] = PathHelper::getRelPathFromDocRootToDirNoDirectoryTraversalAllowed($absPath);
-            } else {
-                $obj['abs-path'] = $absPath;
+            if (PathHelper::isDocRootAvailable()) {
+                try {
+                    $obj[ImageRoot::REL_PATH_KEY] = PathHelper::getRelPathFromDocRootToDirNoDirectoryTraversalAllowed($absPath);
+                } catch (\Exception $e) {
+                    // Not beneath the document root (or not resolvable): keep abs-path only for this root.
+                }
             }
             $obj['url'] = self::getUrlById($rootId);
             $mapping[] = $obj;
@@ -387,9 +397,56 @@ class Paths
     }
 
     // ------------ Upload Dir -------------
+    /**
+     * The uploads dir of the main site, as an wp_upload_dir() array.
+     *
+     * On multisite, wp_upload_dir() returns ".../uploads/sites/<id>" for the
+     * current blog. WebP Express deliberately anchors the uploads image root
+     * at the MAIN site's uploads dir instead (#612): sub-site sources then
+     * live beneath the root, sites/<id> flows through the relative path, and
+     * every consumer (conversion, .htaccess rules, stored defs) agrees on
+     * the cache path. The result is cached - switch_to_blog() on every call
+     * would be too expensive on multisite front-ends (getAbsDirById('uploads')
+     * is called per image by AlterHtmlHelper).
+     */
+    private static $mainUploadsDir = null;
+
+    private static function getMainSiteId()
+    {
+        // get_main_site_id() exists since WP 4.9; the plugin supports WP 4.0+ (README.txt).
+        if (function_exists('get_main_site_id')) {
+            return get_main_site_id();
+        }
+        global $current_site;
+        if (isset($current_site) && isset($current_site->blog_id)) {
+            return $current_site->blog_id;
+        }
+        return 1;
+    }
+
+    private static function getMainUploadsDir()
+    {
+        if (self::$mainUploadsDir === null) {
+            $uploadDir = wp_upload_dir(null, false);
+            if (is_multisite()) {
+                $mainSiteId = self::getMainSiteId();
+                if (function_exists('switch_to_blog')
+                    && function_exists('restore_current_blog')
+                    && function_exists('get_current_blog_id')
+                    && (get_current_blog_id() != $mainSiteId)) {
+                    switch_to_blog($mainSiteId);
+                    $uploadDir = wp_upload_dir(null, false);
+                    restore_current_blog();
+                }
+            }
+            self::$mainUploadsDir = $uploadDir;
+        }
+        return self::$mainUploadsDir;
+    }
+
     public static function getUploadDirAbs()
     {
-        $upload_dir = wp_upload_dir(null, false);
+        $upload_dir = self::getMainUploadsDir();
         return self::getAbsDir($upload_dir['basedir']);
     }
     public static function getUploadDirRel()
@@ -435,7 +492,16 @@ class Paths
      */
     public static function getConfigHash()
     {
-        $hash = \WebPExpress\Option::getOption('webp-express-config-hash', false);
+        // Always the site option (#670, like the main config in #283): the
+        // hash names the shared wod-options file and is embedded in the
+        // generated rules, so it must not diverge per blog on per-site
+        // multisite activation.
+        $hash = get_site_option('webp-express-config-hash', false);
+        if (!$hash) {
+            // Adopt the current blog's legacy per-blog hash, so existing
+            // wod files and rules keep matching after the switch.
+            $hash = \WebPExpress\Option::getOption('webp-express-config-hash', false);
+        }
         if (!$hash) {
             // Generate a cryptographically secure random hash
             if (function_exists('random_bytes')) {
@@ -445,7 +511,9 @@ class Paths
                 // Fallback for older PHP versions
                 $hash = md5(uniqid(mt_rand(), true) . microtime(true));
             }
-            \WebPExpress\Option::updateOption('webp-express-config-hash', $hash, true);
+        }
+        if (get_site_option('webp-express-config-hash', false) !== $hash) {
+            update_site_option('webp-express-config-hash', $hash);
         }
         return $hash;
     }
@@ -698,13 +766,13 @@ APACHE
                     'abs-path' => $destPath  . '/doc-root/' . $relPathFromDocRootToSourceImageRoot
                 ];
             } else {
-                $extraPath = '';
-                if (is_multisite() && (get_current_blog_id() != 1)) {
-                    $extraPath = '/sites/' . get_current_blog_id();   // #510
-                }
+                // No sites/<id> append here (#612): on multisite the uploads
+                // root is the MAIN uploads dir (getUploadDirAbs()/getUploadUrl()),
+                // so the caller's rel-path already contains sites/<id> for
+                // sub-site images. Appending it here as well would double it.
                 return [
-                    'url' => $destUrl . '/' . $rootId . $extraPath,
-                    'abs-path' => $destPath  . '/' . $rootId . $extraPath
+                    'url' => $destUrl . '/' . $rootId,
+                    'abs-path' => $destPath  . '/' . $rootId
                 ];
             }
         }
@@ -713,8 +781,13 @@ APACHE
     public static function getRootAndRelPathForDestination($destinationPath, $imageRoots) {
         foreach ($imageRoots->getArray() as $i => $imageRoot) {
             $rootPath = $imageRoot->getAbsPath();
-            if (strpos($destinationPath, realpath($rootPath)) !== false) {
-                $relPath = substr($destinationPath, strlen(realpath($rootPath)) + 1);
+            // Boundary-aware prefix test (#557): a bare strpos() also matched
+            // sibling dirs sharing the root's prefix. The helper compares in
+            // forward-slash form, so a destination path built with WP-style
+            // forward slashes still matches a backslash realpath() on Windows.
+            $rootPathResolved = realpath($rootPath);
+            if (PathHelper::isPathBelowResolvedDir($destinationPath, $rootPathResolved)) {
+                $relPath = substr($destinationPath, strlen($rootPathResolved) + 1);
                 return [$imageRoot->id, $relPath];
             }
         }
@@ -841,7 +914,7 @@ APACHE
 
     public static function getUploadUrl()
     {
-        $uploadDir = wp_upload_dir(null, false);
+        $uploadDir = self::getMainUploadsDir();
         return untrailingslashit($uploadDir['baseurl']);
     }
 

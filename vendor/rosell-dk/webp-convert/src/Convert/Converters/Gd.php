@@ -3,9 +3,11 @@
 namespace WebPConvert\Convert\Converters;
 
 use WebPConvert\Convert\Converters\AbstractConverter;
+use WebPConvert\Convert\Converters\ConverterTraits\EncodingAutoTrait;
 use WebPConvert\Convert\Exceptions\ConversionFailed\ConverterNotOperational\SystemRequirementsNotMetException;
 use WebPConvert\Convert\Exceptions\ConversionFailed\InvalidInputException;
 use WebPConvert\Convert\Exceptions\ConversionFailedException;
+use WebPConvert\Convert\Helpers\ItxtWarning;
 
 /**
  * Convert images to webp using gd extension.
@@ -16,9 +18,20 @@ use WebPConvert\Convert\Exceptions\ConversionFailedException;
  */
 class Gd extends AbstractConverter
 {
+    use EncodingAutoTrait;
+
+    /**
+     * The maximum width and height (in pixels) supported by the WebP format.
+     *
+     * The dimensions are stored in 14 bits in the webp bitstreams, which sets this
+     * limit. libwebp refuses to encode images that exceeds it - no converter can
+     * convert such an image to webp without resizing it.
+     */
+    const WEBP_MAX_DIMENSION = 16383;
+
     public function supportsLossless()
     {
-        return false;
+        return function_exists('imagewebp') && defined('IMG_WEBP_LOSSLESS');
     }
 
     protected function getUnsupportedDefaultOptions()
@@ -26,7 +39,6 @@ class Gd extends AbstractConverter
         return [
             'alpha-quality',
             'auto-filter',
-            'encoding',
             'low-memory',
             'metadata',
             'method',
@@ -39,6 +51,10 @@ class Gd extends AbstractConverter
 
     private $errorMessageWhileCreating = '';
     private $errorNumberWhileCreating;
+
+    // Separate state for the load step, so that a warning captured while loading
+    // is not misattributed to the encoding step (#343)
+    private $errorMessageWhileLoading = '';
 
     /**
      * Check (general) operationality of Gd converter.
@@ -194,6 +210,17 @@ class Gd extends AbstractConverter
         }
     }
 
+    public function errorHandlerWhileLoading($errno, $errstr, $errfile, $errline)
+    {
+        // PS: More than one warning may be emitted during a load (an empty jpeg ie
+        // produces two), so we append rather than overwrite
+        if ($this->errorMessageWhileLoading != '') {
+            $this->errorMessageWhileLoading .= "\n";
+        }
+        $this->errorMessageWhileLoading .= $errstr . ' in ' . $errfile . ', line ' . $errline .
+            ', PHP ' . PHP_VERSION . ' (' . PHP_OS . ')';
+    }
+
     /**
      * Create Gd image resource from source
      *
@@ -205,27 +232,60 @@ class Gd extends AbstractConverter
     {
         $mimeType = $this->getMimeTypeOfSource();
 
-        switch ($mimeType) {
-            case 'image/png':
-                $image = imagecreatefrompng($this->source);
-                if ($image === false) {
-                    throw new ConversionFailedException(
-                        'Gd failed when trying to load/create image (imagecreatefrompng() failed)'
-                    );
-                }
-                return $image;
+        // The imagecreatefrom* functions emit warnings when the file cannot be read or decoded
+        // (the exact wording varies between GD/libjpeg builds). We install a temporary error
+        // handler in order to catch these.
+        // It serves two purposes:
+        // - It provides the reason for a failed load, which we include in the exception message
+        // - It prevents the warnings from escaping unhandled. Beware that some frameworks
+        //   (ie Magento) turns PHP warnings into exceptions, which would result in a raw and
+        //   puzzling error message (#343)
+        set_error_handler(array($this, 'errorHandlerWhileLoading'));
 
-            case 'image/jpeg':
-                $image = imagecreatefromjpeg($this->source);
-                if ($image === false) {
-                    throw new ConversionFailedException(
-                        'Gd failed when trying to load/create image (imagecreatefromjpeg() failed)'
-                    );
-                }
-                return $image;
+        try {
+            switch ($mimeType) {
+                case 'image/png':
+                    $image = imagecreatefrompng($this->source);
+                    $loadFunctionName = 'imagecreatefrompng()';
+                    break;
+
+                case 'image/jpeg':
+                    $image = imagecreatefromjpeg($this->source);
+                    $loadFunctionName = 'imagecreatefromjpeg()';
+                    break;
+
+                default:
+                    throw new InvalidInputException('Unsupported mime type');
+            }
+        } finally {
+            restore_error_handler();
         }
 
-        throw new InvalidInputException('Unsupported mime type');
+        if ($image === false) {
+            $gdReportedSuffix = '';
+            if ($this->errorMessageWhileLoading != '') {
+                $gdReportedSuffix = ' Gd reported: "' . $this->errorMessageWhileLoading . '"';
+            }
+            throw new ConversionFailedException(
+                'Gd failed when trying to load/create image (' . $loadFunctionName . ' failed)',
+                'Gd failed when trying to load/create image (' . $loadFunctionName . ' failed). ' .
+                'The source file could not be loaded as an image - it is probably empty, corrupt ' .
+                'or not an image after all.' . $gdReportedSuffix
+            );
+        }
+
+        if ($this->errorMessageWhileLoading != '') {
+            // The load was successful, but a warning was produced along the way.
+            // We do not discard the warning, but tell about it.
+            $this->logLn('A warning was produced while loading the image: ' . $this->errorMessageWhileLoading);
+
+            // The iTXt warning is however known to be harmless, so we tell that too (#344).
+            if (ItxtWarning::isHarmless($this->errorMessageWhileLoading)) {
+                $this->logLn(ItxtWarning::getHarmlessExplanation());
+            }
+        }
+
+        return $image;
     }
 
     /**
@@ -315,6 +375,82 @@ class Gd extends AbstractConverter
     }
 
     /**
+     * Get error messages (short and detailed) for an image exceeding the WebP dimensions.
+     *
+     * Used both when diagnosing a failed imagewebp() call and when rejecting an image
+     * before calling imagewebp(). The latter is needed on PHP/GD builds where a failed
+     * encoding raises an uncatchable E_ERROR (#369).
+     *
+     * @param int $width
+     * @param int $height
+     * @return array Array with two items: short message and detailed message
+     */
+    private function getErrorMessagesForOversizedImage($width, $height)
+    {
+        $limit = self::WEBP_MAX_DIMENSION . ' x ' . self::WEBP_MAX_DIMENSION . ' pixels';
+        return [
+            'The image dimensions exceed what the WebP format supports ' .
+            '(' . $limit . '). The image cannot be converted to webp without being resized.',
+
+            'The image is ' . $width . ' x ' . $height . ' pixels, which exceeds ' .
+            'the maximum dimensions supported by the WebP format (' . $limit . '). The image cannot ' .
+            'be converted to webp without being resized.'
+        ];
+    }
+
+    /**
+     * Get error messages (short and detailed) for a failed encoding.
+     *
+     * A failed encoding is most often caused by the image exceeding the maximum dimensions
+     * supported by the WebP format (libwebp refuses to encode such images, and Gd then
+     * reports "gd-webp encoding failed"). The image is already loaded here, so it is cheap
+     * to check if that is the case - and we tell the user either way. When the dimensions
+     * do not explain the failure, we do not know the cause, so we hint at possible causes
+     * and ask the user kindly to report the problem (#342).
+     *
+     * @param string $gdReported The error message captured during the call ('', if none)
+     * @param resource|\GdImage $image
+     * @return array Array with two items: short message and detailed message
+     */
+    private function getErrorMessagesForFailedEncoding($gdReported, $image)
+    {
+        $gdReportedSuffix = '';
+        $inclusionHint = ' (or, even better, the complete conversion log)';
+        if ($gdReported != '') {
+            $gdReportedSuffix = ' Gd reported: "' . $gdReported . '"';
+            $inclusionHint = ', especially the error message that Gd reported below';
+        }
+
+        $limit = self::WEBP_MAX_DIMENSION . ' x ' . self::WEBP_MAX_DIMENSION . ' pixels';
+        $width = imagesx($image);
+        $height = imagesy($image);
+
+        if (($width > self::WEBP_MAX_DIMENSION) || ($height > self::WEBP_MAX_DIMENSION)) {
+            // The dimensions explain the failure
+            list($shortMsg, $detailedMsg) = $this->getErrorMessagesForOversizedImage($width, $height);
+            return [
+                'imagewebp() failed: ' . $shortMsg,
+                'imagewebp() failed: ' . $detailedMsg . $gdReportedSuffix
+            ];
+        } else {
+            // The dimensions do not explain the failure. We do not know the exact cause,
+            // so we hint at possible causes and ask the user to report the problem (#342)
+            return [
+                'imagewebp() failed: The image dimensions do not exceed what the WebP format ' .
+                'supports (' . $limit . '), so that is not the cause of the failure.',
+
+                'imagewebp() failed: The image is ' . $width . ' x ' . $height . ' pixels, which is ' .
+                'within the maximum dimensions supported by the WebP format (' . $limit . '), so the ' .
+                'image dimensions are not the cause of the failure. It must have another cause - for ' .
+                'example that memory ran out during encoding, or that the Gd installation is broken. ' .
+                'We would very much like to hear about these problems, so that we can improve the ' .
+                'diagnosis. Please create an issue at https://github.com/rosell-dk/webp-convert/issues ' .
+                'and include this message' . $inclusionHint . '.' . $gdReportedSuffix
+            ];
+        }
+    }
+
+    /**
      *
      * @param  resource|\GdImage  $image
      * @return void
@@ -334,18 +470,40 @@ class Gd extends AbstractConverter
      */
     protected function tryConverting($image)
     {
+        $options = $this->getOptions();
+        $useLossless = ($options['encoding'] == 'lossless');
+        if ($useLossless && !$this->supportsLossless()) {
+            $msg = 'Gd cannot encode lossless WebP on this system (IMG_WEBP_LOSSLESS is not available). ' .
+                'Lossless WebP encoding requires PHP 8.1+ and a GD build with libwebp lossless support.';
+            if (!empty($options['allow-lossy-fallback'])) {
+                $this->logLn(
+                    'Warning: ' . $msg . ' Falling back to lossy encoding. ' .
+                    'If you would rather have it fail, set allow-lossy-fallback to false'
+                );
+                $useLossless = false;
+            } else {
+                throw new ConversionFailedException(
+                    $msg . '. If you would prefer falling back to lossy instead, ' .
+                    'set the allow-lossy-fallback to true'
+                );
+            }
+        }
+
+        $addedZeroPadding = false;
+        set_error_handler(array($this, "errorHandlerWhileCreatingWebP"));
+
+        if ($useLossless) {
+            $q = constant('IMG_WEBP_LOSSLESS');  // Will always go through, as supportsLossless passed above
+        } else {
+            // This line may trigger log, so we need to do it BEFORE ob_start() !
+            $q = $this->getCalculatedQuality();
+        }
 
         // Danger zone!
         //    Using output buffering to generate image.
         //    In this zone, Do NOT do anything that might produce unwanted output
         //    Do NOT call $this->logLn
         // --------------------------------- (start of danger zone)
-
-        $addedZeroPadding = false;
-        set_error_handler(array($this, "errorHandlerWhileCreatingWebP"));
-
-        // This line may trigger log, so we need to do it BEFORE ob_start() !
-        $q = $this->getCalculatedQuality();
 
         ob_start();
 
@@ -371,13 +529,14 @@ class Gd extends AbstractConverter
             throw $error;
         }
         if (!$success) {
-            $this->destroyAndRemove($image);
             ob_end_clean();
             restore_error_handler();
-            throw new ConversionFailedException(
-                'Failed creating image. Call to imagewebp() failed.',
-                $this->errorMessageWhileCreating
+            list($shortMsg, $detailedMsg) = $this->getErrorMessagesForFailedEncoding(
+                $this->errorMessageWhileCreating,
+                $image
             );
+            $this->destroyAndRemove($image);
+            throw new ConversionFailedException($shortMsg, $detailedMsg);
         }
 
 
@@ -391,10 +550,16 @@ class Gd extends AbstractConverter
         restore_error_handler();
 
         if ($output == '') {
-            $this->destroyAndRemove($image);
-            throw new ConversionFailedException(
-                'Gd failed: imagewebp() returned empty string'
+            // The encoding failed - no webp data was produced.
+            // On newer PHP versions, imagewebp() returns true even when the encoding fails,
+            // so we diagnose the failure from the error message captured during the call
+            // (and the image dimensions) instead of just reporting the empty output. (#342)
+            list($shortMsg, $detailedMsg) = $this->getErrorMessagesForFailedEncoding(
+                $this->errorMessageWhileCreating,
+                $image
             );
+            $this->destroyAndRemove($image);
+            throw new ConversionFailedException($shortMsg, $detailedMsg);
         }
 
         // --------------------------------- (end of danger zone).
@@ -480,6 +645,16 @@ class Gd extends AbstractConverter
         // Create image resource
         $image = $this->createImageResource();
 
+        // Reject images that WebP cannot represent before calling imagewebp().
+        // On some PHP/GD builds, failed encoding raises an uncatchable E_ERROR (#369).
+        // The two imagesx()/imagesy() calls are O(1) field reads, so this is free on the happy path.
+        $width = imagesx($image);
+        $height = imagesy($image);
+        if (($width > self::WEBP_MAX_DIMENSION) || ($height > self::WEBP_MAX_DIMENSION)) {
+            list($shortMsg, $detailedMsg) = $this->getErrorMessagesForOversizedImage($width, $height);
+            throw new ConversionFailedException($shortMsg, $detailedMsg);
+        }
+
         // Try to convert color palette if it is not true color
         $isItTrueColorNow = $this->tryToMakeTrueColorIfNot($image);
         if ($isItTrueColorNow === false) {
@@ -506,7 +681,9 @@ class Gd extends AbstractConverter
         }
 
         if ($this->getMimeTypeOfSource() == 'image/png') {
-            if (function_exists('version_compare')) {
+            // On PHP 7+, "bundled (2.1.0 compatible)" is not a reliable GD library version.
+            $hasUnreliableGdVersion = (PHP_VERSION_ID >= 70000) && (strpos($versionString, 'bundled') === 0);
+            if (!$hasUnreliableGdVersion && function_exists('version_compare')) {
                 if (version_compare($versionString, "2.1.1", "<=")) {
                     $this->logLn(
                         'BEWARE: Your version of Gd looses the alpha chanel when converting to webp.' .

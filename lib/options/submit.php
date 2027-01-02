@@ -11,6 +11,7 @@ use \WebPExpress\HTAccessRules;
 use \WebPExpress\Messenger;
 use \WebPExpress\PathHelper;
 use \WebPExpress\Paths;
+use \WebPExpress\RuntimeConfigGenerator;
 
 // TODO: Move this code to a class
 
@@ -281,6 +282,15 @@ function webpexpress_getSanitizedConverters() {
             $sanitizedConverter['deactivated'] = ($unsanitizedConverter['deactivated'] === true);
         }
 
+        // "paused-until" (unix timestamp, set automatically when ewww fails
+        // repeatedly - #687). Removed by the UI when the user enables the
+        // converter again.
+        if (isset($unsanitizedConverter['paused-until']) &&
+            is_numeric($unsanitizedConverter['paused-until']) &&
+            ((int) $unsanitizedConverter['paused-until'] > 0)) {
+            $sanitizedConverter['paused-until'] = (int) $unsanitizedConverter['paused-until'];
+        }
+
         $convertersSanitized[] = $sanitizedConverter;
     }
 
@@ -414,6 +424,7 @@ $sanitized = [
         'auto_off'
     ]),
     'max-quality' => webpexpress_getSanitizedQuality('max-quality', 80),
+    'jpeg-auto-limit-headroom' => webpexpress_getSanitizedQuality('jpeg-auto-limit-headroom', 30),
     'jpeg-near-lossless' => webpexpress_getSanitizedQuality('jpeg-near-lossless', 60),
     'quality-specific' => webpexpress_getSanitizedQuality('quality-specific', 70),
     'quality-fallback' => webpexpress_getSanitizedQuality('quality-fallback', 70),
@@ -551,6 +562,7 @@ if ($sanitized['operation-mode'] != 'no-conversion') {
     if ($auto) {
         $config['max-quality'] = $sanitized['max-quality'];
         $config['quality-specific'] = $sanitized['quality-fallback'];
+        $config['jpeg-auto-limit-headroom'] = $sanitized['jpeg-auto-limit-headroom'];
     } else {
         $config['max-quality'] = 80;
         $config['quality-specific'] = $sanitized['quality-specific'];
@@ -693,47 +705,50 @@ if ($sanitized['operation-mode'] != $sanitized['change-operation-mode']) {
     }
 }
 
-// If we are going to save .htaccess, run and store capability tests first
-// (we should only store results when .htaccess is updated as well)
-if ($sanitized['force'] || HTAccessRules::doesRewriteRulesNeedUpdate($config)) {
-    Config::runAndStoreCapabilityTests($config);
-}
-
-
-$config['environment-when-config-was-saved'] = [
-    'doc-root-available' => PathHelper::isDocRootAvailable(),
-    'doc-root-resolvable' => PathHelper::isDocRootAvailableAndResolvable(),
-    'doc-root-usable-for-structuring' => Paths::canUseDocRootForRelPaths(),
-    'image-roots' => Paths::getImageRootsDef(),
-    'document-root' => null,
-];
-
-if (PathHelper::isDocRootAvailable()) {
-    $config['document-root'] = $_SERVER['DOCUMENT_ROOT'];
-}
+// PS: The runtime-config foundation (environment baseline, paths and
+// .htaccess capability results) is its own site option since #694. It is
+// stamped only by a successful full generation in
+// RuntimeConfigGenerator::saveConfigurationAndHTAccess(), when both runtime config files
+// are in their intended state.
 
 // SAVE!
 // -----
-$result = Config::saveConfigurationAndHTAccess($config, $sanitized['force']);
+$result = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config, $sanitized['force']);
+$fullGenerationSucceeded = $result->isFullSuccess();
+
+if ($result->configSaved && $result->wodOptionsSaved) {
+    if ($fullGenerationSucceeded) {
+        // A successful manual save regenerates everything, so it also
+        // heals a pending/failed post-migration regeneration (#683)
+        require_once __DIR__ . '/../migrate/MigrationRegenerator.php';
+        \WebPExpress\MigrationRegenerator::clearPendingRegeneration();
+    }
+
+    // Keep the standalone pause marker in sync with the saved config:
+    // enabling a paused converter clears it; saving other settings while
+    // paused preserves it (#687).
+    \WebPExpress\Flags::setEwwwPausedUntil(
+        Paths::getWebPExpressContentDirAbs(),
+        ConvertersHelper::getPausedUntil($config, 'ewww')
+    );
+}
 
 // Handle results
 // ---------------
 
-if (!$result['saved-both-config']) {
-    if (!$result['saved-main-config']) {
-        Messenger::addMessage(
-            'error',
-            'Failed saving configuration file.<br>' .
-                'Current file permissions are preventing WebP Express to save configuration to: "' . Paths::getConfigFileName() . '"'
-        );
-    } else {
-        Messenger::addMessage(
-            'error',
-            'Failed saving options file. Check file permissions<br>' .
-                'Tried to save to: "' . Paths::getWodOptionsFileName() . '"'
-        );
-
-    }
+if (!$result->configSaved) {
+    Messenger::addMessage(
+        'error',
+        'Failed saving configuration to the database.<br>' .
+            'The "webp-express-config" database option could not be written. ' .
+            'This is usually a database permissions problem - please contact your host.'
+    );
+} elseif (!$result->wodOptionsSaved) {
+    Messenger::addMessage(
+        'error',
+        'Failed saving options file. Check file permissions<br>' .
+            'Tried to save to: "' . Paths::getWodOptionsFileName() . '"'
+    );
 } else {
     $changeFolder = ($config['destination-folder'] != $oldConfig['destination-folder']);
     $changeExtension = ($config['destination-extension'] != $oldConfig['destination-extension']);
@@ -788,7 +803,23 @@ if (!$result['saved-both-config']) {
         }
     }
 
-    if (!$result['rules-needed-update']) {
+    if (!$result->rulesSaved) {
+        Messenger::addMessage(
+            'error',
+            'Configuration was saved, but the rewrite rules could not be updated.<br>' .
+                'Check file permissions and try saving the settings again.'
+        );
+        if ($result->rulesResult !== null) {
+            HTAccess::showSaveRulesMessages($result->rulesResult);
+        }
+    } elseif (!$result->foundationStamped) {
+        Messenger::addMessage(
+            'warning',
+            'Configuration and rewrite rules were saved, but the runtime-config foundation could not be stored in the database.<br>' .
+                'Drift detection may retry the regeneration - try saving the settings again if the problem persists.'
+        );
+        HTAccess::showSaveRulesMessages($result->rulesResult);
+    } elseif (!$result->rewriteRulesNeededUpdate) {
         Messenger::addMessage(
             'success',
             'Configuration saved. Rewrite rules did not need to be updated. ' . HTAccess::testLinks($config)
@@ -798,7 +829,7 @@ if (!$result['saved-both-config']) {
             'success',
             'Configuration was saved.'
         );
-        HTAccess::showSaveRulesMessages($result['htaccess-result']);
+        HTAccess::showSaveRulesMessages($result->rulesResult);
     }
 }
 

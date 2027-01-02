@@ -62,9 +62,20 @@ class CacheMover
     {
         if (!Paths::canUseDocRootForStructuringCacheDir()) {
             if (($oldConfig['destination-structure'] == 'doc-root') || ($newConfig['destination-structure'] == 'doc-root')) {
-                // oh, well. Seems document root is not available.
-                // so we cannot move from or to that kind of structure
-                // This could happen if document root once was available but now is unavailable
+                // The document root is not available, so the doc-root cache layout
+                // cannot be located the usual way (that requires calculating
+                // rel-paths from the document root). This happens when the
+                // document root once was available but now is not.
+                // But when moving FROM the doc-root layout to image-roots - which
+                // is what the platform-change recovery does - the old config
+                // carries the save-time image-root definitions, so the doc-root
+                // cache folders can still be located (#659).
+                if (
+                    ($oldConfig['destination-structure'] == 'doc-root') &&
+                    ($newConfig['destination-structure'] == 'image-roots')
+                ) {
+                    return self::moveFromDocRootLayout($newConfig, $oldConfig);
+                }
                 return [0, 0];
             }
         }
@@ -134,6 +145,82 @@ class CacheMover
         //error_log('move to:' . $toDir . ' ( ' . (file_exists($toDir) ? 'exists' : 'does not exist ') . ')');
 
         //self::moveRecursively($toDir, $fromDir, $srcDir, $fromExt, $toExt);
+    }
+
+    /**
+     * Move cache from the doc-root layout to the image-roots layout, in the
+     * situation where the document root is no longer usable (#659).
+     *
+     * The "from" folders cannot be located with the current document root
+     * (that is why the ordinary move() refuses). Instead, the save-time
+     * image-root definitions are used: when the doc-root structure was in
+     * use, every definition carries its rel-path from the document root (or,
+     * for legacy abs-path-only definitions, it can be derived from the
+     * save-time document root), and the doc-root cache folder of a root is
+     * [cache root]/doc-root/[that rel-path] (#696).
+     *
+     * @param  array  $newConfig   destination-structure: image-roots
+     * @param  array  $oldConfig   destination-structure: doc-root
+     *
+     * @return  array  [$numFilesMoved, $numFilesFailedMoving]
+     */
+    public static function moveFromDocRootLayout($newConfig, $oldConfig) {
+        $storedSnapshot = EnvironmentSnapshot::getStoredSnapshot($oldConfig);
+        if (
+            $storedSnapshot === false ||
+            !isset($storedSnapshot['image-roots']) ||
+            !is_array($storedSnapshot['image-roots'])
+        ) {
+            // The config predates the environment snapshot - the doc-root
+            // cache folders cannot be located. The old files are left where
+            // they are (they are simply not used anymore).
+            error_log(
+                'WebP Express: could not move the converted webp files after the destination structure change - ' .
+                'the configuration predates the environment snapshot (re-save settings to get a fresh snapshot).'
+            );
+            return [0, 0];
+        }
+        $storedDefs = $storedSnapshot['image-roots'];
+        $storedDocumentRoot = isset($storedSnapshot['document-root'])
+            ? $storedSnapshot['document-root']
+            : null;
+
+        $numFilesMovedTotal = 0;
+        $numFilesFailedMovingTotal = 0;
+        foreach ($storedDefs as $storedDef) {
+            if (!is_array($storedDef) || !isset($storedDef['id'])) {
+                continue;
+            }
+            $relPath = ImageRoot::getRelPathFromDef($storedDef, $storedDocumentRoot);
+            if ($relPath === null) {
+                // without the save-time rel-path (or a document root to derive
+                // it from), the doc-root cache folder of this root cannot be
+                // located. Skip it (its old files are left behind, unused)
+                continue;
+            }
+            $rootId = $storedDef['id'];
+
+            $isUploadsMingled = (($newConfig['destination-folder'] == 'mingled') && ($rootId == 'uploads'));
+
+            $fromDir = Paths::getCacheDirAbs() . '/doc-root/' . $relPath;
+            $fromExt = $oldConfig['destination-extension'];
+
+            $toDir = self::getDestinationFolderForImageRoot($newConfig, $rootId);
+            $toExt = $newConfig['destination-extension'];
+
+            $srcDir = Paths::getAbsDirById($rootId);
+
+            list($numFilesMoved, $numFilesFailedMoving) = self::moveRecursively($fromDir, $toDir, $srcDir, $fromExt, $toExt);
+            if (!$isUploadsMingled) {
+                FileHelper::removeEmptySubFolders($fromDir);
+            }
+
+            $numFilesMovedTotal += $numFilesMoved;
+            $numFilesFailedMovingTotal += $numFilesFailedMoving;
+
+            self::chmodFixSubDirs($toDir, !$isUploadsMingled);
+        }
+        return [$numFilesMovedTotal, $numFilesFailedMovingTotal];
     }
 
     /**

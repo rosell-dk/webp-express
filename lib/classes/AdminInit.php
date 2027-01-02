@@ -24,8 +24,11 @@ class AdminInit
 
     public static function runMigrationIfNeeded()
     {
-        // When an update requires a migration, the number should be increased
-        define('WEBPEXPRESS_MIGRATION_VERSION', '17');
+        // When an update requires a migration, the number should be increased.
+        // Note: the migration feature is also used for queuing one-time global
+        // admin messages that we want to show when a new release introduces
+        // something relevant (see lib/migrate/migrate18.php for an example).
+        define('WEBPEXPRESS_MIGRATION_VERSION', '20');
 
         if (WEBPEXPRESS_MIGRATION_VERSION != Option::getOption('webp-express-migration-version', 0)) {
             // run migration logic
@@ -34,6 +37,19 @@ class AdminInit
 
         // uncomment next line to test-run a migration
         // include WEBPEXPRESS_PLUGIN_DIR . '/lib/migrate/migrate15.php';
+    }
+
+    /**
+     * Run a post-migration regeneration requested by an earlier
+     * request (#683). Deliberately a separate, later hook than the
+     * migration itself: regeneration does HTTP loopback capability
+     * tests, which must not run inside the request that performs
+     * the upgrade.
+     */
+    public static function runPendingRegenerationIfDue()
+    {
+        require_once WEBPEXPRESS_PLUGIN_DIR . '/lib/migrate/MigrationRegenerator.php';
+        \WebPExpress\MigrationRegenerator::runPendingRegenerationIfDue();
     }
 
     public static function pageNowIs($pageId)
@@ -78,6 +94,7 @@ class AdminInit
 
             // Ajax actions
             add_action('wp_ajax_list_unconverted_files', array('\WebPExpress\BulkConvert', 'processAjaxListUnconvertedFiles'));
+            add_action('wp_ajax_webpexpress_bulk_job', array('\WebPExpress\BulkConvert', 'processAjaxJob'));
             add_action('wp_ajax_convert_file', array('\WebPExpress\Convert', 'processAjaxConvertFile'));
             add_action('wp_ajax_webpexpress_view_log', array('\WebPExpress\ConvertLog', 'processAjaxViewLog'));
             add_action('wp_ajax_webpexpress_purge_cache', array('\WebPExpress\CachePurge', 'processAjaxPurgeCache'));
@@ -120,6 +137,9 @@ class AdminInit
         //add_action("admin_init", array('\WebPExpress\AdminInit', 'runMigrationIfNeeded'));
 
         add_action("admin_init", array('\WebPExpress\AdminInit', 'runMigrationIfNeeded'));
+        // After the migration runner, so a request that just migrated
+        // is never the one that regenerates on the same tick (#683)
+        add_action("admin_init", array('\WebPExpress\AdminInit', 'runPendingRegenerationIfDue'), 20);
 
         add_action("admin_notices", array('\WebPExpress\DismissableGlobalMessages', 'printMessages'));
 

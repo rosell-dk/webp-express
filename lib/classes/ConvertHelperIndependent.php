@@ -12,6 +12,7 @@ use \WebPConvert\Exceptions\WebPConvertException;
 use \WebPConvert\Loggers\BufferLogger;
 
 use \WebPExpress\FileHelper;
+use \WebPExpress\PathHelper;
 use \WebPExpress\SanityCheck;
 use \WebPExpress\SanityException;
 
@@ -189,26 +190,18 @@ class ConvertHelperIndependent
                     // Check roots until we (hopefully) get a match.
                     // (that is: find a root which the source is inside)
                     foreach ($imageRoots->getArray() as $i => $imageRoot) {
-                        // in $obj, "rel-path" is only set when document root can be used for relative paths.
-                        // So, if it is set, we can use it (beware: we cannot neccessarily use realpath on document root,
-                        // but we do not need to - see the long comment in Paths::canUseDocRootForRelPaths())
-
+                        // The resolver owns the rel-path/abs-path preference and
+                        // fallback (see ImageRoot::resolveAbsPath(), #696).
                         $rootPath = $imageRoot->getAbsPath();
-                        /*
-                        if (isset($obj['rel-path'])) {
-                            $docRoot = rtrim($_SERVER["DOCUMENT_ROOT"], '/');
-                            $rootPath = $docRoot . '/' . $obj['rel-path'];
-                        } else {
-                            // If "rel-path" isn't set, then abs-path is, and we can use that.
-                            $rootPath = $obj['abs-path'];
-                        }*/
 
                         // $source may be resolved or not. Same goes for $rootPath.
                         // We can assume that $rootPath is resolvable using realpath (it ought to exist and be within open_basedir for WP to function)
                         // We can also assume that $source is resolvable (it ought to exist and within open_basedir)
-                        // So: Resolve both! and test if the resolved source begins with the resolved rootPath.
-                        if (strpos($sourceResolved, realpath($rootPath)) !== false) {
-                            $relPath = substr($sourceResolved, strlen(realpath($rootPath)) + 1);
+                        // So: Resolve both! and test if the resolved source begins with the resolved rootPath,
+                        // at a path-separator boundary (#557 - a bare strpos() also matched sibling dirs).
+                        $rootPathResolved = realpath($rootPath);
+                        if (PathHelper::isPathBelowResolvedDir($sourceResolved, $rootPathResolved)) {
+                            $relPath = substr($sourceResolved, strlen($rootPathResolved) + 1);
                             $relPath = self::appendOrSetExtension($relPath, $destinationFolder, $destinationExt, false);
 
                             $destination = $webExpressContentDirAbs . '/webp-images/' . $imageRoot->id . '/' . $relPath;
@@ -378,27 +371,56 @@ class ConvertHelperIndependent
     }
 
     /**
-     * Find source corresponding to destination (mingled)
+     * Find source corresponding to a mingled destination.
      * Returns false if not found. Otherwise returns path to source
      *
+     * This is a *trial* run on the destination whenever the "mingled" destination-folder
+     * option is set - it is not only called with actually mingled destinations.
+     * The option applies to the uploads folder only (see the help text for the
+     * destination-folder option): a webp for an uploads image is stored next to
+     * the original (its destination is simply the source path with ".webp" appended
+     * or replacing the extension), while webps for images in other roots are stored
+     * in the cache folder like the "separate" option.
+     *
+     * So: when the destination is actually mingled, the mapping back to the source
+     * does not involve the destination structure at all (which is why this method
+     * ignores it). When it instead is a cache-style destination - or a path that is
+     * neither - the trial fails: the source derived from it either does not exist or
+     * is not beneath an image root, and the caller (findSource) falls back to
+     * findSourceSeparate(), which knows the destination structure. A destination
+     * outside the uploads folder and the cache is therefore not treated as mingled,
+     * even if a source happens to exist next to it - only the uploads folder is
+     * mingled, per the option semantics.
+     *
+     * The checks are anchored at the uploads root, the cache root and the image
+     * roots rather than at the document root (#656). $destinationExt decides
+     * whether ".webp" was appended to the source filename or replaced it.
+     *
      * @param  string  $destination             Path to destination file (does not have to exist)
-     * @param  string  $destinationExt          Extension ('append' or 'set')
-     * @param  string  $destinationStructure    "doc-root" or "image-roots"
+     * @param  string  $destinationExt           Extension ('append' or 'set')
+     * @param  string  $webExpressContentDirAbs
+     * @param  ImageRoots  $imageRoots           An image roots object
      *
      * @return string|false   Returns path to source, if found. If not - or a path is not sane, false is returned
      */
-    private static function findSourceMingled($destination, $destinationExt, $destinationStructure)
+    private static function findSourceMingled($destination, $destinationExt, $webExpressContentDirAbs, $imageRoots)
     {
         try {
 
-            if ($destinationStructure == 'doc-root') {
-                // Check that destination path is sane and inside document root
-                // --------------------------
-                $destination = SanityCheck::absPathIsInDocRoot($destination);
-            } else {
-                // The following will fail if path contains directory traversal. TODO: Is that ok?
-                $destination = SanityCheck::absPath($destination);
+            // The destination roots: the uploads folder (the only folder the
+            // mingled option applies to) and the cache root. The uploads root
+            // must exist; the cache root may not exist yet on a fresh install.
+            // A cache-style destination is accepted here so that the trial can
+            // fail naturally on the source-existence check below - and the
+            // caller falls back to findSourceSeparate().
+            $destinationRoots = [];
+            try {
+                $destinationRoots[] = $imageRoots->byId('uploads')->getAbsPath();
+            } catch (\Exception $e) {
+                // no uploads root (unusual)
             }
+            $destinationRoots[] = $webExpressContentDirAbs . '/webp-images';
+            $destination = SanityCheck::filePathWithinOneOfTheseRoots($destination, $destinationRoots);
 
             // Calculate source and check that it is sane and exists
             // -----------------------------------------------------
@@ -424,11 +446,19 @@ class ConvertHelperIndependent
                     $source =  preg_replace('/\\.webp$/', '.PNG', $destination);
                 }
             }
-            if ($destinationStructure == 'doc-root') {
-                $source = SanityCheck::absPathExistsAndIsFileInDocRoot($source);
-            } else {
-                $source = SanityCheck::absPathExistsAndIsFile($source);
+
+            // The source derived above must exist and be beneath one of the
+            // image roots. If it does not, the destination was not actually
+            // mingled (it was cache-style, or something else entirely).
+            $sourceRoots = [];
+            foreach ($imageRoots->getArray() as $imageRoot) {
+                try {
+                    $sourceRoots[] = $imageRoot->getAbsPath();
+                } catch (\Exception $e) {
+                    // skip this root; fail closed if nothing matches
+                }
             }
+            $source = SanityCheck::absFileInOneOfTheseRoots($source, $sourceRoots);
 
 
         } catch (SanityException $e) {
@@ -456,12 +486,16 @@ class ConvertHelperIndependent
 
         try {
 
-            if ($destinationStructure == 'doc-root') {
-                // Check that destination path is sane and inside document root
-                // --------------------------
+            if ($destinationStructure == 'doc-root' && $destinationFolder != 'mingled') {
+                // The separate doc-root structure needs the document root to map a
+                // destination back to its source, so anchor there (#656).
                 $destination = SanityCheck::absPathIsInDocRoot($destination);
             } else {
-                // The following will fail if path contains directory traversal. TODO: Is that ok?
+                // With the mingled option, the destination is tried the mingled
+                // way first and then, as a fallback, by findSourceSeparate() -
+                // which applies its own document-root check below for the
+                // doc-root structure. (The absPath check will fail if the path
+                // contains directory traversal. TODO: Is that ok?)
                 $destination = SanityCheck::absPath($destination);
             }
 
@@ -470,7 +504,7 @@ class ConvertHelperIndependent
         }
 
         if ($destinationFolder == 'mingled') {
-            $result = self::findSourceMingled($destination, $destinationExt, $destinationStructure);
+            $result = self::findSourceMingled($destination, $destinationExt, $webExpressContentDirAbs, $imageRoots);
             if ($result === false) {
                 $result = self::findSourceSeparate($destination, $destinationStructure, $webExpressContentDirAbs, $imageRoots);
             }
@@ -484,42 +518,161 @@ class ConvertHelperIndependent
      *
      * @param  string  $source  Path to source file
      * @param  string  $logDir  The folder where log files are kept
+     * @param  array   $allowedRoots  (optional) Roots the paths must reside beneath - see buildAllowedRoots().
+     *                                When provided, the log is always named after the image root
+     *                                ("image-roots/<root-id>/<rel>.md") - the unified layout (#657);
+     *                                the document root is not involved. When omitted, the legacy
+     *                                doc-root anchored checks and naming are used (see
+     *                                getLegacyLogFilename()).
      *
      * @return string|false   Returns computed filename of log - or false if a path is not sane
      *
      */
-    public static function getLogFilename($source, $logDir)
+    public static function getLogFilename($source, $logDir, $allowedRoots = null)
     {
+        if (is_null($allowedRoots)) {
+            // Legacy call path without roots: doc-root anchored (pre-#656 behaviour).
+            return self::getLegacyLogFilename($source, $logDir);
+        }
+
         try {
 
-            // Check that source path is sane and inside document root
+            // Check that source path is sane and is inside a valid root
             // -------------------------------------------------------
-            $source = SanityCheck::absPathIsInDocRoot($source);
+            $source = SanityCheck::absFileInOneOfTheseRoots($source, $allowedRoots['source']);
 
-
-            // Check that log path is sane and inside document root
+            // Check that log path is sane and is inside a valid root
             // -------------------------------------------------------
-            $logDir = SanityCheck::absPathIsInDocRoot($logDir);
+            $logDir = SanityCheck::filePathWithinOneOfTheseRoots($logDir, $allowedRoots['log-dir']);
 
-
-            // Compute and check log path
+            // Compute and check log path - always the unified image-roots layout (#657)
             // --------------------------
-            $logDirForConversions = $logDir .= '/conversions';
+            $logDirForConversions = $logDir . '/conversions';
 
-            // We store relative to document root.
-            // "Eat" the left part off the source parameter which contains the document root.
-            // and also eat the slash (+1)
+            $logFileName = self::getLogFilenameRelativeToImageRoot($source, $logDirForConversions, $allowedRoots);
+            if ($logFileName === false) {
+                return false;
+            }
 
-            $docRoot = rtrim(realpath($_SERVER["DOCUMENT_ROOT"]), '/');
-            $sourceRel = substr($source, strlen($docRoot) + 1);
-            $logFileName = $logDir . '/doc-root/' . $sourceRel . '.md';
-            SanityCheck::absPathIsInDocRoot($logFileName);
+            SanityCheck::filePathWithinOneOfTheseRoots($logFileName, $allowedRoots['log-dir']);
 
         } catch (SanityException $e) {
             return false;
         }
         return $logFileName;
 
+    }
+
+    /**
+     * Log filename in the legacy doc-root layout
+     * ("conversions/doc-root/<rel-from-doc-root>.md") - where logs were
+     * written before the #657 unification. Readers (the File Manager log
+     * view) fall back to this location when no log exists at the unified
+     * one, so pre-unification logs stay findable where they are.
+     *
+     * Uses the doc-root anchored sanity checks, like the pre-#656 code.
+     *
+     * @param  string  $source  Path to source file
+     * @param  string  $logDir  The folder where log files are kept
+     *
+     * @return string|false   Returns computed filename of log - or false if a path is not sane
+     *                        (which includes sources outside the document root)
+     */
+    public static function getLegacyLogFilename($source, $logDir)
+    {
+        try {
+
+            // Check that source path is sane and is inside the document root
+            // ---------------------------------------------------------------
+            $source = SanityCheck::absPathIsInDocRoot($source);
+
+            // Check that log path is sane and is inside the document root
+            // -------------------------------------------------------------
+            $logDir = SanityCheck::absPathIsInDocRoot($logDir);
+
+            $logFileName = self::getLogFilenameRelativeToDocRoot($source, $logDir . '/conversions');
+            if ($logFileName === false) {
+                return false;
+            }
+
+            SanityCheck::absPathIsInDocRoot($logFileName);
+
+        } catch (SanityException $e) {
+            return false;
+        }
+        return $logFileName;
+    }
+
+    /**
+     * Log filename based on the relative path from the document root - the classic layout.
+     * Returns false if the document root is not resolvable or the source is not beneath it.
+     *
+     * @param  string  $source                  Path to source file
+     * @param  string  $logDirForConversions    Log dir with "/conversions" appended
+     *
+     * @return string|false
+     */
+    private static function getLogFilenameRelativeToDocRoot($source, $logDirForConversions)
+    {
+        if (!PathHelper::isDocRootAvailable()) {
+            return false;
+        }
+        $docRootResolved = @realpath($_SERVER['DOCUMENT_ROOT']);
+        if ($docRootResolved === false) {
+            return false;
+        }
+        $docRoot = rtrim($docRootResolved, '/');
+        if ($docRoot === '') {
+            return false;
+        }
+
+        // We store relative to document root.
+        // "Eat" the left part off the source parameter which contains the document root.
+        // and also eat the slash (+1)
+        // Note: realpath() returns native separators, which on Windows can differ from
+        // how the same path is spelled elsewhere in WordPress. Comparing in forward-slash
+        // form makes the check independent of that - the lengths are unchanged, so the
+        // substr() below is not affected.
+        $sourceFwd = PathHelper::backslashesToForwardSlashes($source);
+        $docRootFwd = PathHelper::backslashesToForwardSlashes($docRoot);
+        if (strpos($sourceFwd, $docRootFwd . '/') !== 0) {
+            return false;
+        }
+        $sourceRel = substr($source, strlen($docRoot) + 1);
+        if ($sourceRel === false) {
+            return false;
+        }
+        return $logDirForConversions . '/doc-root/' . $sourceRel . '.md';
+    }
+
+    /**
+     * Log filename based on the relative path from the image root that contains the source.
+     * This is the unified layout since #657 (previously only used for sources
+     * outside the document root; see getLegacyLogFilename() for the old one).
+     *
+     * @param  string  $source                  Path to source file
+     * @param  string  $logDirForConversions    Log dir with "/conversions" appended
+     * @param  array   $allowedRoots            Roots structure, see buildAllowedRoots()
+     *
+     * @return string|false
+     */
+    private static function getLogFilenameRelativeToImageRoot($source, $logDirForConversions, $allowedRoots)
+    {
+        if (is_null($allowedRoots) || !isset($allowedRoots['image-roots'])) {
+            return false;
+        }
+        foreach ($allowedRoots['image-roots']->getArray() as $imageRoot) {
+            try {
+                $rootPath = $imageRoot->getAbsPath();
+            } catch (\Exception $e) {
+                continue;
+            }
+            $rel = PathHelper::getRelDir($rootPath, $source);
+            if (($rel != '..') && (strpos($rel, '../') !== 0)) {
+                return $logDirForConversions . '/image-roots/' . $imageRoot->id . '/' . $rel . '.md';
+            }
+        }
+        return false;
     }
 
     /**
@@ -558,10 +711,11 @@ APACHE
      * @param  string  $logDir   The folder where log files are kept
      * @param  string  $text     Content of the log file
      * @param  string  $msgTop   A message that is printed before the conversion log (containing version info)
+     * @param  array   $allowedRoots  (optional) Roots for the log filename computation, see buildAllowedRoots()
      *
      *
      */
-    private static function saveLog($source, $logDir, $text, $msgTop)
+    private static function saveLog($source, $logDir, $text, $msgTop, $allowedRoots = null)
     {
 
         if (!file_exists($logDir)) {
@@ -573,7 +727,7 @@ APACHE
         // TODO: Put version number somewhere else. Ie \WebPExpress\VersionNumber::version
         $text = 'WebP Express 0.25.19. ' . $msgTop . ', ' . date("Y-m-d H:i:s") . "\n\r\n\r" . $text;
 
-        $logFile = self::getLogFilename($source, $logDir);
+        $logFile = self::getLogFilename($source, $logDir, $allowedRoots);
 
         if ($logFile === false) {
             return;
@@ -589,6 +743,53 @@ APACHE
     }
 
     /**
+     * Build the "allowed roots" argument for convert()/getLogFilename().
+     *
+     * When it is passed, the sanity checks in those methods anchor at these
+     * roots instead of the document root (#656). The document root is not a
+     * reliable anchor on all hosts - it can be misconfigured, point somewhere
+     * else than the install, or be outside open_basedir. Requiring it only
+     * added failure modes: the source is already guaranteed to be beneath an
+     * image root by the callers, the destination is always beneath the cache
+     * root (or the uploads dir, when mingled), and the log dir is beneath the
+     * WebP Express content dir.
+     *
+     * @param  ImageRoots  $imageRoots                 An image roots object
+     * @param  string      $webExpressContentDirAbs    The WebP Express content dir
+     *
+     * @return  array  Assoc array with "source", "destination", "log-dir" and
+     *                 "image-roots" entries (the latter is the ImageRoots
+     *                 object, used for naming log files)
+     */
+    public static function buildAllowedRoots($imageRoots, $webExpressContentDirAbs)
+    {
+        $allowedRoots = [
+            'source' => [],
+            'destination' => [],
+            'log-dir' => [$webExpressContentDirAbs],
+            'image-roots' => $imageRoots,
+        ];
+
+        // Roots that cannot be resolved are skipped - if none matches, the
+        // checks fail closed.
+        foreach ($imageRoots->getArray() as $imageRoot) {
+            try {
+                $allowedRoots['source'][] = $imageRoot->getAbsPath();
+            } catch (\Exception $e) {
+                // skip this root
+            }
+        }
+        try {
+            $allowedRoots['destination'][] = $imageRoots->byId('uploads')->getAbsPath();
+        } catch (\Exception $e) {
+            // no uploads root (unusual, but then there is nothing to add)
+        }
+        $allowedRoots['destination'][] = $webExpressContentDirAbs . '/webp-images';
+
+        return $allowedRoots;
+    }
+
+    /**
      * Trigger an actual conversion with webp-convert.
      *
      * PS: To convert with a specific converter, set it in the $converter param.
@@ -598,8 +799,10 @@ APACHE
      * @param  array   $convertOptions  Conversion options.
      * @param  string  $logDir          The folder where log files are kept or null for no logging
      * @param  string  $converter       (optional) Set it to convert with a specific converter.
+     * @param  array   $allowedRoots    (optional) Roots the paths must reside beneath - see buildAllowedRoots().
+     *                                  When not provided, the checks fall back to document-root anchoring.
      */
-    public static function convert($source, $destination, $convertOptions, $logDir = null, $converter = null) {
+    public static function convert($source, $destination, $convertOptions, $logDir = null, $converter = null, $allowedRoots = null) {
         include_once __DIR__ . '/../../vendor/autoload.php';
 
         // At this point, everything has already been checked for sanity. But for good meassure, lets
@@ -607,21 +810,33 @@ APACHE
         // ------------------------------------------------------------------
         try {
 
-            // Check that source path is sane, exists, is a file and is inside document root
+            // Check that source path is sane, exists, is a file and is inside a valid root
             // -------------------------------------------------------
-            $source = SanityCheck::absPathExistsAndIsFileInDocRoot($source);
+            if (!is_null($allowedRoots)) {
+                $source = SanityCheck::absFileInOneOfTheseRoots($source, $allowedRoots['source']);
+            } else {
+                $source = SanityCheck::absPathExistsAndIsFileInDocRoot($source);
+            }
 
 
-            // Check that destination path is sane and is inside document root
+            // Check that destination path is sane and is inside a valid root
             // -------------------------------------------------------
-            $destination = SanityCheck::absPathIsInDocRoot($destination);
+            if (!is_null($allowedRoots)) {
+                $destination = SanityCheck::filePathWithinOneOfTheseRoots($destination, $allowedRoots['destination']);
+            } else {
+                $destination = SanityCheck::absPathIsInDocRoot($destination);
+            }
             $destination = SanityCheck::pregMatch('#\.webp$#', $destination, 'Destination does not end with .webp');
 
 
-            // Check that log path is sane and inside document root
+            // Check that log path is sane and is inside a valid root
             // -------------------------------------------------------
             if (!is_null($logDir)) {
-                $logDir = SanityCheck::absPathIsInDocRoot($logDir);
+                if (!is_null($allowedRoots)) {
+                    $logDir = SanityCheck::filePathWithinOneOfTheseRoots($logDir, $allowedRoots['log-dir']);
+                } else {
+                    $logDir = SanityCheck::absPathIsInDocRoot($logDir);
+                }
             }
 
 
@@ -633,6 +848,10 @@ APACHE
                 'msg' => $e->getMessage(),
                 'log' => '',
             ];
+        }
+
+        if (isset($convertOptions['converters']) && is_array($convertOptions['converters'])) {
+            $convertOptions['converters'] = ConvertersHelper::filterOutPaused($convertOptions['converters']);
         }
 
         $success = false;
@@ -662,7 +881,7 @@ APACHE
         }
 
         if (!is_null($logDir)) {
-            self::saveLog($source, $logDir, $logger->getMarkDown("\n\r"), 'Conversion triggered using bulk conversion');
+            self::saveLog($source, $logDir, $logger->getMarkDown("\n\r"), 'Conversion triggered using bulk conversion', $allowedRoots);
         }
 
         return [
@@ -676,8 +895,10 @@ APACHE
     /**
      *  Serve a converted file (if it does not already exist, a conversion is triggered - all handled in webp-convert).
      *
+     * @param  array   $allowedRoots  (optional) Roots the paths must reside beneath, see buildAllowedRoots().
+     *                                Only used for naming/saving the log file.
      */
-    public static function serveConverted($source, $destination, $serveOptions, $logDir = null, $logMsgTop = '')
+    public static function serveConverted($source, $destination, $serveOptions, $logDir = null, $logMsgTop = '', $allowedRoots = null)
     {
         include_once __DIR__ . '/../../vendor/autoload.php';
 
@@ -716,12 +937,18 @@ APACHE
             exit;
         }
 
+        if (isset($serveOptions['convert']['converters']) && is_array($serveOptions['convert']['converters'])) {
+            $serveOptions['convert']['converters'] = ConvertersHelper::filterOutPaused(
+                $serveOptions['convert']['converters']
+            );
+        }
+
         $convertLogger = new BufferLogger();
         WebPConvert::serveConverted($source, $destination, $serveOptions, null, $convertLogger);
         if (!is_null($logDir)) {
             $convertLog = $convertLogger->getMarkDown("\n\r");
             if ($convertLog != '') {
-                self::saveLog($source, $logDir, $convertLog, $logMsgTop);
+                self::saveLog($source, $logDir, $convertLog, $logMsgTop, $allowedRoots);
             }
         }
     }

@@ -501,4 +501,170 @@ class SanityCheckTest extends TestCase
             'wrapper not at start'   => ['/var/www/a://b'],
         ];
     }
+
+    // ---- absPathIsInDocRoot ----
+    //
+    // This check guards the runtime entry points (webp-on-demand, the realizer
+    // and Convert::findSource). The cases below mirror the reports grouped
+    // under "Paths, image roots and sanity checks" in docs/triage/README.md.
+    // They pin current behaviour so that a deliberate relaxation (for example
+    // accepting paths beneath an image root instead of the document root, as
+    // suggested in #299) shows up as a conscious change to these assertions.
+
+    private $siteFixture;
+
+    /**
+     * Create <tmp>/site/wp-content/uploads/a.jpg. Returns the base dir.
+     */
+    private function createSiteFixture()
+    {
+        if ($this->siteFixture !== null) {
+            return $this->siteFixture;
+        }
+        $base = sys_get_temp_dir() . '/we-docroot-check-' . uniqid();
+        mkdir($base . '/site/wp-content/uploads', 0777, true);
+        file_put_contents($base . '/site/wp-content/uploads/a.jpg', 'x');
+        $this->siteFixture = $base;
+        return $base;
+    }
+
+    private function removeSiteFixture()
+    {
+        if ($this->siteFixture === null) {
+            return;
+        }
+        $base = $this->siteFixture;
+        @unlink($base . '/site/wp-content/uploads/a.jpg');
+        @rmdir($base . '/site/wp-content/uploads');
+        @rmdir($base . '/site/wp-content');
+        @rmdir($base . '/site');
+        @rmdir($base);
+        $this->siteFixture = null;
+    }
+
+    /**
+     * The site dir in native separator form - the form realpath() and a
+     * server-provided DOCUMENT_ROOT agree on.
+     */
+    private function fixtureSite()
+    {
+        $base = $this->createSiteFixture();
+        return realpath($base . '/site');
+    }
+
+    public function testAbsPathIsInDocRootAcceptsPathUnderDocumentRoot()
+    {
+        $site = $this->fixtureSite();
+        $_SERVER['DOCUMENT_ROOT'] = $site;
+        $file = $site . '/wp-content/uploads/a.jpg';
+
+        $this->assertSame($file, SanityCheck::absPathIsInDocRoot($file));
+        $this->removeSiteFixture();
+    }
+
+    public function testAbsPathIsInDocRootAcceptsTrailingSlashInDocumentRoot()
+    {
+        $site = $this->fixtureSite();
+        $_SERVER['DOCUMENT_ROOT'] = $site . '/';
+        $file = $site . '/wp-content/uploads/a.jpg';
+
+        $this->assertSame($file, SanityCheck::absPathIsInDocRoot($file));
+        $this->removeSiteFixture();
+    }
+
+    public function testAbsPathIsInDocRootIsSkippedWhenDocumentRootIsUnset()
+    {
+        unset($_SERVER['DOCUMENT_ROOT']);
+
+        // No document root to compare against, so the check degrades to the
+        // plain absPath check and passes (#299 setups).
+        $this->assertSame('/var/www/a.jpg', SanityCheck::absPathIsInDocRoot('/var/www/a.jpg'));
+    }
+
+    public function testAbsPathIsInDocRootIsSkippedWhenDocumentRootIsEmpty()
+    {
+        $_SERVER['DOCUMENT_ROOT'] = '';
+
+        $this->assertSame('/var/www/a.jpg', SanityCheck::absPathIsInDocRoot('/var/www/a.jpg'));
+    }
+
+    public function testAbsPathIsInDocRootIsSkippedWhenDocumentRootDoesNotExist()
+    {
+        $_SERVER['DOCUMENT_ROOT'] = '/no/such/document-root';
+
+        // The unresolvable document root makes the comparison impossible, so
+        // the check is skipped rather than failed (open_basedir setups).
+        $this->assertSame('/var/www/a.jpg', SanityCheck::absPathIsInDocRoot('/var/www/a.jpg'));
+    }
+
+    public function testAbsPathIsInDocRootIsSkippedWhenDocumentRootIsFileSystemRoot()
+    {
+        $_SERVER['DOCUMENT_ROOT'] = '/';
+
+        // On both platforms this degrades to a skip: rtrim turns "/" into "",
+        // the dir check throws and is caught. Everything is below "/" anyway.
+        $this->assertSame('/var/www/a.jpg', SanityCheck::absPathIsInDocRoot('/var/www/a.jpg'));
+    }
+
+    /**
+     * Pins the strictness behind the #344 / #584 reports: a file that is
+     * beneath an image root but outside the (misconfigured) document root is
+     * rejected. If the check is ever relaxed to "beneath an image root"
+     * (#299), this is the assertion to revisit.
+     */
+    public function testAbsPathIsInDocRootRejectsPathOutsideDocumentRoot()
+    {
+        $base = $this->createSiteFixture();
+        $_SERVER['DOCUMENT_ROOT'] = $base . '/site';
+        $outside = $base . '/elsewhere/uploads/a.jpg';
+        mkdir($base . '/elsewhere/uploads', 0777, true);
+        file_put_contents($outside, 'x');
+
+        try {
+            $this->expectException(SanityException::class);
+            $this->expectExceptionMessage('Path is outside resolved document root');
+            SanityCheck::absPathIsInDocRoot($outside);
+        } finally {
+            $this->removeSiteFixture();
+            @unlink($outside);
+            @rmdir($base . '/elsewhere/uploads');
+            @rmdir($base . '/elsewhere');
+        }
+    }
+
+    /**
+     * The #614 shape: document root configured to a symlink (a "current"
+     * release pointer). The check accepts both the unresolved spelling
+     * (what the .htaccess passes) and the resolved one, because the closest
+     * existing folder is resolved before comparing.
+     */
+    public function testAbsPathIsInDocRootAcceptsBothSpellingsWhenDocumentRootIsSymlinked()
+    {
+        if (DIRECTORY_SEPARATOR !== '/') {
+            $this->markTestSkipped('This symlink fixture requires a Unix-like filesystem.');
+        }
+
+        $base = $this->createSiteFixture();
+        $real = $base . '/site';
+        $alias = $base . '/current';
+        if (!@symlink($real, $alias)) {
+            $this->markTestSkipped('Cannot create a document root symlink.');
+        }
+
+        try {
+            $_SERVER['DOCUMENT_ROOT'] = $alias;
+
+            $this->assertSame(
+                $alias . '/wp-content/uploads/a.jpg',
+                SanityCheck::absPathIsInDocRoot($alias . '/wp-content/uploads/a.jpg')
+            );
+            $this->assertSame(
+                $real . '/wp-content/uploads/a.jpg',
+                SanityCheck::absPathIsInDocRoot($real . '/wp-content/uploads/a.jpg')
+            );
+        } finally {
+            unlink($alias);
+            $this->removeSiteFixture();
+        }
+    }
 }

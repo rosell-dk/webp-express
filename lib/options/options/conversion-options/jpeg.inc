@@ -39,18 +39,27 @@ png
                 ]);
                 ?>
             </select>
-            <?php echo helpIcon(
-                '<p>The WebP format supports two types of encoding: lossy and lossless.</p>' .
-                '<p>If you select "Auto", WebP Express will try converting to both encodings ' .
-                'and select one that resulted in the smallest file.</p>' .
-                '<p>Note that Gd and Ewww does not support the "Auto" feature. ' .
-                'Gd can only produce lossy, and will simply do that. ' .
-                'Ewww can not be configured to use a certain encoding, but automatically chooses lossless encoding for PNGs and lossy for JPEGs.' .
-                '</p>' .
-                //'<p>Also note that Remote WebP Express (if the WebP Express you are ' .
-                //'connecting to are using one of these, and you are using version 0.14+)' .
-                '<p>You can read more about the option <a target="_blank" href="https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#auto-selecting-between-losslesslossy-encoding">here</a></p>'
-            );?>
+            <?php
+                $gdLosslessHelp = '';
+                if (in_array('gd', \WebPExpress\ConvertersHelper::getWorkingAndActiveConverterIds($config))) {
+                    $gdLosslessHelp = '<p>PS: Gd ' .
+                        (\WebPExpress\ConvertersHelper::gdSupportsLossless() ? 'supports' : 'does not support') .
+                        ' lossless encoding on your system.</p>';
+                }
+                echo helpIcon(
+                    '<p>The WebP format supports two types of encoding: lossy and lossless.</p>' .
+                    '<p>If you select "Auto", WebP Express will try converting to both encodings ' .
+                    'and select one that resulted in the smallest file.</p>' .
+                    '<p>Note that Gd only supports the "Auto" feature on PHP 8.1+ when the GD build has lossless WebP support ' .
+                    '(on older systems it falls back to lossy). ' .
+                    'Ewww can not be configured to use a certain encoding, but automatically chooses lossless encoding for PNGs and lossy for JPEGs.' .
+                    '</p>' .
+                    //'<p>Also note that Remote WebP Express (if the WebP Express you are ' .
+                    //'connecting to are using one of these, and you are using version 0.14+)' .
+                    $gdLosslessHelp .
+                    '<p>You can read more about the option <a target="_blank" href="https://github.com/rosell-dk/webp-convert/blob/master/docs/v2.0/converting/introduction-for-converting.md#auto-selecting-between-losslesslossy-encoding">here</a></p>'
+                );
+            ?>
         </div>
         <div>
             <label>
@@ -101,6 +110,22 @@ png
                     'Quality is expensive byte-wise. For most websites, more than 80 is a waste of bytes. ' .
                     'This option allows you to limit the quality to whatever is lowest: ' .
                     'the quality of the jpeg or the limit entered here. Recommended value: Somewhere between 50-85'
+                );?>
+                <label style="display:inline-block; margin-left:10px">
+                    Headroom:
+                </label>
+                <input type="text" size=3 id="auto_limit_headroom" name="jpeg-auto-limit-headroom" value="<?php echo esc_attr(isset($config['jpeg-auto-limit-headroom']) ? $config['jpeg-auto-limit-headroom'] : "30"); ?>" style="text-align:right; padding-left:0px; padding-right:4px; width:34px">
+                <?php echo helpIcon(
+                    'An extra knob that softens the "Same as jpeg" option. ' .
+                    'It determines how much to lean towards the detected quality vs the limit. '.
+                    'Lower numbers lean towards detected quality. ' .
+                    'Must be a number between 0-100. <br><br>' .
+                    'Example: ' . 
+                    "Let's say that limit is set to 80 and the source JPEG is detected as quality 40. " .
+                    'Now, do we really want to convert with quality of just 40 in that case? Or maybe add a little cushion?' .
+                    'If you want to go all the way down to the detected quality, set this value to 0. ' .
+                    'If you want it perfectly in the middle, set it to 50.' .
+                    'Recommended value: Somewhere between 0-40'
                 );?>
                 <label style="display:inline-block; margin-left:10px">
                     Fallback:

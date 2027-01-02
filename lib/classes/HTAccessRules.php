@@ -59,7 +59,7 @@ class HTAccessRules
     }
 
     public static function arePathsUsedInHTAccessOutdated() {
-        if (!Config::isConfigFileThere()) {
+        if (!Config::hasStoredConfig()) {
             // this properly means that rewrite rules have never been generated
             return false;
         }
@@ -73,42 +73,151 @@ class HTAccessRules
         return self::arePathsUsedInHTAccessOutdated2($oldConfig);
     }
 
-    private static function arePathsUsedInHTAccessOutdated2($oldConfig)
+    /**
+     * Properties in the fresh path set that differ from the stored one.
+     *
+     * Comparison semantics are shared with drift detection: image-root
+     * definitions are compared by location (ImageRoot::locationChanged), so
+     * a rel-path <-> abs-path storage form flip of the same location is not
+     * reported as a paths change. Properties missing in the old record are
+     * not comparable and are skipped (same as before).
+     *
+     * @param  array  $oldConfig                       The previously saved config
+     * @param  array  $pathsGoingToBeUsedInHtaccess   (optional) Fresh set
+     *
+     * @return array  Changed property names
+     */
+    public static function getChangedPathsUsedInHtaccess($oldConfig, $pathsGoingToBeUsedInHtaccess = null)
     {
-        if (!isset($oldConfig['paths-used-in-htaccess'])) {
-            return true;
+        // Tolerant reader (#665/#694): the stored set lives in the
+        // runtime-config foundation; older configs carry it in the
+        // environment group or at the config top level until migrated.
+        $storedPathsUsedInHtaccess = Config::getStoredPathsUsedInHtaccess($oldConfig);
+        if ($storedPathsUsedInHtaccess === false) {
+            return [];
         }
 
-        $pathsGoingToBeUsedInHtaccess = [
-            'wod-url-path' => Paths::getWodUrlPath(),
-        ];
-        foreach ($oldConfig['paths-used-in-htaccess'] as $prop => $value) {
-            if (isset($pathsGoingToBeUsedInHtaccess[$prop])) {
-                if ($value != $pathsGoingToBeUsedInHtaccess[$prop]) {
-                    return true;
+        if (is_null($pathsGoingToBeUsedInHtaccess)) {
+            $pathsGoingToBeUsedInHtaccess = [
+                'wod-url-path' => Paths::getWodUrlPath(),
+                'image-roots' => Paths::getImageRootsDef(),
+            ];
+        }
+
+        $storedDocumentRoot = null;
+        $currentDocumentRoot = null;
+        $docRootsLoaded = false;
+
+        // Compare the properties that are going to be used. A property that is
+        // missing in the *old* config cannot be compared (the pre-introduction
+        // behaviour is unknowable), so it does not trigger - configs that
+        // predate the property are covered by the environment snapshot
+        // comparison in the daily platform-change check (#659) instead.
+        $changed = [];
+        foreach ($pathsGoingToBeUsedInHtaccess as $prop => $value) {
+            if (!isset($storedPathsUsedInHtaccess[$prop])) {
+                continue;
+            }
+            if ($prop === RuntimeConfigFoundation::IMAGE_ROOTS_KEY) {
+                if (!$docRootsLoaded) {
+                    $storedSnapshot = EnvironmentSnapshot::getStoredSnapshot($oldConfig);
+                    if (is_array($storedSnapshot) && isset($storedSnapshot['document-root'])) {
+                        $storedDocumentRoot = $storedSnapshot['document-root'];
+                    }
+                    $currentDocumentRoot = PathHelper::isDocRootAvailable() ? $_SERVER['DOCUMENT_ROOT'] : null;
+                    $docRootsLoaded = true;
                 }
+                if (ImageRoot::definitionSetsHaveDifferentLocations(
+                    $storedPathsUsedInHtaccess[$prop],
+                    $value,
+                    $storedDocumentRoot,
+                    $currentDocumentRoot
+                )) {
+                    $changed[] = $prop;
+                }
+            } elseif ($storedPathsUsedInHtaccess[$prop] != $value) {
+                $changed[] = $prop;
             }
         }
-        return false;
+        return $changed;
     }
 
     /**
+     * Decides whether the paths that the .htaccess rules embed have become
+     * outdated (triggering a regeneration on the next save).
      *
-     *  Note that server variables are only allowed some places in the .htaccess.
-     *  It is for example not allowed in CondPattern so something like this will not work:
-     *  RewriteCond %{REQUEST_FILENAME} (?i)(%{DOCUMENT_ROOT}/wordpress/wp-content/themes/)(.*)(\.jpe?g|\.png)$
+     * $pathsGoingToBeUsedInHtaccess can be passed explicitly (used by the
+     * unit tests); when omitted, the fresh set is computed.
+     *
+     * @param  array  $oldConfig                       The previously saved config
+     * @param  array  $pathsGoingToBeUsedInHtaccess   (optional) Fresh set: the
+     *                                                props that the rules are about to embed
+     *
+     * @return  boolean
      */
-    private static function replaceDocRootWithApacheTokenIfDocRootAvailable($absPath)
+    public static function arePathsUsedInHTAccessOutdated2($oldConfig, $pathsGoingToBeUsedInHtaccess = null)
     {
-        // TODO: I would like to test this thoroughly before using so we do nothing now:
-        return $absPath;
-
-        if (PathHelper::isDocRootAvailable()) {
-            if (strpos($absPath, $_SERVER['DOCUMENT_ROOT']) === 0) {
-                return "%{DOCUMENT_ROOT}" . substr($absPath, strlen($_SERVER['DOCUMENT_ROOT']));
-            }
+        if (Config::getStoredPathsUsedInHtaccess($oldConfig) === false) {
+            return true;
         }
-        return $absPath;
+        $changed = self::getChangedPathsUsedInHtaccess($oldConfig, $pathsGoingToBeUsedInHtaccess);
+        return (count($changed) > 0);
+    }
+
+    /**
+     * The URL prefix (leading and trailing slash included) that source
+     * images under the given image root are served under, regex-escaped
+     * for use in a RewriteCond pattern - just "/" for a root served from
+     * the domain root (the "index" root of a domain-root install).
+     *
+     * Anchoring the source-capture regex on %{REQUEST_URI} with this
+     * prefix (instead of on the absolute filesystem spelling in
+     * %{REQUEST_FILENAME}) is what makes the redirect-to-existing and
+     * bigger-than-source rules survive a site move without regeneration
+     * (phase 6, #663): URL space does not change when the installation
+     * directory does, and it does not involve the document root at all.
+     * The capture groups keep their numbering (%1 prefix, %2 rel-path,
+     * %3 extension), so the consuming rules are unchanged.
+     */
+    private static function getImageRootUrlPrefixPattern($rootId)
+    {
+        $urlPath = Paths::getUrlPathById($rootId);
+        if ($urlPath === false || $urlPath === '') {
+            return '/';
+        }
+        return '/' . preg_quote($urlPath) . '/';
+    }
+
+    /**
+     * Build the RewriteCond line(s) testing that a file exists at the given
+     * absolute path (+ suffix, which may contain %2/%3 backreferences).
+     *
+     * When the path's rel-path from the document root can be calculated, a
+     * %{DOCUMENT_ROOT}-token arm is emitted first, OR-ed with the absolute
+     * spelling: server variables are not allowed inside a CondPattern, but
+     * the token *is* allowed in the test-string position (the doc-root
+     * structure relies on the same fact). The token arm survives a uniform
+     * site move (the document root follows the site, so the token expands
+     * to the new location); the absolute arm keeps working when the
+     * document root is unreliable, because it was written from the
+     * WordPress paths. Together they cover both resilience axes (#663).
+     *
+     * @param  string  $absPath  Absolute dir path, already fixed up for use
+     *                           in rules (unresolved docroot spelling,
+     *                           forward slashes) by the caller's existing
+     *                           transformations.
+     * @param  string  $suffix   Appended to the dir (ie "/%2%3.webp").
+     * @return string  One or two RewriteCond lines.
+     */
+    private static function fileExistsCond($absPath, $suffix)
+    {
+        $lines = '';
+        if (PathHelper::canCalculateRelPathFromDocRootToDir($absPath)) {
+            $relPath = PathHelper::getRelPathFromDocRootToDirNoDirectoryTraversalAllowed($absPath);
+            $lines .= '  RewriteCond ' . self::escapePathForHTAccess(self::$docRootString . '/' . $relPath . $suffix) . " -f [OR]\n";
+        }
+        $lines .= '  RewriteCond ' . self::escapePathForHTAccess($absPath) . $suffix . " -f\n";
+        return $lines;
     }
 
     /**
@@ -130,7 +239,7 @@ class HTAccessRules
      *
      */
     public static function doesRewriteRulesNeedUpdate($newConfig) {
-        if (!Config::isConfigFileThere()) {
+        if (!Config::hasStoredConfig()) {
             // this properly means that rewrite rules have never been generated
             return true;
         }
@@ -405,10 +514,14 @@ class HTAccessRules
                 // Make sure source image exists
                 $rules .= "  RewriteCond %{REQUEST_FILENAME} -f\n";
 
-                // Find relative path of source (accessible as %2%3)
-                $rules .= "  RewriteCond %{REQUEST_FILENAME} (?i)(" . self::escapePathForHTAccess(self::$htaccessDirAbs) . "/)(.*)(" . self::$fileExtIncludingDot . ")$\n";
+                // Find relative path of source (accessible as %2%3).
+                // Anchored on %{REQUEST_URI} + the root's URL prefix rather
+                // than on the absolute filesystem spelling, so the capture
+                // survives site moves (phase 6, #663).
+                $rules .= "  RewriteCond %{REQUEST_URI} (?i)(" . self::getImageRootUrlPrefixPattern(self::$htaccessDir) . ")(.*)(" . self::$fileExtIncludingDot . ")$\n";
 
                 // Make sure there is a webp in the cache-dir
+                // (%{DOCUMENT_ROOT} token arm OR-ed with the absolute spelling, phase 6).
                 $cacheDirForThisRoot = Paths::getCacheDirForImageRoot(
                     self::$config['destination-folder'],
                     'image-roots',
@@ -416,7 +529,7 @@ class HTAccessRules
                 );
                 $cacheDirForThisRoot = PathHelper::fixAbsPathToUseUnresolvedDocRoot($cacheDirForThisRoot);
                 $cacheDirForThisRoot = PathHelper::backslashesToForwardSlashes($cacheDirForThisRoot); #512
-                $rules .= "  RewriteCond " . self::escapePathForHTAccess($cacheDirForThisRoot) . "/%2%3.webp -f\n";
+                $rules .= self::fileExistsCond($cacheDirForThisRoot, '/%2%3.webp');
                 //RewriteCond /var/www/webp-express-tests/we0/wp-content-moved/webp-express/webp-images/uploads/%2%3.webp -f
 
                 $urlPath = '/' . Paths::getContentUrlPath() . "/webp-express/webp-images/" . self::$htaccessDir . "/%2" . (self::$appendWebP ? "%3" : "") . "\.webp";
@@ -838,7 +951,7 @@ class HTAccessRules
         return $rules;
     }
 
-    private static function setInternalProperties($config, $htaccessDir = 'index')
+    private static function setInternalProperties($config, $htaccessDir = 'index', $capabilityTests = null)
     {
         self::$useDocRootForStructuringCacheDir = (
             ($config['destination-structure'] == 'doc-root') &&
@@ -877,22 +990,26 @@ class HTAccessRules
         ];
         $config = array_merge($defaults, $config);
 
-        if (!isset($config['base-htaccess-on-these-capability-tests'])) {
-            $config['base-htaccess-on-these-capability-tests'] = Config::runAndStoreCapabilityTests($config);
+        $capTests = $capabilityTests;
+        if (!is_array($capTests)) {
+            $capTests = RuntimeConfigFoundation::getCapabilityTests($config);
+            if ($capTests === false) {
+                $capTests = Config::runCapabilityTests();
+            }
         }
         // We currently accept that the following capability tests might not
         // have been run (we did not want to force recreation of .htaccess because of these)
         // - "modHeaderWorking"
         // - "canRunTestScriptInWOD"
         // - "canRunTestScriptInWOD2"
-        if (!isset($config['base-htaccess-on-these-capability-tests']['modHeaderWorking'])) {
-            $config['base-htaccess-on-these-capability-tests']['modHeaderWorking'] = HTAccessCapabilityTestRunner::modHeaderWorking();
+        if (!isset($capTests['modHeaderWorking'])) {
+            $capTests['modHeaderWorking'] = HTAccessCapabilityTestRunner::modHeaderWorking();
         }
-        if (!isset($config['base-htaccess-on-these-capability-tests']['canRunTestScriptInWOD'])) {
-            $config['base-htaccess-on-these-capability-tests']['canRunTestScriptInWOD'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD();
+        if (!isset($capTests['canRunTestScriptInWOD'])) {
+            $capTests['canRunTestScriptInWOD'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD();
         }
-        if (!isset($config['base-htaccess-on-these-capability-tests']['canRunTestScriptInWOD2'])) {
-            $config['base-htaccess-on-these-capability-tests']['canRunTestScriptInWOD2'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD2();
+        if (!isset($capTests['canRunTestScriptInWOD2'])) {
+            $capTests['canRunTestScriptInWOD2'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD2();
         }
 
         self::$config = $config;
@@ -903,8 +1020,6 @@ class HTAccessRules
         } else {
             self::$alterHtmlEnabled = true;
         }
-
-        $capTests = self::$config['base-htaccess-on-these-capability-tests'];
 
         self::$docRootString = '%{DOCUMENT_ROOT}';
         if (defined('WEBPEXPRESS_DOCUMENT_ROOT_IN_HTACCESS')) {
@@ -1024,13 +1139,14 @@ class HTAccessRules
     // https://stackoverflow.com/questions/34124819/mod-rewrite-set-custom-header-through-htaccess
     /**
      *
-     *  PS: $config has a property "base-htaccess-on-these-capability-tests", which will be used.
-     *  make sure that this is up-to-date before calling this method.
-     *  It is updated with $config->runAndStoreCapabilityTests()
+     *  PS: The capability test results from the runtime-config foundation
+     *  (or, for legacy configs, the config's old top-level property) are
+     *  used, unless an explicit set is passed in by the generation funnel.
+     *  This method does not write the foundation.
      */
-    public static function generateHTAccessRulesFromConfigObj($config, $htaccessDir = 'index', $dirContainsSourceImages = true, $dirContainsWebPImages = true)
+    public static function generateHTAccessRulesFromConfigObj($config, $htaccessDir = 'index', $dirContainsSourceImages = true, $dirContainsWebPImages = true, $capabilityTests = null)
     {
-        self::setInternalProperties($config, $htaccessDir);
+        self::setInternalProperties($config, $htaccessDir, $capabilityTests);
         self::$dirContainsSourceImages = $dirContainsSourceImages;
         self::$dirContainsWebPImages = $dirContainsWebPImages;
 
@@ -1109,20 +1225,20 @@ class HTAccessRules
                 $rules .= "  # Avoid redirecting to webp files that are bigger than the original\n";
                 $rules .= "  RewriteCond %{REQUEST_FILENAME} -f\n";
 
-                // Find relative path of source (accessible as %2%3)
-                $rules .= "  RewriteCond %{REQUEST_FILENAME} (?i)(" . self::escapePathForHTAccess(self::$htaccessDirAbs) . "/)(.*)(" .self::$fileExtIncludingDot . ")$\n";
+                // Find relative path of source (accessible as %2%3).
+                // Anchored on %{REQUEST_URI} + the root's URL prefix rather
+                // than on the absolute filesystem spelling, so the capture
+                // survives site moves (phase 6, #663). Applies to both
+                // destination structures: the URL prefix is structure-independent.
+                $rules .= "  RewriteCond %{REQUEST_URI} (?i)(" . self::getImageRootUrlPrefixPattern(self::$htaccessDir) . ")(.*)(" .self::$fileExtIncludingDot . ")$\n";
 
                 // Check if dummy file exists
+                // (%{DOCUMENT_ROOT} token arm OR-ed with the absolute spelling, phase 6).
                 $cacheDirForThisRoot = PathHelper::fixAbsPathToUseUnresolvedDocRoot(
                     Paths::getBiggerThanSourceDirAbs() . '/' . self::$htaccessDir
                 );
-                $rules .= "  RewriteCond " .
-                    self::escapePathForHTAccess(
-                        PathHelper::backslashesToForwardSlashes(
-                            self::replaceDocRootWithApacheTokenIfDocRootAvailable($cacheDirForThisRoot)
-                        )
-                    ) .
-                    "/%2%3.webp -f\n";
+                $cacheDirForThisRoot = PathHelper::backslashesToForwardSlashes($cacheDirForThisRoot);
+                $rules .= self::fileExistsCond($cacheDirForThisRoot, '/%2%3.webp');
 
                 $rules .= "  RewriteRule . - [L]\n\n";
 

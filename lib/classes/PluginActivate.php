@@ -37,9 +37,11 @@ class PluginActivate
                     '<a href="' . Paths::getSettingsUrl() . '">(here)</a>.'
             );
         } else {
-            $rulesResult = HTAccess::saveRules($config, false);
-
-            $rulesSaveSuccess = $rulesResult[0];
+            // Route through the full generation funnel so the runtime-config
+            // foundation is stamped together with both runtime config files
+            // (#694).
+            $saveResult = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config);
+            $rulesSaveSuccess = $saveResult->isFullSuccess();
             if ($rulesSaveSuccess) {
                 Messenger::addMessage(
                     'success',
@@ -53,14 +55,16 @@ class PluginActivate
             } else {
                 Messenger::addMessage(
                     'warning',
-                    'WebP Express could not regenerate the rewrite rules<br>' .
-                        'You need to change some permissions. Head to the ' .
+                    'WebP Express could not complete the regeneration of its configuration and rewrite rules<br>' .
+                        'Check file permissions and head to the ' .
                         '<a href="' . Paths::getSettingsUrl() . '">settings page</a> ' .
                         'and try to save the settings there (it will provide more information about the problem)'
                 );
             }
 
-            HTAccess::showSaveRulesMessages($rulesResult);
+            if ($saveResult->rulesResult !== null) {
+                HTAccess::showSaveRulesMessages($saveResult->rulesResult);
+            }
         }
     }
 

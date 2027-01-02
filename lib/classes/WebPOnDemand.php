@@ -263,7 +263,8 @@ class WebPOnDemand extends WodConfigLoader
             $destination,
             $serveOptions,
             $logDir,
-            'Conversion triggered with the conversion script (wod/webp-on-demand.php)'
+            'Conversion triggered with the conversion script (wod/webp-on-demand.php)',
+            ConvertHelperIndependent::buildAllowedRoots($imageRoots, self::$webExpressContentDirAbs)
         );
 
         BiggerThanSourceDummyFiles::updateStatus(
@@ -275,17 +276,32 @@ class WebPOnDemand extends WodConfigLoader
             $wodOptions['destination-extension']
         );
 
-        self::fixConfigIfEwwwDiscoveredNonFunctionalApiKeys();
+        self::flagEwwwFailureIfNeeded();
+        self::flagConversionFailureIfNeeded($source, $destination);
     }
 
     public static function processRequest() {
         try {
             self::processRequestNoTryCatch();
         } catch (SanityException $e) {
+            if (strpos($e->getMessage(), 'allowed roots') !== false) {
+                error_log(
+                    'WebP Express: the image was rejected by the roots-based sanity check. If the platform ' .
+                    'configuration has changed since WebP Express was configured, the recovery is to re-save ' .
+                    'the WebP Express settings and regenerate the .htaccess rules ' .
+                    '(the daily platform-change check does this automatically when it can run).'
+                );
+            }
+            // Any delivery failure may be drift - plant the recovery flag, so
+            // the next page visit pulls the platform-change check forward (#659).
+            // The check itself decides whether anything is actually wrong.
+            self::plantRecoveryFlag();
             self::exitWithError('Sanity check failed for ' . self::$checking . ': '. $e->getMessage());
         } catch (ValidateException $e) {
+            self::plantRecoveryFlag();
             self::exitWithError('Validation failed for ' . self::$checking . ': '. $e->getMessage());
         } catch (\Exception $e) {
+            self::plantRecoveryFlag();
             if (self::$checking == 'done') {
                 self::exitWithError('Error occured during conversion/serving:' . $e->getMessage());
             } else {

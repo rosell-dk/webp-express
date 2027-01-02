@@ -46,6 +46,35 @@ class PathHelper
     }
 
     /**
+     * Find the WebP Express content dir by inspection, without WordPress.
+     *
+     * In every normal layout, the plugin dir is [wp-content]/plugins/webp-express,
+     * so the wp-content dir is two levels up, and the WebP Express content dir
+     * is the "webp-express" folder inside it. The plugin dir can however be
+     * configured to live elsewhere, so the folder is only returned when it
+     * verifiably exists - writing into a folder that merely happens to be two
+     * levels up could land somewhere that should not be written to. Callers
+     * must abandon when this returns null (the daily platform-change check
+     * covers the recovery then).
+     *
+     * Used by the conversion scripts, which cannot locate the content dir
+     * through the configuration in the situations where they need it most -
+     * for example when the document root itself became unavailable (#659).
+     *
+     * @param  string  $pluginDir   The WebP Express plugin dir
+     *
+     * @return  string|null   The WebP Express content dir, or null when it
+     *                       could not be safely established
+     */
+    public static function guessWebPExpressContentDir($pluginDir) {
+        $guessedContentDir = dirname(dirname($pluginDir)) . '/webp-express';
+        if (@is_dir($guessedContentDir)) {
+            return $guessedContentDir;
+        }
+        return null;
+    }
+
+    /**
      * When the rewrite rules are using the absolute dir, the rewrite rules does not work if that dir
      * is outside document root. This poses a problem if some part of the document root has been symlinked.
      *
@@ -57,9 +86,30 @@ class PathHelper
      * - which is sad, because the image-roots was introduced in order to get it to work on setups
      */
     public static function fixAbsPathToUseUnresolvedDocRoot($absPath) {
-        if (self::isDocRootAvailableAndResolvable()) {
-            if (strpos($absPath, realpath($_SERVER['DOCUMENT_ROOT'])) === 0) {
-                return $_SERVER['DOCUMENT_ROOT'] . substr($absPath, strlen(realpath($_SERVER['DOCUMENT_ROOT'])));
+        if (self::isDocRootAvailable()) {
+            $docRoot = $_SERVER['DOCUMENT_ROOT'];
+            $resolvedDocRoot = @realpath($docRoot);
+            if ($resolvedDocRoot !== false && strpos($absPath, $resolvedDocRoot) === 0) {
+                $suffix = substr($absPath, strlen($resolvedDocRoot));
+                // The match must end at a path-separator boundary: either the
+                // path IS the document root (empty suffix), the resolved
+                // document root itself ends with a separator (filesystem
+                // root), or the suffix starts with one. A sibling dir whose
+                // name merely starts with the document root ("site-extra"
+                // next to "site") must not be substituted into (#557).
+                $resolvedEndsWithSeparator = ((substr($resolvedDocRoot, -1) === '/') || (substr($resolvedDocRoot, -1) === '\\'));
+                $suffixStartsWithSeparator = (($suffix !== '') && (($suffix[0] === '/') || ($suffix[0] === '\\')));
+                if (($suffix === '') || $resolvedEndsWithSeparator || $suffixStartsWithSeparator) {
+                    // Untrail the unresolved document root at the join - and also when the path
+                    // IS the document root (empty suffix), because the callers append their own
+                    // separator. A filesystem root already ends with its separator and must be
+                    // left alone. untrailSlash() strips both '/' and '\', so a Windows
+                    // backslash document root does not double the separator either (#557).
+                    if (!$resolvedEndsWithSeparator) {
+                        $docRoot = self::untrailSlash($docRoot);
+                    }
+                    return $docRoot . $suffix;
+                }
             }
         }
         return $absPath;
@@ -286,6 +336,12 @@ class PathHelper
      */
     public static function isFilePathWithinDirPath($filePath, $dirPath)
     {
+        // Compare in forward-slash form: on Windows the two sides commonly
+        // use different separators (realpath() output vs WP constants), and
+        // mixed spellings must still match (#557).
+        $filePath = self::backslashesToForwardSlashes($filePath);
+        $dirPath = self::backslashesToForwardSlashes($dirPath);
+
         // See if $filePath begins with $dirPath + '/'.
         if (strpos($filePath, $dirPath . '/') === 0) {
             return true;
@@ -306,8 +362,8 @@ class PathHelper
         // wp-content, plugins folder) exists. So getting the closest existing folder should be sufficient.
         // but could it be that these are outside open_basedir on some setups? Perhaps on a few systems.
         if (self::pathExistsAndIsResolvable($dirPath)) {
-            $closestExistingDirOfFile = PathHelper::findClosestExistingFolderSymLinksExpanded($filePath);
-            if (strpos($closestExistingDirOfFile,  realpath($dirPath) . '/') === 0) {
+            $closestExistingDirOfFile = self::backslashesToForwardSlashes(PathHelper::findClosestExistingFolderSymLinksExpanded($filePath));
+            if (strpos($closestExistingDirOfFile, self::backslashesToForwardSlashes(realpath($dirPath)) . '/') === 0) {
                 return true;
             }
         }
@@ -323,20 +379,59 @@ class PathHelper
      */
     public static function isPathWithinExistingDirPath($path, $dirPath)
     {
+        // Compare in forward-slash form: on Windows the two sides commonly
+        // use different separators (realpath() output vs WP constants), and
+        // mixed spellings must still match (#557).
+        $path = self::backslashesToForwardSlashes($path);
+        $dirPath = self::backslashesToForwardSlashes($dirPath);
+
         if ($path == $dirPath) {
             return true;
         }
-        // See if $filePath begins with $dirPath + '/'.
+        // See if $path begins with $dirPath + '/'.
         if (strpos($path, $dirPath . '/') === 0) {
             return true;
         }
 
         // Also try with symlinks expanded (see comments in ::isFilePathWithinDirPath())
-        $closestExistingDir = PathHelper::findClosestExistingFolderSymLinksExpanded($path);
+        $closestExistingDir = self::backslashesToForwardSlashes(PathHelper::findClosestExistingFolderSymLinksExpanded($path));
         if (strpos($closestExistingDir . '/',  $dirPath . '/') === 0) {
             return true;
         }
         return false;
+    }
+
+    /**
+     *  Test if $path is strictly below $dir, by string prefix at a
+     *  path-separator boundary.
+     *
+     *  Both paths are expected to be resolved (realpath() output), but the
+     *  comparison is made in forward-slash form, so mixed Windows
+     *  spellings match too. Unlike a plain strpos() prefix test, a sibling
+     *  dir sharing the prefix ("uploads-private" next to "uploads") does
+     *  not match - the character after the dir must be a separator, unless
+     *  the dir itself ends with one (filesystem root). A path equal to the
+     *  dir is not below it.
+     *
+     *  @param  string  $path        Path to examine (ie resolved source path)
+     *  @param  string  $dir         Dir to test against (ie resolved root path)
+     *  @return boolean
+     */
+    public static function isPathBelowResolvedDir($path, $dir)
+    {
+        if (!is_string($path) || !is_string($dir) || ($dir === '')) {
+            return false;
+        }
+        $path = self::backslashesToForwardSlashes($path);
+        $dir = self::backslashesToForwardSlashes($dir);
+        $dirLength = strlen($dir);
+        if (strlen($path) <= $dirLength) {
+            return false;
+        }
+        if (strncmp($path, $dir, $dirLength) !== 0) {
+            return false;
+        }
+        return ((substr($path, $dirLength, 1) === '/') || (substr($dir, -1) === '/'));
     }
 
     public static function frontslasher($str)
@@ -356,11 +451,13 @@ class PathHelper
     }
 
     /**
-     *  Remove trailing slash, if any
+     *  Remove trailing slashes, if any - both '/' and '\', so a Windows
+     *  document root ending in a backslash does not double the separator
+     *  at joins (#557).
      */
     public static function untrailSlash($str)
     {
-        return rtrim($str, '/');
+        return rtrim($str, '/\\');
         //return preg_replace('/\/$/', '', $str);
     }
 
@@ -419,13 +516,19 @@ class PathHelper
 
     /**
      *  isAbsPath
-     *  If path starts with '/', it is considered an absolute path (no Windows support)
+     *  If path starts with '/', '\' or a Windows drive letter followed by a
+     *  separator ("C:/" or "C:\"), it is considered an absolute path.
+     *  ("C:relative" is drive-relative, not absolute.)
      *
      *  @param $path       Path to inspect
      */
     public static function isAbsPath($path)
     {
-        return (substr($path, 0, 1) == '/');
+        $firstChar = substr($path, 0, 1);
+        if (($firstChar === '/') || ($firstChar === '\\')) {
+            return true;
+        }
+        return (strlen($path) >= 3 && $path[1] === ':' && (($path[2] === '/') || ($path[2] === '\\')));
     }
 
     /**

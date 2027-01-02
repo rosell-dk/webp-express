@@ -75,6 +75,18 @@ trait OptionsTrait
                     'links' => [['Guide', $introMd . '#auto-selecting-between-losslesslossy-encoding']],
                 ]
             ]],
+            ['allow-lossy-fallback', 'boolean', [
+                'title' => 'Allow lossy fallback',
+                'description' =>
+                    'When "encoding" is set to "lossless" but the converter/runtime cannot produce lossless WebP, ' .
+                    'fall back to lossy encoding instead of failing. ' .
+                    'Mostly relevant for the Gd converter, which only supports lossless on newer builds',
+                'default' => true,
+                'ui' => [
+                    'component' => 'checkbox',
+                    'advanced' => true,
+                ]
+            ]],
             ['quality', 'int', [
                 'title' => 'Quality (Lossy)',
                 'description' =>
@@ -99,10 +111,12 @@ trait OptionsTrait
                 'description' =>
                     'Enable this option to prevent an unnecessarily high quality setting for low ' .
                     'quality jpegs. It works by adjusting quality setting down to the quality of the jpeg. ' .
+                    'Use "auto-limit-headroom" if you want to leave some headroom above the detected ' .
+                    'quality instead of clipping all the way down to it. ' .
                     'Converting ie a jpeg with quality:50 to ie quality:80 does not get you better quality ' .
                     'than converting it to quality:80, but it does get you a much bigger file - so you ' .
                     'really should enable this option.' . "\n\n" .
-                    'The option is ignored for PNG and never adjusts quality up. ' . "\n\n" .
+                    'The option is ignored for PNG and never adjusts quality above the requested value. ' . "\n\n" .
                     'The feature requires Imagick, ImageMagick or Gmagick in order to detect the quality of ' .
                     'the jpeg. ' . "\n\n" .
                     'PS: The "auto-limit" option is relative new. However, before this option, you could achieve ' .
@@ -119,6 +133,29 @@ trait OptionsTrait
                         ]
                     ],
                     'display' => "option('encoding') != 'lossless'"
+                ]
+            ]],
+            ['auto-limit-headroom', 'int', [
+                'title' => 'Auto-limit headroom',
+                'description' =>
+                    'Specifies how much of the gap between the detected JPEG quality and the requested ' .
+                    'quality to add back when auto-limit is applied. For example, with requested quality 80 ' .
+                    'and detected JPEG quality 40, 0 percent produces 40, 50 percent produces 60, and ' .
+                    '100 percent produces 80. The option only applies when auto-limit is enabled and ' .
+                    'the JPEG quality can be detected.',
+                'default' => 0,
+                'minimum' => 0,
+                'maximum' => 100,
+                'ui' => [
+                    'component' => 'slider',
+                    'advanced' => true,
+                    'links' => [
+                        [
+                            'Guide',
+                            $introMd . '#preventing-unnecessarily-high-quality-setting-for-low-quality-jpegs'
+                        ]
+                    ],
+                    'display' => "(option('encoding') != 'lossless') && option('auto-limit')"
                 ]
             ]],
             ['alpha-quality', 'int', [

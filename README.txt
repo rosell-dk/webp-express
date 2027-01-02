@@ -76,7 +76,7 @@ WebP Express has a bunch of methods available for converting images: Executing c
 
 In case no conversion methods are working out of the box, you have several options:
 - You can install this plugin on another website, which supports a local conversion method and connect to that using the "Remote WebP Express" conversion method
-- You can [purchase a key](https://ewww.io/plans/) for the ewww cloud converter. They do not charge credits for webp conversions, so all you ever have to pay is the one dollar start-up fee :)
+- You can [purchase a key](https://ewww.io/plans/) for the ewww cloud converter. It is a paid service, so check the plans page for current pricing.
 - You can set up [webp-convert-cloud-service](https://github.com/rosell-dk/webp-convert-cloud-service) on another server and connect to that. Its open source.
 - You can try to meet the server requirements of cwebp, gd, imagick or gmagick. Check out [this wiki page](https://github.com/rosell-dk/webp-convert/wiki/Meeting-the-requirements-of-the-converters) on how to do that
 
@@ -176,24 +176,6 @@ Bread on the table don't come for free, even though this plugin does, and always
 * 27 Nov: Malte
 * 25 Nov: mica from sirup.org
 * 20 Sep: Greg
-* 5 Aug: Abilio Varjao
-* 23 Mar: hung minh dang
-* 5 Jan: Joel
-
-**Persons who recently contributed on [github sponsors](https://github.com/sponsors/rosell-dk) - Thanks!**
-* 16 Dec: kcrlost
-* 16 Dec: Yakovos Frountas (Greece)
-
-**Persons who contributed with extra generously amounts of coffee / lifetime backing (>80$) - thanks!:**
-
-* Patrick Müller ($250)
-* Max Kreminsky ($115)
-* Justin - BigScoots ($105)
-* Bill Vallance ($102)
-* Joel ($100)
-* Label Vier ($100)
-* Sebastian ($99)
-* Tammy Lee ($90)
 
 == Frequently Asked Questions ==
 
@@ -225,7 +207,7 @@ You can also look at the headers. When WebP Express has redirected to an existin
 Don't fret - you have options!
 
 - If you a controlling another WordPress site (where the local conversion methods DO work), you can set up WebP Express there, and then connect to it by configuring the “Remote WebP Express” conversion method.
-- You can also setup the ewww conversion method. To use it, you need to purchase an api key. They do not charge credits for webp conversions, so all you ever have to pay is the one dollar start-up fee 🙂 (unless they change their pricing – I have no control over that). You can buy an api key here: https://ewww.io/plans/
+- You can also setup the ewww conversion method. To use it, you need to purchase an api key. It is a paid service, so check https://ewww.io/plans/ for current pricing.
 - I have written a [template letter](https://github.com/rosell-dk/webp-convert/wiki/A-template-letter-for-shared-hosts) which you can send to your webhost
 - You can try to get one of the local converters working. Check out [this page](https://github.com/rosell-dk/webp-convert/wiki/Meeting-the-requirements-of-the-converters) on the webp-convert wiki. There is also this [test/troubleshooting script](https://github.com/rosell-dk/webp-convert/wiki/A-PHP-script-for-the-webhost) which is handy when messing around with this.
 - Finally, if you have access to another server and are comfortable with installing projects with composer, you can install [webp-convert-cloud-service](https://github.com/rosell-dk/webp-convert-cloud-service). It's open source.
@@ -826,6 +808,37 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 
 == Changelog ==
 
+= 0.26.0 =
+* Bugfix: On multisite installs, converting an image uploaded to a sub-site stored the WebP at a location that the .htaccess delivery rules never looked at - every first delivery went through the PHP converter, and deleting the original missed the WebP that was actually served, leaving orphaned files behind. With per-site plugin activation, same-named uploads on different sub-sites could also overwrite each other's WebP. The uploads folder is now always treated as the main site's uploads folder, so a sub-site's WebPs land in a sites/<id> subfolder of the cache and conversion, delivery and deletion agree again. On multisite, the configuration and .htaccess rules are regenerated once after updating, and any stale rules left in sub-site uploads folders are removed (#612). Thanks to tcharbonnier-gp-aviva for reporting
+* Bugfix: On Windows installs (for example XAMPP), converting could fail with "Path of source is not within a valid image root" when an image path and the uploads folder used different path separators (backslashes vs forward slashes). Path comparisons now handle mixed separators, image-root matching now requires a proper path-separator boundary (so a folder merely sharing a name prefix with the uploads folder, such as "uploads-private", is no longer mistaken for being inside it), and a document root ending in a backslash no longer produces a doubled separator in the generated rules (#557). Thanks to dartrax for reporting
+* Bugfix: Saving the settings now creates the uploads and cache folders first when they do not exist yet. On a brand-new installation (before the first upload) or when saving programmatically (for example via WP-CLI), the .htaccess rules for those folders could otherwise be lost silently (#664)
+* Bugfix: On multisite installs, the automatic platform-change discovery described above now runs as well. It was previously disabled there because the recorded environment could differ between sub-sites; with the multisite destination changes in this release that is no longer the case, so a moved multisite network also recovers its configuration and .htaccess rules automatically (#666)
+* Bugfix: On multisite installs with per-site activation, the "Alter HTML" settings were mirrored into per-blog options, so saving the settings from one site left other sites serving stale values. The front-end now reads the settings directly from the shared `webp-express-config` site option, and the mirrors are no longer written (#668)
+* Bugfix: When the ewww cloud converter failed, WebP Express tried to record it by editing the old `config.json` and `wod-options.json` files - names that are no longer used now that the config lives in the database and the wod-options file has a randomized name (and can be removed entirely). Failures are now reported through the flag mechanism described below (#686)
+* Improvement: Failures encountered by the standalone conversion scripts (WebP on demand and the WebP realizer) are now reported to the WordPress side through empty marker flags in a `flags` folder and diagnosed against the current configuration on the next page view. Planting a flag is just creating an empty file, with no locks or payload, so it cannot fail image delivery. When ewww fails consistently it is temporarily paused for an hour (shown as paused in the settings, where it can be enabled again immediately) rather than deactivated or having keys rotated; the specific reason for an ewww failure cannot be reliably inferred. The pause is communicated to the standalone scripts through an expiring marker file, so no `wod-options.json` rewrite is needed for pausing or unpausing. Other converters are never deactivated automatically - deactivation remains a manual choice and the rest of the converter stack stays as fallback - but a known-good test image probe detects when no converter works; in that case on-demand conversion is turned off, Alter HTML is set to only reference webps that exist, and an admin notice explains what happened and warns to invalidate any page cache. Flags contain no API keys or secrets and stale flags are harmless (#687)
+* Internal: The config hash that names the shared wod-options file (and is embedded in the generated rules) is now always stored as a site option, instead of a per-blog option on per-site multisite installs, where blogs could diverge onto different hashes. An existing per-blog hash is adopted on first use, so existing wod files and rules keep matching (#670)
+* Internal: Image-root definitions now always store an absolute path together with an optional document-root-relative path, decided per root; a single resolver and one location-comparison rule are shared by drift detection, the outdated-rules check and CacheMover. Legacy definitions remain readable and existing installs regenerate once after updating (#696)
+* Improvement: Conversion logs now use a single layout based on the image roots, instead of mirroring the document root for sources beneath it. Logs written before the update stay where they are and remain readable in the File Manager log view; new logs are written to the unified location (#657)
+* Improvement: The "image roots" .htaccess rules no longer match source images by their absolute file path: the capture now anchors on the URL, and the converted-file checks accept both a %{DOCUMENT_ROOT}-based location and the absolute one. Existing webp images therefore keep being served directly after a site move, without regenerating the rules (verified on Apache and LiteSpeed). The rules are regenerated once after updating (#663)
+* Internal: Added a LiteSpeed test environment (LiteSpeed Web Server with PHP 8.3, port 8083) so behaviour can also be verified under LiteSpeed's rewrite engine - the server most shared hosts run - ahead of the planned move-resilient rules work (phase 6). The Apache development environment was renamed from `dev` to `apache` in the same step (#662)
+* Internal: Added a complete multisite test matrix: eight Docker environments covering subdirectory/subdomain installs, network/per-site plugin activation and both destination structures, each with an automated scenario verification that reproduced the multisite path problems (#612) in a measurable way - the fix for them is verified against these scenarios. The existing Docker environments were renamed to shorter, aspect-focused names (dev, release-test, nginx) (#660)
+* Bugfix: Converting (bulk, upload, CLI and File Manager) no longer fails with "path is outside document root" on servers where the document root does not match the WordPress installation - it can be misconfigured, the site can be set up with an Apache "Alias" directive, or the release directory can be symlinked. The sanity checks that guard conversions are now anchored at the image roots (uploads, themes, plugins, wp-content, index) and the cache root rather than at the document root, which only added failure modes. The nginx "webp realizer" flow is covered as well (#344, #584, #585, #614). Thanks to idocme, monoflopp, asimongm and annpocoyo for reporting
+* Bugfix: On nginx, a request for a webp at the location of a non-uploads image - an URL shape that the plugin itself never produces - made the "webp realizer" convert it and store the webp right next to the original. Mingling only applies to the uploads folder, so such requests are now answered with a 404 instead (#658)
+* New: WebP Express now discovers changes in the platform configuration by itself: a daily cron check compares the environment with the one recorded when the settings were last saved (document root, image roots), and when things have drifted - the site was moved, wp-content or the uploads folder was relocated, the document root was reconfigured - the configuration and the .htaccess rules are regenerated automatically. A notice on the settings page reports what was detected, and what to do in the rare case that the automatic regeneration could not complete (#659)
+* Improvement: The plugin settings are now stored in the database (in the `webp-express-config` site option) instead of a JSON file under `wp-content/webp-express/config`. Saving the settings no longer depends on that folder being writable, the settings survive site migrations that do not copy the plugin's files, and tooling (theme installers, WP-CLI, Composer-managed installs) can preconfigure the plugin through the WordPress options API. On updating, the existing settings are copied over automatically; the old file is left in place (unused) until the next release, so downgrading still finds your settings as of the update. Relatedly, the generated wod options file - which the converter scripts that do not load WordPress read, and which contains converter API keys - is now only generated when one of the two redirections ("redirection to converter" / "create webp upon request") is enabled; when both are off and the .htaccess capability probes positively prove that our rewrite rules are being processed, the file is removed instead of being left on disk. In every case where that cannot be positively proven (for example nginx setups with hand-written rules), the file is kept as before (#283). Thanks to lwxbr for reporting
+* Improvement: The help for the "Destination structure" option now explains the resilience difference between the two options: "Image roots" does not depend on the document root at all, while "Document root" (when it can be used) survives a whole-site move better
+* Bugfix: Existing WebP images can now be served directly by the generated .htaccess rules when the server's document root ends in a slash. The fix also repairs the rules in the site root on such servers. The .htaccess files must be regenerated to get the fix - use "Save settings and force new .htaccess rules" (#654). Thanks to timohubois from Germany for reporting
+* Bugfix: Bulk Convert no longer stops permanently when a single conversion request fails (server error, timeout or a non-JSON response). It retries a few times, then skips the file and continues, showing the server error. An expired security nonce now stops the run with a clear message instead of hanging silently (#651)
+* Added new "auto-limit-headroom" option for a less aggressive auto-limitter. If you want to keep previous behaviour, set auto-limit-headroom to 0
+* Gd converter now supports lossless encoding on PHP 8.1+ (and falls back to lossy, with a warning, instead of failing when lossless is not supported)
+* New notification after updating: when Gd can encode lossless WebP on your system, WebP Express suggests enabling PNG conversion (if you only convert JPEGs) or reconverting existing PNGs (if Gd is first in the converter stack). The notification can be dismissed
+* Documentation: Removed the outdated claim that the ewww cloud converter only costs a one dollar start-up fee from the plugin description, the welcome screen and the ewww converter help text and added a source guard against it returning. EWWW no longer offers that pricing, so it is now described as a paid service linking to its plans page for current pricing, without stating a price that will go stale again (#661, originally reported in #557). Thanks to dartrax for reporting
+
+= 0.25.20 =
+(released 23 Dec 2026)
+* Bugfix: Some hosts disables "getmypid" and 0.25.19 introduced a dependency on it. Created workaround when getmyip is not available. Thanks to @sergeymirza2md for reporting
+* Security: Added certificate validation in the Wpc and Ewww converters 
+
 = 0.25.19 =
 (released 14 Dec 2026)
 * Updated the bundled webp-convert library to 2.9.8. All bundled cwebp binaries are replaced with 1.6.0 builds, which are not affected by CVE-2023-4863 and CVE-2023-1999. Thanks to wynot for reporting the flagged files on the Wordpress support forum
@@ -853,6 +866,6 @@ If you want to make sure that my coffee supplies don't run dry, you can even buy
 For older releases, see changelog.txt
 
 == Upgrade Notice ==
-= 0.25.19 =
-* Replaces all bundled cwebp binaries with builds not affected by CVE-2023-4863 and CVE-2023-1999. Provided a lot of other bug fixes (see changelog)
+= 0.25.20 =
+* Two minor fixes (a bug and security fix). By the way, stay tuned - I have been quite active working on old standing issues. A major stability release is scheduled for 5th of January 2027
 

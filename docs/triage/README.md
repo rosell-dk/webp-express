@@ -16,7 +16,7 @@ Last reviewed: **2026-12-12** — 185 open issues, 4 open pull requests.
 2. Pick work from P0, then P1. P2 is feature work and only starts when P0/P1 are clear.
 3. When an issue closes, remove its row here. When a new hot report arrives, add it.
 4. If an issue needs an engineering decision (not just a fix), open a file in
-   [`docs/todos/`](../todos/README.md) and link the GitHub issue from both sides.
+   the GitHub issue (see [../todos/README.md](../todos/README.md) for the old-todo-number index).
 
 Rules:
 
@@ -40,7 +40,7 @@ Rules:
 
 | Issue | Problem | Status |
 | --- | --- | --- |
-| #635 | `webp-convert`'s `Wpc.php` uses PHP 7 syntax, so opening the File Manager is fatal on PHP 5.6. | Fixed upstream in 2.9.7; vendor update prepared 2026-12-14, closes on push. See [todo 001](../todos/001-php-56-compatibility.md). |
+| #635 | `webp-convert`'s `Wpc.php` uses PHP 7 syntax, so opening the File Manager is fatal on PHP 5.6. | Fixed upstream in 2.9.7; vendor update prepared 2026-12-14, closes on push. See [#672](https://github.com/rosell-dk/webp-express/issues/672). |
 | #626 | JPEG uploads fail until the plugin is deactivated (Jan 2026). | Diagnostic steps sent 2026-12-12; likely upload-time conversion rather than #620. |
 | #606 | Report of original PNGs being deleted from the server. | Verified that no code path deletes originals; waiting for the reporter to reply to the findings. |
 
@@ -54,19 +54,23 @@ These all fail the same check against `DOCUMENT_ROOT`. Treat them as one design
 problem, not eight bugs: let the user declare image roots and prefer WordPress
 paths over the server's document root.
 
-- **#344** destination path reported outside document root
-- **#584** `DOCUMENT_ROOT` does not match the actual WordPress install
-- **#585** Apache `Alias` directive
-- **#614** NGINX realizer with a symlinked release directory
-- **#335** symlinked `wp-content` plus physical `WP_CONTENT_DIR`
-- **#305** WordPress installed in a subfolder
-- **#299** request to bypass the document-root sanity check
+Analysis and plan: [path-issues.md](path-issues.md). Tracking issue: **#656**,
+which aims to clear this whole cluster (and #612/#557 alongside it).
+Path-handling mechanics: [../paths.md](../paths.md). Phase 0 (the regression
+safety net), Phase 1 (re-anchoring the conversion-time checks at image
+roots), Phase 2 (verifying and pinning the #335 fallback), Phase 3
+(drift discovery + automatic regeneration, #659), Phase 4 (the multisite
+destination convention, #612), Phase 5 (Windows separators and
+prefix-matching polish, #557) and Phase 6 (move-resilient image-roots
+rules, #663) have landed; #344, #584, #585, #614, #299, #305, #335, #658,
+#659, #612, #557 and #663 are closed; #657 (log layout unification) is
+closed as well. The path
+plan is complete; what remains under #656 is follow-up polish as reports come in.
 
 ### Multisite
 
-- **#612** `Convert::getDestination` omits `sites/<id>` (concrete diagnosis)
 - **#593** only the last-saved site works; a bool reaches the sanity check
-- **#478** stale `.htaccess` files left in subsite upload folders
+- **#478** stale `.htaccess` files left in subsite upload folders (migration 19 now deactivates WebP Express rules left in sub-site uploads folders on multisite; the general case remains tracked here)
 
 ### PHP 8 and logging
 
@@ -89,11 +93,12 @@ paths over the server's document root.
 
 - **#430** an `&` in a filename breaks `webp-on-demand.php`
 - **#501** umlauts make Bulk Convert find the same files forever
-- **#557** Windows path separator handling (XAMPP)
 - **#602** `image.jpg` and `image.png` overwrite each other's `.webp` with `mingled` + `set` (verified)
 - **#416** converted image downloads with the wrong extension when redirecting
 
 ### Bulk Convert robustness
+
+Grouped analysis of the GitHub and WordPress.org reports: [bulk-convert.md](bulk-convert.md).
 
 - **#316** stuck on large files
 - **#576** timeout on large libraries

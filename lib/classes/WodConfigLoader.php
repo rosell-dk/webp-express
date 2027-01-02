@@ -72,6 +72,57 @@ class WodConfigLoader
     }
 
     /**
+     * Plant the recovery flag (#659).
+     *
+     * A delivery/conversion request failed. The most common reason is that
+     * the platform configuration has drifted from the stored snapshot - the
+     * document root became unavailable or moved, the image roots moved, or
+     * the rules were written for a different setup. The next WordPress
+     * request (any page visit - no admin login needed) consumes the flag and
+     * runs the platform-change check; the check itself decides whether
+     * anything is actually wrong, so a flag planted by a crafted request is
+     * harmless - it costs one cheap comparison.
+     *
+     * The flag is an empty marker in the "flags" folder of the WebP Express
+     * content dir (wp-content/webp-express) - never inside the plugin dir,
+     * where security plugins would flag an unexpected file in their integrity
+     * checks. When the failure happened before the content dir was located
+     * (for example when the document root itself became unavailable), it is
+     * found by inspection instead (PathHelper::guessWebPExpressContentDir) -
+     * and when even that cannot safely establish it, the mission is abandoned:
+     * no file is written anywhere, and the daily platform-change check covers
+     * the recovery.
+     *
+     * The flag is only written when missing, so request storms cannot cause
+     * write storms.
+     *
+     * @param  mixed    $contentDirOverride   (optional) A string to pretend the
+     *                                        content dir was located here; null to
+     *                                        pretend it was NOT located (used by
+     *                                        tests). Default: use the located dir.
+     * @param  string   $pluginDirOverride    (optional) Pretend the plugin dir is
+     *                                        here, for the fallback inspection
+     *                                        (used by tests)
+     */
+    protected static function plantRecoveryFlag($contentDirOverride = false, $pluginDirOverride = null)
+    {
+        if ($contentDirOverride === false) {
+            $flagDir = self::$webExpressContentDirAbs;
+        } else {
+            $flagDir = $contentDirOverride;
+        }
+        if (is_null($flagDir)) {
+            $pluginDir = is_null($pluginDirOverride) ? dirname(dirname(__DIR__)) : $pluginDirOverride;
+            $flagDir = PathHelper::guessWebPExpressContentDir($pluginDir);
+        }
+        if (is_null($flagDir)) {
+            // Abandon: the content dir could not be safely established
+            return;
+        }
+        Flags::plant(Flags::PLATFORM_CHANGE, $flagDir);
+    }
+
+    /**
      *  Get environment variable set with mod_rewrite module
      *  Return false if the environment variable isn't found
      */
@@ -318,21 +369,71 @@ class WodConfigLoader
 
         self::$options = json_decode($json, true);
         self::$wodOptions = self::$options['wod'];
+
+        // Respect temporarily paused converters (#687). New pauses are
+        // signalled by an expiring marker in flags/to-standalone (so no
+        // wod-options rewrite is needed); paused-until in the file is still
+        // honoured for compatibility with already-generated files.
+        if (isset(self::$options['webp-convert']['convert']['converters']) &&
+            is_array(self::$options['webp-convert']['convert']['converters'])) {
+            self::$options['webp-convert']['convert']['converters'] = ConvertersHelper::filterOutPaused(
+                self::$options['webp-convert']['convert']['converters']
+            );
+            if (Flags::isEwwwPaused(self::$webExpressContentDirAbs)) {
+                $filtered = [];
+                foreach (self::$options['webp-convert']['convert']['converters'] as $converter) {
+                    if (is_array($converter) && isset($converter['converter']) && ($converter['converter'] == 'ewww')) {
+                        continue;
+                    }
+                    if ($converter === 'ewww') {
+                        continue;
+                    }
+                    $filtered[] = $converter;
+                }
+                self::$options['webp-convert']['convert']['converters'] = $filtered;
+            }
+        }
     }
 
     /**
      *  Must be called after conversion.
+     *
+     *  Plant a marker flag when ewww was in the stack and failed. The
+     *  reason cannot be reliably inferred here (it could be an API key,
+     *  quota, a corrupt source image, ...); the WordPress side counts
+     *  consistent failures and pauses ewww (#687).
+     *
+     *  @return  boolean  True when an ewww failure was flagged.
      */
-    protected static function fixConfigIfEwwwDiscoveredNonFunctionalApiKeys()
+    protected static function flagEwwwFailureIfNeeded()
     {
-        if (isset(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion)) {
-            // We got an invalid or exceeded api key (at least one).
-            //error_log('look:' . print_r(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion, true));
-            EwwwTools::markApiKeysAsNonFunctional(
-                Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion,
-                self::$webExpressContentDirAbs . '/config'
-            );
+        if (!empty(Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion)) {
+            Flags::plant(Flags::EWWW_FAILED, self::$webExpressContentDirAbs);
+            Ewww::$nonFunctionalApiKeysDiscoveredDuringConversion = null;
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     *  Must be called after conversion/serving.
+     *
+     *  When the destination is missing (or older than the source), no
+     *  conversion was produced. Plant a marker flag so the WordPress side
+     *  can diagnose whether a converter is broken or whether it was just
+     *  a per-image failure (#687).
+     */
+    protected static function flagConversionFailureIfNeeded($source, $destination)
+    {
+        $destinationIsUsable = @file_exists($destination);
+        if ($destinationIsUsable) {
+            $sourceTime = @filemtime($source);
+            $destinationTime = @filemtime($destination);
+            if (($sourceTime === false) || ($destinationTime === false) || ($destinationTime >= $sourceTime)) {
+                return;
+            }
         }
 
+        Flags::plant(Flags::CONVERSION_FAILURE, self::$webExpressContentDirAbs);
     }
 }

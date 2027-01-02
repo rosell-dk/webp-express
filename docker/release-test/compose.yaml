@@ -1,0 +1,82 @@
+name: wordpress-apache-php83-prerelease
+
+services:
+
+  db:
+    image: mariadb:11.4
+
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+
+    volumes:
+      - db_data:/var/lib/mysql
+
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  wordpress:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: webp-express-wordpress:php8.3-apache
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    ports:
+      - "8081:80"
+
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DEBUG: "1"
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_DEBUG_LOG', true);
+        define('WP_DEBUG_DISPLAY', true);
+      WEBP_EXPRESS_SELF_TEST_HOST: 127.0.0.1:80
+
+    volumes:
+      # Persistent WordPress installation. The plugin is installed as a zip
+      # through wp-admin (or WP-CLI), exactly like a real user would.
+      - wordpress_data:/var/www/html
+
+  # On-demand WP-CLI, sharing the WordPress installation:
+  #   docker compose run --rm cli wp plugin list
+  # Behind a profile, so `docker compose up -d` does not start it.
+  cli:
+    build:
+      context: ../cli
+      dockerfile: Dockerfile
+    image: webp-express-cli:php8.3
+    profiles: ["cli"]
+    # Match the uid of www-data in the WordPress image (33), not the cli
+    # image's own www-data (82), so files created by WP-CLI stay writable
+    # by the web server.
+    user: "33:33"
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+
+    volumes:
+      - wordpress_data:/var/www/html
+
+volumes:
+  db_data:
+  wordpress_data:

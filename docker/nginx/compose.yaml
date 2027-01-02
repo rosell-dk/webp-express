@@ -1,0 +1,107 @@
+name: wordpress-nginx-fpm-php83-dev
+
+services:
+
+  db:
+    image: mariadb:11.4
+    environment:
+      MYSQL_DATABASE: wordpress
+      MYSQL_USER: wordpress
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  wordpress:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: webp-express-wordpress:php8.3-fpm
+    depends_on:
+      db:
+        condition: service_healthy
+
+    # No "ports" here: PHP-FPM listens on 9000 internally and is only
+    # reached by the nginx container.
+
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DEBUG: "1"
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_DEBUG_LOG', true);
+        define('WP_DEBUG_DISPLAY', true);
+      WEBP_EXPRESS_SELF_TEST_HOST: nginx:80
+
+
+    volumes:
+      # Persistent WordPress installation
+      - wordpress_data:/var/www/html
+      # The plugin repository (two levels up), read-write: the plugin writes
+      # config and converted files
+      - type: bind
+        source: ../..
+        target: /var/www/html/wp-content/plugins/webp-express
+
+  nginx:
+    image: nginx:stable
+    restart: "no"
+    depends_on: [wordpress]
+    ports:
+      - "8082:80"
+    volumes:
+      - type: volume
+        source: wordpress_data
+        target: /var/www/html
+        read_only: true
+      # Same plugin repository, read-only. nginx needs to see wod/*.php for try_files $uri =404
+      - type: bind
+        source: ../..
+        target: /var/www/html/wp-content/plugins/webp-express
+        read_only: true
+      - type: bind
+        source: ./nginx.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+
+  # On-demand WP-CLI, sharing the WordPress installation and the plugin checkout:
+  #   docker compose run --rm cli wp webp-express convert --help
+  # Behind a profile, so `docker compose up -d` does not start it.
+  cli:
+    build:
+      context: ../cli
+      dockerfile: Dockerfile
+    image: webp-express-cli:php8.3
+    profiles: ["cli"]
+    # Match the uid of www-data in the WordPress image (33), not the cli
+    # image's own www-data (82), so files created by WP-CLI stay writable
+    # by the web server.
+    user: "33:33"
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+      WORDPRESS_DB_NAME: wordpress
+
+    volumes:
+      - wordpress_data:/var/www/html
+      - type: bind
+        source: ../..
+        target: /var/www/html/wp-content/plugins/webp-express
+
+volumes:
+  db_data:
+  wordpress_data:

@@ -38,8 +38,8 @@ class SelfTestRedirectToWebPRealizer extends SelfTestRedirectAbstract
         //$sourceUrl = Paths::getUploadUrl() . '/' . $sourceFileName;
         $sourceUrl = Paths::getUrlById($rootId) . '/webp-express-test-images/' . $sourceFileName;
 
-        AlterHtmlHelper::$options = json_decode(Option::getOption('webp-express-alter-html-options', null), true);
-        AlterHtmlHelper::$options['only-for-webps-that-exists'] = false;
+        AlterHtmlHelper::$options = AlterHtmlInit::getConfig();
+        AlterHtmlHelper::$options['alter-html']['only-for-webps-that-exists'] = false;
 
         // TODO: Check that AlterHtmlHelper::$options['scope'] is not empty
         //       - it has been seen to happen
@@ -63,7 +63,7 @@ class SelfTestRedirectToWebPRealizer extends SelfTestRedirectAbstract
             $log[] = 'parsed url:' . print_r(parse_url(Paths::getUrlById($rootId)), true);
             $log[] = 'scope:' . print_r(AlterHtmlHelper::$options['scope'], true);
             $log[] = 'cached options:' . print_r(AlterHtmlHelper::$options, true);
-            $log[] = 'cached options: ' . print_r(Option::getOption('webp-express-alter-html-options', 'not there!'), true);
+            $log[] = 'cached options (from the webp-express-config site option): ' . print_r(AlterHtmlHelper::$options, true);
         }
 
 
@@ -182,8 +182,8 @@ class SelfTestRedirectToWebPRealizer extends SelfTestRedirectAbstract
         $log[] = '# Testing redirection to converter';
 
         $createdTestFiles = false;
-        if (!file_exists(Paths::getConfigFileName())) {
-            $log[] = 'Hold on. You need to save options before you can run this test. There is no config file yet.';
+        if (!Config::hasStoredConfig()) {
+            $log[] = 'Hold on. You need to save options before you can run this test. There is no configuration stored yet.';
             return [true, $log, $createdTestFiles];
         }
 

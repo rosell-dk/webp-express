@@ -1,0 +1,3 @@
+# Local credentials and settings for the Docker environments.
+# Copy the .env.example next to the compose file to .env.
+.env

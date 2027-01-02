@@ -9,6 +9,9 @@ use \WebPExpress\Config;
 include_once __DIR__ . '../../lib/classes/Paths.php';
 use \WebPExpress\Paths;
 
+include_once __DIR__ . '/../lib/classes/WodOptions.php';
+use \WebPExpress\WodOptions;
+
 include_once __DIR__ . '/../lib/classes/Config.php';
 
 
@@ -33,6 +36,6 @@ $options['access'] = [
     'whitelist' => $webServiceConfig['whitelist']
 ];
 
-$options['webp-convert'] = Config::generateWodOptionsFromConfigObj($config);
+$options['webp-convert'] = WodOptions::generate($config);
 
 WebPConvertCloudService::handleRequest($options);

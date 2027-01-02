@@ -116,10 +116,55 @@ class SanityCheckFileInRootsTest extends TestCase
 
     public function testSkipsMissingRootAndStillMatchesLaterRoot()
     {
-        // filePathWithinOneOfTheseRoots() would throw on the first root here
+        // A missing root cannot contain an existing file; it is skipped and
+        // later roots can still match.
         $this->assertAccepted(
             $this->uploads . '/a.jpg',
             [$this->base . '/does-not-exist', $this->uploads]
+        );
+    }
+
+    // ------------------------------------------------------------------
+    //  filePathWithinOneOfTheseRoots (paths that need not exist)
+    // ------------------------------------------------------------------
+
+    /**
+     * The destination of a conversion does not exist yet - the check must
+     * accept it beneath a root (#656 phase 1).
+     */
+    public function testPathVariantAcceptsNonExistingPathBeneathRoot()
+    {
+        $dest = $this->uploads . '/2026/does-not-exist-yet.jpg.webp';
+        $this->assertSame($dest, SanityCheck::filePathWithinOneOfTheseRoots($dest, [$this->uploads]));
+    }
+
+    public function testPathVariantAcceptsPathBeneathRootThatDoesNotExistYet()
+    {
+        // A fresh install may not have created the cache root yet; the
+        // lexical containment must still work (#656 phase 1).
+        $cacheRoot = $this->base . '/cache-root-not-created-yet';
+        $dest = $cacheRoot . '/doc-root/wp-content/uploads/a.jpg.webp';
+
+        $this->assertSame($dest, SanityCheck::filePathWithinOneOfTheseRoots($dest, [$cacheRoot]));
+    }
+
+    public function testPathVariantRejectsPathOutsideRoots()
+    {
+        $this->expectException(SanityException::class);
+        $this->expectExceptionMessage('outside allowed roots');
+
+        SanityCheck::filePathWithinOneOfTheseRoots(
+            $this->outside . '/secret.jpg.webp',
+            [$this->uploads]
+        );
+    }
+
+    public function testPathVariantIgnoresInvalidRootEntries()
+    {
+        $dest = $this->uploads . '/a.jpg.webp';
+        $this->assertSame(
+            $dest,
+            SanityCheck::filePathWithinOneOfTheseRoots($dest, [null, '', false, 42, [], $this->uploads])
         );
     }
 

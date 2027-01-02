@@ -2,8 +2,13 @@
 
 use \WebPExpress\Config;
 use \WebPExpress\Messenger;
+use \WebPExpress\MigrationRegenerator;
+use \WebPExpress\Migrations\MigrationContext;
+use \WebPExpress\Migrations\MigrationFinalizer;
 use \WebPExpress\Option;
 use \WebPExpress\State;
+
+require_once __DIR__ . '/MigrationRegenerator.php';
 
 /*
 In 0.4.0, we had a 'webp-express-configured' option.
@@ -15,7 +20,7 @@ if (Option::getOption('webp-express-configured', false)) {
 
 /*
 In 0.1, we did not have the 'webp-express-configured' option.
-To determine if WebP Express was configured in 0.1, we can test the (now obsolete) webp_express_converters option
+To determine if WebP Express was configured in 0.1, we can test the (Now obsolete) webp_express_converters option
 As long as there are still users on 0.1, we must do the following:
 */
 if (!Option::getOption('webp-express-configured', false)) {
@@ -30,15 +35,102 @@ if (!(State::getState('configured', false))) {
     Option::updateOption('webp-express-migration-version', WEBPEXPRESS_MIGRATION_VERSION);
 } else {
 
-    for ($x = intval(Option::getOption('webp-express-migration-version', 0)); $x < WEBPEXPRESS_MIGRATION_VERSION; $x++) {
-        if (intval(Option::getOption('webp-express-migration-version', 0)) == $x) {
-            // run migration X+1, which upgrades from X to X+1
-            // It must take care of updating the "webp-express-migration-version" option to X+1, - if successful.
-            // If unsuccessful, it must leaves the option unaltered, which will prevent
-            // newer migrations to run, until the problem with that migration is fixed.
-            include __DIR__ . '/migrate' . ($x + 1) . '.php';
+    $storedMigrationVersion = intval(Option::getOption('webp-express-migration-version', 0));
+    $clampedFromNewerVersion = false;
+
+    if ($storedMigrationVersion > WEBPEXPRESS_MIGRATION_VERSION) {
+        // Development installs that ran a since-renumbered migration
+        // (#683): clamp, so we do not re-include this file on every load.
+        Option::updateOption('webp-express-migration-version', WEBPEXPRESS_MIGRATION_VERSION);
+        $storedMigrationVersion = WEBPEXPRESS_MIGRATION_VERSION;
+        $clampedFromNewerVersion = true;
+    }
+
+    if ($storedMigrationVersion < WEBPEXPRESS_MIGRATION_VERSION || $clampedFromNewerVersion) {
+        // #683: migrate the config to the database before any numbered
+        // migration runs, so every config-touching step - regardless of
+        // the version upgrading from - works on the database copy.
+        // No-op when there is no legacy config file yet (migrate1
+        // creates the config, through the pipeline persist, in the database).
+        // Also run for clamped development installs, so their file-based
+        // config (and any embedded environment snapshot) still converges.
+        require_once __DIR__ . '/ConfigToDatabaseMigrator.php';
+        \WebPExpress\Migrations\ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase();
+    }
+
+    // Load the config once. Steps mutate this copy; the runner persists
+    // it after every step, so a crashed chain resumes from the last
+    // completed step. False when there is no config yet (migrate1).
+    //
+    // Migrate4 must see the raw config: historically it loaded via
+    // Config::loadConfig() (not loadConfigAndFix), and Config::fix()
+    // would apply the default operation mode and overwrite a legacy
+    // non-"original" failure response before Migrate4 could detect it
+    // and move the config to "tweaked" mode. From Migrate5 onward,
+    // every historical migration loaded with loadConfigAndFix(false),
+    // so the config is fixed before the first step when upgrading from
+    // version 4+, and after every step from Migrate4 onward (#683).
+    $loadedConfig = Config::loadConfig();
+    $ctx = new MigrationContext(($loadedConfig === false) ? false : $loadedConfig);
+    if ($storedMigrationVersion >= 4) {
+        $ctx->fixConfig();
+    }
+
+    $targetMigrationVersion = intval(WEBPEXPRESS_MIGRATION_VERSION);
+    $stepNumber = $storedMigrationVersion + 1;
+    while ($stepNumber <= $targetMigrationVersion) {
+        $stepClass = '\WebPExpress\Migrations\Steps\Migrate' . $stepNumber;
+        if (!class_exists($stepClass)) {
+            break;
         }
+        $step = new $stepClass();
+
+        $step->up($ctx);
+
+        // Fix the config after Migrate4 onward, and before persisting,
+        // so a 0.x-created raw config gets defaults before Migrate5 and
+        // operation-mode changes made by a step take effect for the
+        // next step and the finalizer (#683).
+        if ($stepNumber >= 4) {
+            $ctx->fixConfig();
+        }
+
+        // Deliver the step's queued messages (#683). Steps only queue
+        // notices that remain relevant after updating, so no filtering
+        // is needed here.
+        $ctx->flushMessages();
+
+        if ($ctx->abortRequested) {
+            break;
+        }
+
+        // Persist this step's config changes before advancing the
+        // version, so a crash resumes after this step. The persist
+        // is a plain database write: no .htaccess, no wod-options,
+        // no capability tests (see MigrationContext::saveConfig()).
+        if (is_array($ctx->config) && !$ctx->saveConfig()) {
+            Messenger::addMessage(
+                'error',
+                'WebP Express failed migrating its configuration. Probably you need to grant write permissions in your wp-content folder.'
+            );
+            break;
+        }
+
+        // Cleanup actions (such as deleting the legacy 0.x options that
+        // Migrate1 consumed) run only now that the new config is stored.
+        $ctx->runPostPersistActions();
+
+        $nextStepNumber = (isset($step->skipTo) ? intval($step->skipTo) : $stepNumber) + 1;
+        Option::updateOption('webp-express-migration-version', strval($nextStepNumber - 1));
+        $stepNumber = $nextStepNumber;
+    }
+
+    // Finalizer (#683): regenerate what the steps declared they
+    // changed, exactly once. Only act when the whole chain reached the
+    // target version: on abort, missing step or failed persist the
+    // context holds unsaved/partial changes and the chain will resume.
+    $chainCompleted = ($stepNumber > $targetMigrationVersion);
+    if ($chainCompleted) {
+        MigrationFinalizer::finalize($ctx);
     }
 }
-
-//KeepEwwwSubscriptionAlive::keepAliveIfItIsTime($config);
