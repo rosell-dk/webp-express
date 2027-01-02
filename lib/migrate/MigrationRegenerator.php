@@ -164,7 +164,8 @@ class MigrationRegenerator
         $failed = false;
         try {
             $result = Config::regenerateConfigAndHtaccessFiles();
-            $failed = (is_array($result) && !Config::didFullGenerationSucceed($result));
+            // null = nothing to regenerate (no stored config or unfixable config)
+            $failed = ($result !== null && !$result->isFullSuccess());
         } catch (\Exception $e) {
             $failed = true;
         } catch (\Throwable $e) {
