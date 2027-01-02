@@ -41,10 +41,7 @@ class PluginActivate
             // foundation is stamped together with both generated artefacts
             // (#694).
             $saveResult = Config::saveConfigurationAndHTAccess($config);
-            $rulesResult = (is_array($saveResult) && isset($saveResult['htaccess-result']))
-                ? $saveResult['htaccess-result']
-                : [false, [], [], [], []];
-            $rulesSaveSuccess = Config::didFullGenerationSucceed($saveResult);
+            $rulesSaveSuccess = $saveResult->isFullSuccess();
             if ($rulesSaveSuccess) {
                 Messenger::addMessage(
                     'success',
@@ -65,7 +62,9 @@ class PluginActivate
                 );
             }
 
-            HTAccess::showSaveRulesMessages($rulesResult);
+            if ($saveResult->rulesResult !== null) {
+                HTAccess::showSaveRulesMessages($saveResult->rulesResult);
+            }
         }
     }
 

@@ -42,10 +42,14 @@ written or removed when not needed) and the `update_site_option()` write
 succeeds. On a failed write the previous foundation stays in place, so
 drift/outdated detection still sees that the files were not rebuilt.
 
-`Config::didFullGenerationSucceed($result)` is the helper callers use to
-check the complete outcome (config + wod side, rules and foundation stamp).
-The return contract of `saveConfigurationAndHTAccess()` itself is still
-legacy-shaped and tracked for a separate redesign in #698.
+`Config::saveConfigurationAndHTAccess()` returns a `GenerationResult`
+(#698) with explicit fields for each stage (config saved, wod-options in
+its intended state, rules saved, foundation stamped) and a
+`rulesResult` detail for messages. Callers check
+`$result->isFullSuccess()` for the complete outcome (config + wod side,
+rules and foundation stamp); `$result->failedStage()` identifies the
+first stage that did not succeed. A rules or foundation-stamp failure
+never counts as full generation success.
 
 Saves that do not regenerate the files do **not** advance the foundation:
 

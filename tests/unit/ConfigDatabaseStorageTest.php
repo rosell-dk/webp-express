@@ -934,10 +934,13 @@ namespace WebPExpressTests {
 
             $result = Config::saveConfigurationAndHTAccess($config);
 
-            $this->assertTrue($result['saved-both-config']);
-            $this->assertTrue($result['htaccess-result'][0]);
-            $this->assertTrue($result['foundation-stamped']);
-            $this->assertTrue(Config::didFullGenerationSucceed($result));
+            $this->assertTrue($result->configSaved);
+            $this->assertTrue($result->wodOptionsSaved);
+            $this->assertTrue($result->rulesSaved);
+            $this->assertTrue($result->rulesResult[0]);
+            $this->assertTrue($result->foundationStamped);
+            $this->assertTrue($result->isFullSuccess());
+            $this->assertNull($result->failedStage());
             $this->assertArrayNotHasKey('webp-express-environment-snapshot', $GLOBALS['we_test_site_options']);
             $foundation = $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'];
             foreach ([
@@ -997,9 +1000,13 @@ namespace WebPExpressTests {
 
             $result = Config::saveConfigurationAndHTAccess($config);
 
-            $this->assertFalse($result['htaccess-result'][0]);
-            $this->assertFalse($result['foundation-stamped']);
-            $this->assertFalse(Config::didFullGenerationSucceed($result));
+            $this->assertTrue($result->configSaved);
+            $this->assertTrue($result->wodOptionsSaved);
+            $this->assertFalse($result->rulesSaved);
+            $this->assertFalse($result->rulesResult[0]);
+            $this->assertFalse($result->foundationStamped);
+            $this->assertFalse($result->isFullSuccess());
+            $this->assertSame('rules', $result->failedStage());
             $this->assertSame(
                 $staleFoundation,
                 $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
@@ -1025,11 +1032,13 @@ namespace WebPExpressTests {
 
             // File/config writes succeeded; the stamp failure is reported
             // separately instead of being conflated with them.
-            $this->assertTrue($result['saved-both-config']);
-            $this->assertTrue($result['saved-main-config']);
-            $this->assertTrue($result['htaccess-result'][0]);
-            $this->assertFalse($result['foundation-stamped']);
-            $this->assertFalse(Config::didFullGenerationSucceed($result));
+            $this->assertTrue($result->configSaved);
+            $this->assertTrue($result->wodOptionsSaved);
+            $this->assertTrue($result->rulesSaved);
+            $this->assertTrue($result->rulesResult[0]);
+            $this->assertFalse($result->foundationStamped);
+            $this->assertFalse($result->isFullSuccess());
+            $this->assertSame('foundation', $result->failedStage());
             $this->assertSame(
                 $staleFoundation,
                 $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
@@ -1058,14 +1067,86 @@ namespace WebPExpressTests {
 
             $result = Config::saveConfigurationAndHTAccess($config);
 
-            $this->assertFalse($result['saved-both-config']);
-            $this->assertTrue($result['saved-main-config']);
-            $this->assertFalse($result['foundation-stamped']);
-            $this->assertFalse(Config::didFullGenerationSucceed($result));
+            $this->assertTrue($result->configSaved);
+            $this->assertFalse($result->wodOptionsSaved);
+            $this->assertFalse($result->rulesSaved);
+            $this->assertNull($result->rulesResult);
+            $this->assertFalse($result->foundationStamped);
+            $this->assertFalse($result->isFullSuccess());
+            $this->assertSame('wod-options', $result->failedStage());
             $this->assertSame(
                 $staleFoundation,
                 $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
             );
+        }
+
+        /**
+         * The database config write is the first generation stage: when it
+         * fails, nothing else is attempted and the result says so explicitly
+         * (#698).
+         *
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testFailedConfigWriteStopsGenerationAndReportsConfigStage()
+        {
+            $this->prepareGenerationFixtures();
+            $capabilityTests = $this->completeCapabilityTests();
+            $config = Config::fix(['operation-mode' => 'cdn-friendly'], false, true);
+            // Same rule-relevant settings, different stored payload, so the
+            // config write is attempted but rules do not need re-probing.
+            $previous = $config;
+            $previous['marker'] = 'old';
+            $GLOBALS['we_test_site_options']['webp-express-config'] = $previous;
+            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] =
+                $this->currentFoundation($capabilityTests);
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-config';
+
+            $result = Config::saveConfigurationAndHTAccess($config);
+
+            $this->assertFalse($result->configSaved);
+            $this->assertFalse($result->wodOptionsSaved);
+            $this->assertFalse($result->rulesSaved);
+            $this->assertNull($result->rulesResult);
+            $this->assertFalse($result->foundationStamped);
+            $this->assertFalse($result->isFullSuccess());
+            $this->assertSame('config', $result->failedStage());
+            $this->assertSame($previous, $GLOBALS['we_test_site_options']['webp-express-config']);
+        }
+
+        /**
+         * Rules are written on both branches of rewriteRulesNeededUpdate;
+         * the flag only reflects whether capability probes were triggered
+         * (#698).
+         *
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testRulesAreWrittenWhetherOrNotUpdateWasNeeded()
+        {
+            $this->prepareGenerationFixtures();
+            // HTAccessCapabilityTestRunner includes the plugin's runtime
+            // autoload relative to the fixture plugin dir; the cached probe
+            // results below avoid needing the real vendor tree.
+            $pluginVendor = WP_PLUGIN_DIR . '/webp-express/vendor';
+            @mkdir($pluginVendor, 0777, true);
+            file_put_contents($pluginVendor . '/autoload.php', "<?php\n");
+            $capabilityTests = $this->completeCapabilityTests();
+            \WebPExpress\HTAccessCapabilityTestRunner::$cachedResults = $capabilityTests;
+            $config = Config::fix(['operation-mode' => 'cdn-friendly'], false, true);
+            $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
+            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] =
+                $this->currentFoundation($capabilityTests);
+
+            $unchanged = Config::saveConfigurationAndHTAccess($config);
+            $forced = Config::saveConfigurationAndHTAccess($config, true);
+
+            $this->assertFalse($unchanged->rewriteRulesNeededUpdate);
+            $this->assertTrue($unchanged->rulesSaved);
+            $this->assertTrue($unchanged->isFullSuccess());
+            $this->assertTrue($forced->rewriteRulesNeededUpdate);
+            $this->assertTrue($forced->rulesSaved);
+            $this->assertTrue($forced->isFullSuccess());
         }
 
         /**
@@ -1198,7 +1279,7 @@ namespace WebPExpressTests {
             $this->assertNotFalse($end);
             $method = substr($source, $start, $end - $start);
             $this->assertStringContainsString('saveConfigurationAndHTAccess($config)', $method);
-            $this->assertStringContainsString('didFullGenerationSucceed($result)', $method);
+            $this->assertStringContainsString('$result->isFullSuccess()', $method);
         }
 
         /**
@@ -1213,7 +1294,7 @@ namespace WebPExpressTests {
                 $source
             );
             $this->assertStringContainsString(
-                'Config::didFullGenerationSucceed($saveResult)',
+                '$saveResult->isFullSuccess()',
                 $source
             );
             $this->assertStringNotContainsString('HTAccess::saveRules(', $source);

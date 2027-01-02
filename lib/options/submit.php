@@ -713,9 +713,9 @@ if ($sanitized['operation-mode'] != $sanitized['change-operation-mode']) {
 // SAVE!
 // -----
 $result = Config::saveConfigurationAndHTAccess($config, $sanitized['force']);
-$fullGenerationSucceeded = Config::didFullGenerationSucceed($result);
+$fullGenerationSucceeded = $result->isFullSuccess();
 
-if ($result['saved-both-config']) {
+if ($result->configSaved && $result->wodOptionsSaved) {
     if ($fullGenerationSucceeded) {
         // A successful manual save regenerates everything, so it also
         // heals a pending/failed post-migration regeneration (#683)
@@ -735,22 +735,19 @@ if ($result['saved-both-config']) {
 // Handle results
 // ---------------
 
-if (!$result['saved-both-config']) {
-    if (!$result['saved-main-config']) {
-        Messenger::addMessage(
-            'error',
-            'Failed saving configuration to the database.<br>' .
-                'The "webp-express-config" database option could not be written. ' .
-                'This is usually a database permissions problem - please contact your host.'
-        );
-    } else {
-        Messenger::addMessage(
-            'error',
-            'Failed saving options file. Check file permissions<br>' .
-                'Tried to save to: "' . Paths::getWodOptionsFileName() . '"'
-        );
-
-    }
+if (!$result->configSaved) {
+    Messenger::addMessage(
+        'error',
+        'Failed saving configuration to the database.<br>' .
+            'The "webp-express-config" database option could not be written. ' .
+            'This is usually a database permissions problem - please contact your host.'
+    );
+} elseif (!$result->wodOptionsSaved) {
+    Messenger::addMessage(
+        'error',
+        'Failed saving options file. Check file permissions<br>' .
+            'Tried to save to: "' . Paths::getWodOptionsFileName() . '"'
+    );
 } else {
     $changeFolder = ($config['destination-folder'] != $oldConfig['destination-folder']);
     $changeExtension = ($config['destination-extension'] != $oldConfig['destination-extension']);
@@ -805,29 +802,23 @@ if (!$result['saved-both-config']) {
         }
     }
 
-    $rulesSucceeded = (
-        isset($result['htaccess-result']) &&
-        is_array($result['htaccess-result']) &&
-        !empty($result['htaccess-result'][0])
-    );
-
-    if (!$rulesSucceeded) {
+    if (!$result->rulesSaved) {
         Messenger::addMessage(
             'error',
             'Configuration was saved, but the rewrite rules could not be updated.<br>' .
                 'Check file permissions and try saving the settings again.'
         );
-        if (isset($result['htaccess-result'])) {
-            HTAccess::showSaveRulesMessages($result['htaccess-result']);
+        if ($result->rulesResult !== null) {
+            HTAccess::showSaveRulesMessages($result->rulesResult);
         }
-    } elseif (empty($result['foundation-stamped'])) {
+    } elseif (!$result->foundationStamped) {
         Messenger::addMessage(
             'warning',
             'Configuration and rewrite rules were saved, but the generated-files foundation could not be stored in the database.<br>' .
                 'Drift detection may retry the regeneration - try saving the settings again if the problem persists.'
         );
-        HTAccess::showSaveRulesMessages($result['htaccess-result']);
-    } elseif (!$result['rules-needed-update']) {
+        HTAccess::showSaveRulesMessages($result->rulesResult);
+    } elseif (!$result->rewriteRulesNeededUpdate) {
         Messenger::addMessage(
             'success',
             'Configuration saved. Rewrite rules did not need to be updated. ' . HTAccess::testLinks($config)
@@ -837,7 +828,7 @@ if (!$result['saved-both-config']) {
             'success',
             'Configuration was saved.'
         );
-        HTAccess::showSaveRulesMessages($result['htaccess-result']);
+        HTAccess::showSaveRulesMessages($result->rulesResult);
     }
 }
 

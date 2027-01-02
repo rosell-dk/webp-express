@@ -956,7 +956,7 @@ class Config
         $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
         if (!GeneratedFilesFoundation::isCompleteCapabilityTests($capabilityTests)) {
             $result = self::saveConfigurationAndHTAccess($config);
-            return self::didFullGenerationSucceed($result);
+            return $result->isFullSuccess();
         }
         if (!(self::saveConfiguration($config))) {
             return false;
@@ -996,15 +996,16 @@ class Config
      * - autoloaded options (such as alter html options)
      * - .htaccess files (all)
      *
-     * @return  array|void   The result of Config::saveConfigurationAndHTAccess(), or nothing
-     *                       when there was no stored configuration to regenerate from.
+     * @return  GenerationResult|null   The full generation outcome, or null
+     *                                  when there was no stored configuration
+     *                                  to regenerate from.
      */
     public static function regenerateConfigAndHtaccessFiles() {
         $result = self::regenerateConfig(true);
         // A completed regeneration fulfils any pending post-migration
         // regeneration request, whichever path (next admin request or
         // the cron backstop) performed it (#683).
-        $failed = (is_array($result) && !self::didFullGenerationSucceed($result));
+        $failed = ($result !== null && !$result->isFullSuccess());
         if (!$failed) {
             require_once dirname(__DIR__) . '/migrate/MigrationRegenerator.php';
             MigrationRegenerator::clearPendingRegeneration();
@@ -1025,17 +1026,18 @@ class Config
      * artefacts are written, so a regeneration also resolves drift (#659,
      * #694).
      *
-     * @return  array|void   The result of Config::saveConfigurationAndHTAccess(), or nothing
-     *                       when there was no stored configuration to regenerate from.
+     * @return  GenerationResult|null   The full generation outcome, or null
+     *                                  when there was no stored configuration
+     *                                  to regenerate from.
      */
     public static function regenerateConfig($forceRuleUpdating = false) {
         if (!self::hasStoredConfig()) {
-            return;
+            return null;
         }
         $config = self::loadConfig();
         $config = self::fix($config, false);    // fix. We do not need examining if quality detection is working
         if ($config === false) {
-            return;
+            return null;
         }
         return self::saveConfigurationAndHTAccess($config, $forceRuleUpdating);
     }
@@ -1048,12 +1050,7 @@ class Config
      * $rewriteRulesNeedsUpdate decides whether the capability probes are
      * re-run; the rules are always regenerated on this path.
      *
-     * Return keys (until the result contract is redesigned):
-     * - saved-main-config / saved-both-config: database config and wod side
-     * - rules-needed-update / htaccess-result: rule update outcome
-     * - foundation-stamped: whether the generation foundation was persisted
-     *
-     * Use didFullGenerationSucceed() when the caller needs all of the above.
+     * @return  GenerationResult
      */
     public static function saveConfigurationAndHTAccess($config, $forceRuleUpdating = false)
     {
@@ -1066,6 +1063,9 @@ class Config
             $rewriteRulesNeedsUpdate = HTAccessRules::doesRewriteRulesNeedUpdate($config);
         }
 
+        $result = new GenerationResult();
+        $result->rewriteRulesNeededUpdate = $rewriteRulesNeedsUpdate;
+
         $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
         if ($capabilityTests === false || $rewriteRulesNeedsUpdate) {
             $capabilityTests = self::runCapabilityTests();
@@ -1073,62 +1073,27 @@ class Config
         $capabilityTests = self::completeCapabilityTests($capabilityTests);
 
         if (!self::saveConfiguration($config)) {
-            return [
-                'saved-both-config' => false,
-                'saved-main-config' => false,
-                'foundation-stamped' => false,
-            ];
+            return $result;
         }
+        $result->configSaved = true;
         if (!self::saveWodOptionsFileIfNeeded($config, $capabilityTests)) {
-            return [
-                'saved-both-config' => false,
-                'saved-main-config' => true,
-                'foundation-stamped' => false,
-            ];
+            return $result;
         }
+        $result->wodOptionsSaved = true;
 
         $rulesResult = HTAccess::saveRules($config, false, $capabilityTests);
+        $result->rulesResult = $rulesResult;
+        $result->rulesSaved = !empty($rulesResult[0]);
 
         // Only advance the foundation after both generated artefacts are in
         // their intended state. On failure the previous foundation stays,
         // so drift/outdated detection keeps seeing that the files were not
         // rebuilt (#694).
-        $foundationStamped = false;
-        if (!empty($rulesResult[0])) {
-            $foundationStamped = (bool) GeneratedFilesFoundation::stamp($capabilityTests);
+        if ($result->rulesSaved) {
+            $result->foundationStamped = (bool) GeneratedFilesFoundation::stamp($capabilityTests);
         }
 
-        return [
-            'saved-both-config' => true,
-            'saved-main-config' => true,
-            'rules-needed-update' => $rewriteRulesNeedsUpdate,
-            'htaccess-result' => $rulesResult,
-            'foundation-stamped' => $foundationStamped,
-        ];
-    }
-
-    /**
-     * Did a saveConfigurationAndHTAccess() call complete the full
-     * generation: config/wod writes, rule write and foundation stamp?
-     *
-     * Centralizes the condition while the legacy result keys exist; the
-     * result contract itself is tracked for redesign in #698.
-     *
-     * @param  array|mixed  $result
-     *
-     * @return boolean
-     */
-    public static function didFullGenerationSucceed($result)
-    {
-        return (
-            is_array($result) &&
-            !empty($result['saved-main-config']) &&
-            !empty($result['saved-both-config']) &&
-            !empty($result['foundation-stamped']) &&
-            isset($result['htaccess-result']) &&
-            is_array($result['htaccess-result']) &&
-            !empty($result['htaccess-result'][0])
-        );
+        return $result;
     }
 
     public static function getConverterByName($config, $converterName)
