@@ -74,6 +74,75 @@ class HTAccessRules
     }
 
     /**
+     * Properties in the fresh path set that differ from the stored one.
+     *
+     * Comparison semantics are shared with drift detection: image-root
+     * definitions are compared by location (ImageRoot::locationChanged), so
+     * a rel-path <-> abs-path storage form flip of the same location is not
+     * reported as a paths change. Properties missing in the old record are
+     * not comparable and are skipped (same as before).
+     *
+     * @param  array  $oldConfig                       The previously saved config
+     * @param  array  $pathsGoingToBeUsedInHtaccess   (optional) Fresh set
+     *
+     * @return array  Changed property names
+     */
+    public static function getChangedPathsUsedInHtaccess($oldConfig, $pathsGoingToBeUsedInHtaccess = null)
+    {
+        // Tolerant reader (#665/#694): the stored set lives in the
+        // runtime-config foundation; older configs carry it in the
+        // environment group or at the config top level until migrated.
+        $storedPathsUsedInHtaccess = Config::getStoredPathsUsedInHtaccess($oldConfig);
+        if ($storedPathsUsedInHtaccess === false) {
+            return [];
+        }
+
+        if (is_null($pathsGoingToBeUsedInHtaccess)) {
+            $pathsGoingToBeUsedInHtaccess = [
+                'wod-url-path' => Paths::getWodUrlPath(),
+                'image-roots' => Paths::getImageRootsDef(),
+            ];
+        }
+
+        $storedDocumentRoot = null;
+        $currentDocumentRoot = null;
+        $docRootsLoaded = false;
+
+        // Compare the properties that are going to be used. A property that is
+        // missing in the *old* config cannot be compared (the pre-introduction
+        // behaviour is unknowable), so it does not trigger - configs that
+        // predate the property are covered by the environment snapshot
+        // comparison in the daily platform-change check (#659) instead.
+        $changed = [];
+        foreach ($pathsGoingToBeUsedInHtaccess as $prop => $value) {
+            if (!isset($storedPathsUsedInHtaccess[$prop])) {
+                continue;
+            }
+            if ($prop === RuntimeConfigFoundation::IMAGE_ROOTS_KEY) {
+                if (!$docRootsLoaded) {
+                    $storedSnapshot = EnvironmentSnapshot::getStoredSnapshot($oldConfig);
+                    if (is_array($storedSnapshot) && isset($storedSnapshot['document-root'])) {
+                        $storedDocumentRoot = $storedSnapshot['document-root'];
+                    }
+                    $currentDocumentRoot = PathHelper::isDocRootAvailable() ? $_SERVER['DOCUMENT_ROOT'] : null;
+                    $docRootsLoaded = true;
+                }
+                if (ImageRoot::definitionSetsHaveDifferentLocations(
+                    $storedPathsUsedInHtaccess[$prop],
+                    $value,
+                    $storedDocumentRoot,
+                    $currentDocumentRoot
+                )) {
+                    $changed[] = $prop;
+                }
+            } elseif ($storedPathsUsedInHtaccess[$prop] != $value) {
+                $changed[] = $prop;
+            }
+        }
+        return $changed;
+    }
+
+    /**
      * Decides whether the paths that the .htaccess rules embed have become
      * outdated (triggering a regeneration on the next save).
      *
@@ -88,35 +157,11 @@ class HTAccessRules
      */
     public static function arePathsUsedInHTAccessOutdated2($oldConfig, $pathsGoingToBeUsedInHtaccess = null)
     {
-        // Tolerant reader (#665/#694): the stored set lives in the
-        // runtime-config foundation; older configs carry it in the
-        // environment group or at the config top level until migrated.
-        $storedPathsUsedInHtaccess = Config::getStoredPathsUsedInHtaccess($oldConfig);
-        if ($storedPathsUsedInHtaccess === false) {
+        if (Config::getStoredPathsUsedInHtaccess($oldConfig) === false) {
             return true;
         }
-
-        if (is_null($pathsGoingToBeUsedInHtaccess)) {
-            $pathsGoingToBeUsedInHtaccess = [
-                'wod-url-path' => Paths::getWodUrlPath(),
-                'image-roots' => Paths::getImageRootsDef(),
-            ];
-        }
-
-        // Compare the properties that are going to be used. A property that is
-        // missing in the *old* config cannot be compared (the pre-introduction
-        // behaviour is unknowable), so it does not trigger - configs that
-        // predate the property are covered by the environment snapshot
-        // comparison in the daily platform-change check (#659) instead.
-        foreach ($pathsGoingToBeUsedInHtaccess as $prop => $value) {
-            if (!isset($storedPathsUsedInHtaccess[$prop])) {
-                continue;
-            }
-            if ($storedPathsUsedInHtaccess[$prop] != $value) {
-                return true;
-            }
-        }
-        return false;
+        $changed = self::getChangedPathsUsedInHtaccess($oldConfig, $pathsGoingToBeUsedInHtaccess);
+        return (count($changed) > 0);
     }
 
     /**

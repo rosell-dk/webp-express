@@ -959,6 +959,11 @@ namespace WebPExpressTests {
             $this->assertSame($capabilityTests, $foundation['capability-tests']);
             $this->assertSame(Paths::getWodUrlPath(), $foundation['wod-url-path']);
             $this->assertSame(Paths::getImageRootsDef(), $foundation['image-roots']);
+            // New schema (#696): abs-path always, rel-path when computable.
+            foreach ($foundation['image-roots'] as $rootDef) {
+                $this->assertArrayHasKey('abs-path', $rootDef);
+                $this->assertArrayHasKey('rel-path', $rootDef);
+            }
             $this->assertSame($_SERVER['DOCUMENT_ROOT'], $foundation['document-root']);
             $this->assertNotSame('/old/root', $foundation['document-root']);
         }

@@ -79,9 +79,15 @@ Two WP-independent implementations calculate destinations and must agree
 (File Manager). `tests/unit/DestinationConsistencyTest.php` guards their
 agreement across the whole option matrix.
 
-Image root definitions in the config carry `rel-path` when the doc root is
-usable and `abs-path` otherwise; `ImageRoot::getAbsPath()` re-joins
-`DOCUMENT_ROOT` (untrailed) with the rel-path at runtime.
+Image root definitions generated since #696 always carry `abs-path`, plus an
+optional `rel-path` (decided per root, when it can be expressed relative to the
+document root without directory traversal). `ImageRoot::getAbsPath()` is the
+single resolver: it prefers `rel-path` joined to the current `DOCUMENT_ROOT`
+(untrailed, including backslashes) when a rel-path exists and the document root
+is available, and falls back to `abs-path` otherwise. Legacy definitions
+carrying only one of the two keys remain readable; migration 20 requests
+regeneration and the stored foundation keeps its historical shape until a
+successful full regeneration stamps the new one.
 
 ## Fresh vs stored image roots
 
@@ -91,16 +97,18 @@ The image roots in the runtime-config foundation
 are a snapshot from the last generation - but not everything in that
 snapshot is equally fragile, and the storage form is chosen for resilience:
 
-- The def is stored as a **rel-path whenever a rel-path can be computed**.
+- A def carries a **rel-path whenever one can be computed for that root**
+  (since #696 per root, not all-or-nothing for the set).
   `ImageRoot::getAbsPath()` joins it with the *current* `DOCUMENT_ROOT` at
   request time - so when a whole site moves and the document root follows
   it, the wod runtime self-heals along with everything else. This is the
   reason rel-paths are the primary storage form; do not "canonicalize"
   abs-paths.
-- The def is stored as an **abs-path only when no rel-path can be
-  computed** (e.g. the #335 shape: symlinked `wp-content` with a physical
-  `WP_CONTENT_DIR`, outside the document root). Such defs freeze at
-  generation time and do drift on a move.
+- The def **always stores abs-path**, so the root remains resolvable when the
+  document root becomes unavailable (the resolver falls back to it). A root
+  outside the document root (e.g. the #335 shape: symlinked `wp-content` with
+  a physical `WP_CONTENT_DIR`) simply has no rel-path; its abs-path is frozen
+  at generation time and does drift on a move.
 - Everything that bootstraps WordPress recomputes the image roots at call
   time via `Paths::getImageRootsDef()` (Convert, Bulk Convert, the File
   Manager, the log viewers) and self-heals regardless of the stored form.

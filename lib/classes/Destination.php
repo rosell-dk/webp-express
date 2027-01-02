@@ -166,19 +166,9 @@ class Destination
                     // Check roots until we (hopefully) get a match.
                     // (that is: find a root which the source is inside)
                     foreach ($imageRoots->getArray() as $i => $imageRoot) {
-                        // in $obj, "rel-path" is only set when document root can be used for relative paths.
-                        // So, if it is set, we can use it (beware: we cannot neccessarily use realpath on document root,
-                        // but we do not need to - see the long comment in Paths::canUseDocRootForRelPaths())
-
+                        // The resolver owns the rel-path/abs-path preference and
+                        // fallback (see ImageRoot::resolveAbsPath(), #696).
                         $rootPath = $imageRoot->getAbsPath();
-                        /*
-                        if (isset($obj['rel-path'])) {
-                            $docRoot = rtrim($_SERVER["DOCUMENT_ROOT"], '/');
-                            $rootPath = $docRoot . '/' . $obj['rel-path'];
-                        } else {
-                            // If "rel-path" isn't set, then abs-path is, and we can use that.
-                            $rootPath = $obj['abs-path'];
-                        }*/
 
                         // $source may be resolved or not. Same goes for $rootPath.
                         // We can assume that $rootPath is resolvable using realpath (it ought to exist and be within open_basedir for WP to function)

@@ -353,17 +353,21 @@ if (Config::hasStoredConfig()) {
 
             // Tolerant reader (#665): inside the environment snapshot
             // group since the config-to-database migration, at the top level in older configs.
-            $storedPathsUsed = Config::getStoredPathsUsedInHtaccess($config2);
+            $storedPathsUsed = ($config2 === false)
+                ? false
+                : Config::getStoredPathsUsedInHtaccess($config2);
+            $changedProps = ($config2 === false)
+                ? []
+                : HTAccessRules::getChangedPathsUsedInHtaccess($config2, $pathsGoingToBeUsedInHtaccess);
             foreach ((is_array($storedPathsUsed) ? $storedPathsUsed : []) as $prop => $value) {
-                if (isset($pathsGoingToBeUsedInHtaccess[$prop])) {
-                    if ($value != $pathsGoingToBeUsedInHtaccess[$prop]) {
-                        if (is_array($value) || is_array($pathsGoingToBeUsedInHtaccess[$prop])) {
-                            // array props (such as the image-roots definition) are not printable
-                            $warningMsg .= '- ' . $prop . ' (the paths used in the rules have changed)<br>';
-                        } else {
-                            $warningMsg .= '- ' . $prop . '(was: ' . $value . '- but is now: ' . $pathsGoingToBeUsedInHtaccess[$prop] . ')<br>';
-                        }
-                    }
+                if (!in_array($prop, $changedProps, true)) {
+                    continue;
+                }
+                if (is_array($value) || is_array($pathsGoingToBeUsedInHtaccess[$prop])) {
+                    // array props (such as the image-roots definition) are not printable
+                    $warningMsg .= '- ' . $prop . ' (the paths used in the rules have changed)<br>';
+                } else {
+                    $warningMsg .= '- ' . $prop . '(was: ' . $value . '- but is now: ' . $pathsGoingToBeUsedInHtaccess[$prop] . ')<br>';
                 }
             }
 
