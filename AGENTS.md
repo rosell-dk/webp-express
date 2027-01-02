@@ -99,6 +99,14 @@ issue for such a change, create one first — it gives people a place to comment
 and makes the change easy to link from release notes. Changes to the committed
 `vendor/` ship to users, so treat dependency updates as user-facing too.
 
+### Branches and pull requests
+
+Do not work directly on `master` or `next`. When beginning work on an issue,
+create a new branch from `next` (for example `698-generation-result`) and do
+the work there. When the work is ready for code review, push the branch and
+open a pull request targeting `next`. Do not commit directly to `master` or
+`next`; changes reach them through pull requests.
+
 Use this workflow for bug reports and compatibility issues. Only do one step at
 a time:
 
@@ -133,12 +141,12 @@ a time:
    and maintenance changes (to `AGENTS.md`, release notes, triage docs and
    similar) may be committed right away without approval.
 8. **Comment the result on the issue when it is closed.** When the fix is
-   committed with a `Closes #N` reference and pushed (GitHub then closes the
-   issue), post a comment describing what was made: the fix in plain language,
-   the regression tests, the verification performed, and a workaround to use
-   until the fix is released. This complements the analysis comment from
-   step 2 and gives the reporter a closure summary that is easy to link from
-   release notes.
+   merged into `next` through a pull request with a `Closes #N` reference
+   (GitHub then closes the issue), post a comment describing what was made:
+   the fix in plain language, the regression tests, the verification
+   performed, and a workaround to use until the fix is released. This
+   complements the analysis comment from step 2 and gives the reporter a
+   closure summary that is easy to link from release notes.
 
 Priorities come from `docs/triage/README.md` (P0 before P1; P2 only when those
 are clear). If the fix needs an engineering decision rather than just a code
@@ -164,6 +172,10 @@ Useful commands:
 # Create an issue when none exists, and comment findings on it (requires auth)
 gh issue create --repo rosell-dk/webp-express --title "..." --body-file <file>
 gh issue comment <number> --repo rosell-dk/webp-express --body-file <file>
+
+# Start an issue branch from next and open its pull request towards next
+git switch -c <issue-number>-<short-name> next
+gh pr create --repo rosell-dk/webp-express --base next --title "..." --body-file <file>
 ```
 
 ## Rules of the road
