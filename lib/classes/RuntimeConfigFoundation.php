@@ -3,9 +3,9 @@
 namespace WebPExpress;
 
 /**
- * Storage for the generated-files foundation (#694, decision in #690).
+ * Storage for the runtime-config foundation (#694, decision in #690).
  *
- * One site option holding what the generated files on disk (the .htaccess
+ * One site option holding what the runtime config files on disk (the .htaccess
  * rules and wod-options.json) were built from:
  *
  * - "capability-tests": the HTTP loopback probe results the rules were
@@ -17,18 +17,18 @@ namespace WebPExpress;
  *   detection (#659).
  *
  * The whole foundation is stamped only after a successful full generation
- * that writes both generated artefacts. Saves that do not regenerate them
+ * that writes both runtime config files. Saves that do not regenerate them
  * (pause-only, wod-only) leave it untouched, so the stored values keep
  * describing the files on disk and drift is never masked. Check frequency
  * remains independent: cheap keys can be compared often, while the
  * expensive capability probes only run on regeneration or a periodic check.
  */
-class GeneratedFilesFoundation
+class RuntimeConfigFoundation
 {
     /**
      * Site option holding the foundation (#694).
      */
-    const OPTION = 'webp-express-generated-files-foundation';
+    const OPTION = 'webp-express-runtime-config-foundation';
 
     const CAPABILITY_TESTS_KEY = 'capability-tests';
     const WOD_URL_PATH_KEY = 'wod-url-path';
@@ -187,7 +187,7 @@ class GeneratedFilesFoundation
     /**
      * Stamp the foundation from the current environment plus the exact
      * capability results used for the generation. Call only after a
-     * successful full generation of both generated artefacts.
+     * successful full generation of both runtime config files.
      *
      * @param  array  $capabilityTests
      *
@@ -232,7 +232,7 @@ class GeneratedFilesFoundation
     }
 
     /**
-     * The capability test results the current generated files were built
+     * The capability test results the current runtime config files were built
      * with (#694).
      *
      * Primary store is the foundation's "capability-tests" entry. For
@@ -257,7 +257,7 @@ class GeneratedFilesFoundation
     }
 
     /**
-     * The paths the .htaccess rules embedded when the generated files were
+     * The paths the .htaccess rules embedded when the runtime config files were
      * last written: the "wod-url-path" the rules point to and the
      * image-roots definitions they were built from.
      *

@@ -162,9 +162,9 @@ class Config
                     */
                 ]
             ]
-            // Note: the generated-files foundation is not part of the config
+            // Note: the runtime-config foundation is not part of the config
             // defaults - since #694 it is machine state stored in its own
-            // site option (see GeneratedFilesFoundation).
+            // site option (see RuntimeConfigFoundation).
         ];
     }
 
@@ -247,11 +247,11 @@ class Config
 
         }
 
-        // Capability tests are environment state, stored in the generated
-        // files foundation (#694), and are not run as a side effect of
-        // loading the config: they do HTTP loopback probes. Consumers read
-        // the stored results (GeneratedFilesFoundation::getCapabilityTests)
-        // or run them explicitly when regenerating the generated files. The
+        // Capability tests are environment state, stored in the runtime-config
+        // foundation (#694), and are not run as a side effect of loading the
+        // config: they do HTTP loopback probes. Consumers read the stored
+        // results (RuntimeConfigFoundation::getCapabilityTests) or run them
+        // explicitly when regenerating the runtime config files. The
         // $forMigration argument is kept for callers that historically
         // suppressed this.
 
@@ -534,11 +534,11 @@ class Config
     }
 
     /**
-     * The paths the .htaccess rules embedded when the generated files were
+     * The paths the .htaccess rules embedded when the runtime config files were
      * last written: the "wod-url-path" the rules point to and the
      * image-roots definitions they were built from.
      *
-     * Since #694 both live in the generated-files foundation. Older config
+     * Since #694 both live in the runtime-config foundation. Older config
      * placements are read tolerantly (the nested "paths-used-in-htaccess"
      * entry in the "environment-when-config-was-saved" group, and the
      * legacy config top level, #665).
@@ -549,14 +549,14 @@ class Config
      */
     public static function getStoredPathsUsedInHtaccess($config)
     {
-        return GeneratedFilesFoundation::getStoredPathsUsedInHtaccess($config);
+        return RuntimeConfigFoundation::getStoredPathsUsedInHtaccess($config);
     }
 
     /**
      * Save the configuration to the database.
      *
-     * Does not stamp the generated-files foundation: only a successful full
-     * regeneration of both generated artefacts may advance it (#694).
+     * Does not stamp the runtime-config foundation: only a successful full
+     * regeneration of both runtime config files may advance it (#694).
      * Legacy machine-state keys carried by a not-yet-migrated config are
      * moved into the foundation (without overwriting existing values) so
      * they are not lost when stripped from the config.
@@ -569,9 +569,9 @@ class Config
     {
         // Preserve legacy machine state carried by a not-yet-migrated
         // config by moving it into the foundation before it is stripped.
-        $legacyFoundation = GeneratedFilesFoundation::fromLegacyConfig($config);
+        $legacyFoundation = RuntimeConfigFoundation::fromLegacyConfig($config);
 
-        // The generated-files foundation and capability test results are
+        // The runtime-config foundation and capability test results are
         // machine state, not settings (#684/#694): they are no longer stored
         // inside the configuration. Unset every legacy placement here, so a
         // loaded old config does not carry them along stale on every save.
@@ -581,7 +581,7 @@ class Config
         unset($config['base-htaccess-on-these-capability-tests']);
 
         if (count($legacyFoundation) > 0) {
-            $existingFoundation = GeneratedFilesFoundation::getFoundation();
+            $existingFoundation = RuntimeConfigFoundation::getFoundation();
             $foundation = ($existingFoundation === false) ? [] : $existingFoundation;
             $changed = false;
             foreach ($legacyFoundation as $key => $value) {
@@ -590,7 +590,7 @@ class Config
                     $changed = true;
                 }
             }
-            if ($changed && !GeneratedFilesFoundation::saveFoundation($foundation)) {
+            if ($changed && !RuntimeConfigFoundation::saveFoundation($foundation)) {
                 return false;
             }
         }
@@ -779,7 +779,7 @@ class Config
         // -------------
         $capTests = is_array($capabilityTests)
             ? $capabilityTests
-            : GeneratedFilesFoundation::getCapabilityTests($config);
+            : RuntimeConfigFoundation::getCapabilityTests($config);
         $wod = [
             'enable-logging' => $config['enable-logging'],
             'enable-redirection-to-converter' => $config['enable-redirection-to-converter'],
@@ -872,7 +872,7 @@ class Config
         }
         $capTests = is_array($capabilityTests)
             ? $capabilityTests
-            : GeneratedFilesFoundation::getCapabilityTests($config);
+            : RuntimeConfigFoundation::getCapabilityTests($config);
         if (!is_array($capTests)) {
             $capTests = [];
         }
@@ -914,7 +914,7 @@ class Config
      *  capability results are already stored.
      *
      *  The foundation is intentionally not stamped here: only a full
-     *  generation of both generated artefacts may advance it (#694).
+     *  generation of both runtime config files may advance it (#694).
      *  No probes are run for a wod-only write. If none are stored, this
      *  refuses the save without writing an incomplete wod-options file -
      *  use saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded() when
@@ -928,8 +928,8 @@ class Config
      */
     public static function saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config)
     {
-        $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
-        if (!GeneratedFilesFoundation::isCompleteCapabilityTests($capabilityTests)) {
+        $capabilityTests = RuntimeConfigFoundation::getCapabilityTests($config);
+        if (!RuntimeConfigFoundation::isCompleteCapabilityTests($capabilityTests)) {
             return false;
         }
         if (!(self::saveConfiguration($config))) {
@@ -963,8 +963,8 @@ class Config
      */
     public static function saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config)
     {
-        $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
-        if (!GeneratedFilesFoundation::isCompleteCapabilityTests($capabilityTests)) {
+        $capabilityTests = RuntimeConfigFoundation::getCapabilityTests($config);
+        if (!RuntimeConfigFoundation::isCompleteCapabilityTests($capabilityTests)) {
             $result = self::saveConfigurationAndHTAccess($config);
             return $result->isFullSuccess();
         }
@@ -1032,8 +1032,8 @@ class Config
      * - autoloaded options (such as alter html options)
      * - .htaccess files - but only if needed due to configuration changes
      *
-     * The generated-files foundation gets a fresh stamp after both generated
-     * artefacts are written, so a regeneration also resolves drift (#659,
+     * The runtime-config foundation gets a fresh stamp after both runtime
+     * config files are written, so a regeneration also resolves drift (#659,
      * #694).
      *
      * @return  GenerationResult|null   The full generation outcome, or null
@@ -1054,7 +1054,7 @@ class Config
 
     /**
      * Save config + wod-options + .htaccess in one full generation, then
-     * stamp the generated-files foundation if the generated artefacts are
+     * stamp the runtime-config foundation if the runtime config files are
      * in their intended state and the stamp succeeded (#694).
      *
      * $rewriteRulesNeedsUpdate decides whether the capability probes are
@@ -1076,7 +1076,7 @@ class Config
         $result = new GenerationResult();
         $result->rewriteRulesNeededUpdate = $rewriteRulesNeedsUpdate;
 
-        $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
+        $capabilityTests = RuntimeConfigFoundation::getCapabilityTests($config);
         if ($capabilityTests === false || $rewriteRulesNeedsUpdate) {
             $capabilityTests = self::runCapabilityTests();
         }
@@ -1095,12 +1095,12 @@ class Config
         $result->rulesResult = $rulesResult;
         $result->rulesSaved = !empty($rulesResult[0]);
 
-        // Only advance the foundation after both generated artefacts are in
+        // Only advance the foundation after both runtime config files are in
         // their intended state. On failure the previous foundation stays,
         // so drift/outdated detection keeps seeing that the files were not
         // rebuilt (#694).
         if ($result->rulesSaved) {
-            $result->foundationStamped = (bool) GeneratedFilesFoundation::stamp($capabilityTests);
+            $result->foundationStamped = (bool) RuntimeConfigFoundation::stamp($capabilityTests);
         }
 
         return $result;

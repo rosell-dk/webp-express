@@ -89,7 +89,7 @@ class HTAccessRules
     public static function arePathsUsedInHTAccessOutdated2($oldConfig, $pathsGoingToBeUsedInHtaccess = null)
     {
         // Tolerant reader (#665/#694): the stored set lives in the
-        // generated-files foundation; older configs carry it in the
+        // runtime-config foundation; older configs carry it in the
         // environment group or at the config top level until migrated.
         $storedPathsUsedInHtaccess = Config::getStoredPathsUsedInHtaccess($oldConfig);
         if ($storedPathsUsedInHtaccess === false) {
@@ -947,7 +947,7 @@ class HTAccessRules
 
         $capTests = $capabilityTests;
         if (!is_array($capTests)) {
-            $capTests = GeneratedFilesFoundation::getCapabilityTests($config);
+            $capTests = RuntimeConfigFoundation::getCapabilityTests($config);
             if ($capTests === false) {
                 $capTests = Config::runCapabilityTests();
             }
@@ -1094,7 +1094,7 @@ class HTAccessRules
     // https://stackoverflow.com/questions/34124819/mod-rewrite-set-custom-header-through-htaccess
     /**
      *
-     *  PS: The capability test results from the generated-files foundation
+     *  PS: The capability test results from the runtime-config foundation
      *  (or, for legacy configs, the config's old top-level property) are
      *  used, unless an explicit set is passed in by the generation funnel.
      *  This method does not write the foundation.

@@ -6,7 +6,7 @@ use \WebPExpress\PathHelper;
 use \WebPExpress\Paths;
 
 /**
- * Captures, stores and compares the environment the generated files were
+ * Captures, stores and compares the environment the runtime config files were
  * built under (#659, #694).
  *
  * The image roots in config.json / wod-options.json and the paths embedded
@@ -26,8 +26,8 @@ class EnvironmentSnapshot
      * The current environment snapshot.
      *
      * Describes the environment as it is now. The same values are captured
-     * (together with the capability test results) into the generated-files
-     * foundation only when both generated artefacts are rebuilt (#694).
+     * (together with the capability test results) into the runtime-config
+     * foundation only when both runtime config files are rebuilt (#694).
      *
      * @return  array
      */
@@ -38,17 +38,17 @@ class EnvironmentSnapshot
             'doc-root-usable-for-structuring' => Paths::canUseDocRootForRelPaths(),
             'image-roots' => Paths::getImageRootsDef(),
             'document-root' => (PathHelper::isDocRootAvailable() ? $_SERVER['DOCUMENT_ROOT'] : null),
-            GeneratedFilesFoundation::WOD_URL_PATH_KEY => Paths::getWodUrlPath(),
+            RuntimeConfigFoundation::WOD_URL_PATH_KEY => Paths::getWodUrlPath(),
         ];
     }
 
     /**
      * The stored generation snapshot, read tolerantly.
      *
-     * Primary store is the generated-files foundation site option (#694).
+     * Primary store is the runtime-config foundation site option (#694).
      * For backwards compatibility legacy placements carried by the given
      * config are honoured too: the "environment-when-config-was-saved"
-     * group, the config top-level entries (#665) and the generated-files
+     * group, the config top-level entries (#665) and the runtime-config
      * foundation fields - configs the migration has not reached yet, and
      * fabricated configs in tests.
      *
@@ -58,7 +58,7 @@ class EnvironmentSnapshot
      *                       (it predates the feature - nothing to compare)
      */
     public static function getStoredSnapshot($config = null) {
-        $stored = GeneratedFilesFoundation::getStoredFoundation($config);
+        $stored = RuntimeConfigFoundation::getStoredFoundation($config);
         if ($stored === false) {
             return false;
         }
@@ -68,7 +68,7 @@ class EnvironmentSnapshot
             'doc-root-resolvable',
             'doc-root-usable-for-structuring',
             'document-root',
-            GeneratedFilesFoundation::IMAGE_ROOTS_KEY,
+            RuntimeConfigFoundation::IMAGE_ROOTS_KEY,
         ];
         foreach ($keys as $key) {
             if (array_key_exists($key, $stored)) {

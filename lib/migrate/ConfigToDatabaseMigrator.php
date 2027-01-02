@@ -5,7 +5,7 @@ namespace WebPExpress\Migrations;
 use \WebPExpress\Config;
 use \WebPExpress\DismissableGlobalMessages;
 use \WebPExpress\FileHelper;
-use \WebPExpress\GeneratedFilesFoundation;
+use \WebPExpress\RuntimeConfigFoundation;
 use \WebPExpress\Paths;
 
 /**
@@ -84,7 +84,7 @@ class ConfigToDatabaseMigrator
 
     /**
      * Move generation state out of the given config into the single
-     * generated-files foundation site option (#694), preserving the stored
+     * runtime-config foundation site option (#694), preserving the stored
      * values verbatim (moved, not re-stamped - drift detection must keep
      * comparing against when the files were actually written): the legacy
      * "environment-when-config-was-saved" group, the legacy
@@ -129,16 +129,16 @@ class ConfigToDatabaseMigrator
         // newer foundation already stored is never overwritten by stale
         // legacy config values (matching the readers' precedence). Existing
         // foundation fields not mentioned in the config stay too.
-        $legacy = GeneratedFilesFoundation::fromLegacyConfig($config);
+        $legacy = RuntimeConfigFoundation::fromLegacyConfig($config);
         if (count($legacy) > 0) {
-            $existing = GeneratedFilesFoundation::getFoundation();
+            $existing = RuntimeConfigFoundation::getFoundation();
             $foundation = ($existing === false) ? [] : $existing;
             foreach ($legacy as $key => $value) {
                 if (!array_key_exists($key, $foundation)) {
                     $foundation[$key] = $value;
                 }
             }
-            if (!GeneratedFilesFoundation::saveFoundation($foundation)) {
+            if (!RuntimeConfigFoundation::saveFoundation($foundation)) {
                 return false;
             }
         }
@@ -150,8 +150,8 @@ class ConfigToDatabaseMigrator
                 'doc-root-resolvable',
                 'doc-root-usable-for-structuring',
                 'document-root',
-                GeneratedFilesFoundation::IMAGE_ROOTS_KEY,
-                GeneratedFilesFoundation::WOD_URL_PATH_KEY,
+                RuntimeConfigFoundation::IMAGE_ROOTS_KEY,
+                RuntimeConfigFoundation::WOD_URL_PATH_KEY,
                 'paths-used-in-htaccess',
             ];
             $group = $config['environment-when-config-was-saved'];

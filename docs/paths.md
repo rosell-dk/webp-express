@@ -85,8 +85,8 @@ usable and `abs-path` otherwise; `ImageRoot::getAbsPath()` re-joins
 
 ## Fresh vs stored image roots
 
-The image roots in the generated-files foundation
-(`webp-express-generated-files-foundation` since #694) / `wod-options.json`
+The image roots in the runtime-config foundation
+(`webp-express-runtime-config-foundation` since #694) / `wod-options.json`
 are a snapshot from the last generation - but not everything in that
 snapshot is equally fragile, and the storage form is chosen for resilience:
 
@@ -127,10 +127,10 @@ snapshot is equally fragile, and the storage form is chosen for resilience:
 
 So a platform change spells trouble only for the pieces frozen at
 generation time: abs-path-only defs, the generation-time `wod-url-path`
-and `image-roots` in the generated-files foundation (moved from
+and `image-roots` in the runtime-config foundation (moved from
 `paths-used-in-htaccess`, #665, and into the single
-`webp-express-generated-files-foundation` site option since #694; see
-[generated-files-foundation.md](generated-files-foundation.md)), and - on
+`webp-express-runtime-config-foundation` site option since #694; see
+[runtime-config-foundation.md](runtime-config-foundation.md)), and - on
 setups where no doc-root rel-path could be calculated at generation time,
 so no token arm was emitted - the image-roots redirect-to-existing and
 bigger-than-source checks. Discovering that

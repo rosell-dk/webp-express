@@ -35,6 +35,8 @@ class PluginUninstall
             delete_site_option('webp-express-config');
             delete_site_option('webp-express-config-hash');
             delete_site_option('webp-express-environment-snapshot');
+            delete_site_option('webp-express-runtime-config-foundation');
+            // Pre-rename name (#694, never shipped); clean up dev installs.
             delete_site_option('webp-express-generated-files-foundation');
             delete_site_option('webp-express-platform-change-event');
         }

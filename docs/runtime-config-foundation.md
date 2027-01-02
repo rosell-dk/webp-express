@@ -1,6 +1,6 @@
-# The generated-files foundation
+# The runtime-config foundation
 
-The plugin writes two generated artefacts that depend on the platform
+The plugin writes two runtime config files that depend on the platform
 environment and are read outside the normal WordPress-side path
 recomputation:
 
@@ -12,8 +12,11 @@ recomputation:
 ## Storage
 
 Since #694, what those files were built from lives in a single site option,
-`webp-express-generated-files-foundation`, accessed through
-`GeneratedFilesFoundation` (`lib/classes/GeneratedFilesFoundation.php`).
+`webp-express-runtime-config-foundation`, accessed through
+`RuntimeConfigFoundation` (`lib/classes/RuntimeConfigFoundation.php`). The
+option was renamed from `webp-express-generated-files-foundation` in #700;
+it never shipped, so no migration is needed (uninstall still deletes the
+old name for dev installs).
 
 | Key | Meaning |
 | --- | --- |
@@ -57,7 +60,7 @@ Saves that do not regenerate the files do **not** advance the foundation:
 - a wod-only save via
   `Config::saveConfigurationAndWodOptionsFailIfNoCapabilityTests()` does not
   touch the foundation and refuses to write an incomplete wod-options file
-  unless the stored capability set is complete (`GeneratedFilesFoundation::isCompleteCapabilityTests()`);
+  unless the stored capability set is complete (`RuntimeConfigFoundation::isCompleteCapabilityTests()`);
 - `Config::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded()` does
   not touch it when a complete stored set exists; when results are missing
   or incomplete it routes through the full generation funnel (which fills
@@ -65,11 +68,11 @@ Saves that do not regenerate the files do **not** advance the foundation:
   wod-options). Note that those probes are HTTP loopback requests and must
   not run during a plugin update or maintenance;
 - if the environment changed, the old baseline remains so drift is still
-  detected and recovery regenerates both artefacts together;
+  detected and recovery regenerates both runtime config files together;
 - the migration finalizer may write `wod-options.json` early, but leaves the
   foundation unchanged until the deferred full regeneration runs;
 - plugin reactivation goes through the full generation funnel so the
-  foundation is stamped together with both artefacts.
+  foundation is stamped together with both runtime config files.
 
 The foundation update itself is a plain site-option update, not a
 compare-and-swap transaction. Concurrent generations (e.g. cron and an
@@ -92,7 +95,7 @@ avoid false timestamps), both sets share the same write moment, so splitting
 them into two options adds only merge/partial-write complexity. Check
 frequency stays independent: compare the cheap keys often; run probes only
 at regeneration or in the periodic check proposed in #691. Any drift
-regenerates both artefacts together.
+regenerates both runtime config files together.
 
 ## Consumers
 
@@ -103,7 +106,7 @@ regenerates both artefacts together.
 - `Config::getStoredPathsUsedInHtaccess()` reads `wod-url-path` and
   `image-roots` for the outdated-rules check and the settings-page warning
   (#665).
-- `GeneratedFilesFoundation::getCapabilityTests()` feeds `HTAccessRules`,
+- `RuntimeConfigFoundation::getCapabilityTests()` feeds `HTAccessRules`,
   `Config::generateWodOptionsFromConfigObj()`,
   `Config::isWodOptionsFileNeeded()`, `SelfTestHelper` and page messages.
 - Copying the capability results into the generated `wod-options.json`

@@ -3,11 +3,11 @@
 namespace WebPExpress;
 
 /**
- * Explicit outcome of a full generated-files generation (#698).
+ * Explicit outcome of a full runtime-config generation (#698).
  *
  * A full generation saves the database configuration, puts the
  * wod-options side in its intended state, writes the .htaccess rules
- * and stamps the generated-files foundation. Each step has its own
+ * and stamps the runtime-config foundation. Each step has its own
  * field so callers never infer one step's success from another; later
  * stages stay false when an earlier stage fails.
  *
@@ -40,7 +40,7 @@ class GenerationResult
     public $rulesSaved = false;
 
     /**
-     * @var boolean  Whether the generated-files foundation was stamped.
+     * @var boolean  Whether the runtime-config foundation was stamped.
      */
     public $foundationStamped = false;
 

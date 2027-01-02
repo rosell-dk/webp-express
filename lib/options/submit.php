@@ -704,10 +704,10 @@ if ($sanitized['operation-mode'] != $sanitized['change-operation-mode']) {
     }
 }
 
-// PS: The generated-files foundation (environment baseline, paths and
+// PS: The runtime-config foundation (environment baseline, paths and
 // .htaccess capability results) is its own site option since #694. It is
 // stamped only by a successful full generation in
-// Config::saveConfigurationAndHTAccess(), when both generated artefacts
+// Config::saveConfigurationAndHTAccess(), when both runtime config files
 // are in their intended state.
 
 // SAVE!
@@ -814,7 +814,7 @@ if (!$result->configSaved) {
     } elseif (!$result->foundationStamped) {
         Messenger::addMessage(
             'warning',
-            'Configuration and rewrite rules were saved, but the generated-files foundation could not be stored in the database.<br>' .
+            'Configuration and rewrite rules were saved, but the runtime-config foundation could not be stored in the database.<br>' .
                 'Drift detection may retry the regeneration - try saving the settings again if the problem persists.'
         );
         HTAccess::showSaveRulesMessages($result->rulesResult);
