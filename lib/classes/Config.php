@@ -162,9 +162,9 @@ class Config
                     */
                 ]
             ]
-            // Note: the environment snapshot is not part of the config
-            // defaults - since #684 it is machine state stored in its
-            // own site option (see EnvironmentCheck).
+            // Note: the generated-files foundation is not part of the config
+            // defaults - since #694 it is machine state stored in its own
+            // site option (see GeneratedFilesFoundation).
         ];
     }
 
@@ -247,12 +247,13 @@ class Config
 
         }
 
-        // Capability tests are environment state, stored in the environment
-        // snapshot (#684), and are not run as a side effect of loading the
-        // config: they do HTTP loopback probes. Consumers read the stored
-        // results (EnvironmentCheck::getStoredHtaccessResults) or run them
-        // explicitly when regenerating the generated files. The $forMigration
-        // argument is kept for callers that historically suppressed this.
+        // Capability tests are environment state, stored in the generated
+        // files foundation (#694), and are not run as a side effect of
+        // loading the config: they do HTTP loopback probes. Consumers read
+        // the stored results (GeneratedFilesFoundation::getCapabilityTests)
+        // or run them explicitly when regenerating the generated files. The
+        // $forMigration argument is kept for callers that historically
+        // suppressed this.
 
         // Apparently, migrate7 did not fix old "operation-mode" values for all.
         // So fix here
@@ -355,6 +356,43 @@ class Config
             'canRunTestScriptInWOD' => HTAccessCapabilityTestRunner::canRunTestScriptInWOD(),
             'canRunTestScriptInWOD2' => HTAccessCapabilityTestRunner::canRunTestScriptInWOD2(),
         ];
+    }
+
+    /**
+     * Fill capability tests that older stored sets may not have run.
+     *
+     * The three historical keys (modHeaderWorking, canRunTestScriptInWOD,
+     * canRunTestScriptInWOD2) plus any missing core probe key are resolved
+     * here so the exact set stamped into the foundation is complete (#694).
+     *
+     * @param  array  $capTests
+     *
+     * @return array
+     */
+    private static function completeCapabilityTests($capTests)
+    {
+        if (!is_array($capTests)) {
+            $capTests = [];
+        }
+        if (!array_key_exists('passThroughHeaderWorking', $capTests)) {
+            $capTests['passThroughHeaderWorking'] = HTAccessCapabilityTestRunner::passThroughHeaderWorking();
+        }
+        if (!array_key_exists('passThroughEnvWorking', $capTests)) {
+            $capTests['passThroughEnvWorking'] = HTAccessCapabilityTestRunner::passThroughEnvWorking();
+        }
+        if (!array_key_exists('modRewriteWorking', $capTests)) {
+            $capTests['modRewriteWorking'] = HTAccessCapabilityTestRunner::modRewriteWorking();
+        }
+        if (!array_key_exists('modHeaderWorking', $capTests)) {
+            $capTests['modHeaderWorking'] = HTAccessCapabilityTestRunner::modHeaderWorking();
+        }
+        if (!array_key_exists('canRunTestScriptInWOD', $capTests)) {
+            $capTests['canRunTestScriptInWOD'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD();
+        }
+        if (!array_key_exists('canRunTestScriptInWOD2', $capTests)) {
+            $capTests['canRunTestScriptInWOD2'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD2();
+        }
+        return $capTests;
     }
 
     /**
@@ -500,12 +538,10 @@ class Config
      * last written: the "wod-url-path" the rules point to and the
      * image-roots definitions they were built from.
      *
-     * Since #684 both live directly in the environment snapshot option
-     * ("wod-url-path" at the top level, "image-roots" already part of the
-     * snapshot). Older placements are read tolerantly: the nested
-     * "paths-used-in-htaccess" entry in the snapshot option or in the
-     * "environment-when-config-was-saved" group, and the legacy config top
-     * level (#665).
+     * Since #694 both live in the generated-files foundation. Older config
+     * placements are read tolerantly (the nested "paths-used-in-htaccess"
+     * entry in the "environment-when-config-was-saved" group, and the
+     * legacy config top level, #665).
      *
      * @param  array|mixed  $config   Loaded config
      *
@@ -513,82 +549,47 @@ class Config
      */
     public static function getStoredPathsUsedInHtaccess($config)
     {
-        $snapshot = EnvironmentCheck::getStoredEnvironmentSnapshot();
-        if ($snapshot !== false) {
-            if (isset($snapshot[EnvironmentCheck::WOD_URL_PATH_KEY])) {
-                $stored = [
-                    'wod-url-path' => $snapshot[EnvironmentCheck::WOD_URL_PATH_KEY],
-                ];
-                if (isset($snapshot['image-roots']) && is_array($snapshot['image-roots'])) {
-                    $stored['image-roots'] = $snapshot['image-roots'];
-                }
-                return $stored;
-            }
-            if (isset($snapshot['paths-used-in-htaccess']) && is_array($snapshot['paths-used-in-htaccess'])) {
-                return $snapshot['paths-used-in-htaccess'];
-            }
-        }
-        if (!is_array($config)) {
-            return false;
-        }
-        if (isset($config['environment-when-config-was-saved']['paths-used-in-htaccess']) &&
-            is_array($config['environment-when-config-was-saved']['paths-used-in-htaccess'])) {
-            return $config['environment-when-config-was-saved']['paths-used-in-htaccess'];
-        }
-        if (isset($config['paths-used-in-htaccess']) && is_array($config['paths-used-in-htaccess'])) {
-            return $config['paths-used-in-htaccess'];
-        }
-        return false;
+        return GeneratedFilesFoundation::getStoredPathsUsedInHtaccess($config);
     }
 
     /**
-     * Save configuration (and its environment snapshot) to the database.
+     * Save the configuration to the database.
      *
-     * @param  array       $config            The configuration to store
-     * @param  array|null  $htaccessResults   Freshly run capability test
-     *                                        results to stamp into the
-     *                                        environment snapshot (null
-     *                                        keeps the stored results)
+     * Does not stamp the generated-files foundation: only a successful full
+     * regeneration of both generated artefacts may advance it (#694).
+     * Legacy machine-state keys carried by a not-yet-migrated config are
+     * moved into the foundation (without overwriting existing values) so
+     * they are not lost when stripped from the config.
+     *
+     * @param  array  $config  The configuration to store
      */
-    public static function saveConfiguration($config, $htaccessResults = null)
+    public static function saveConfiguration($config)
     {
-        // The environment snapshot and capability test results are machine
-        // state, not settings (#684): they are no longer stored inside the
-        // configuration. Unset every legacy placement here, so a loaded old
-        // config does not carry them along stale on every save.
+        // Preserve legacy machine state carried by a not-yet-migrated
+        // config by moving it into the foundation before it is stripped.
+        $legacyFoundation = GeneratedFilesFoundation::fromLegacyConfig($config);
+
+        // The generated-files foundation and capability test results are
+        // machine state, not settings (#684/#694): they are no longer stored
+        // inside the configuration. Unset every legacy placement here, so a
+        // loaded old config does not carry them along stale on every save.
         unset($config['document-root']);
         unset($config['paths-used-in-htaccess']);
         unset($config['environment-when-config-was-saved']);
-
-        // A config that predates the extraction may still carry capability
-        // test results (in memory or from a not-yet-migrated store). Move
-        // them into the snapshot instead of writing them into the config.
-        $legacyHtaccessResults = null;
-        if (isset($config['base-htaccess-on-these-capability-tests']) &&
-            is_array($config['base-htaccess-on-these-capability-tests'])) {
-            $legacyHtaccessResults = $config['base-htaccess-on-these-capability-tests'];
-        }
         unset($config['base-htaccess-on-these-capability-tests']);
 
-        // Stamp the environment snapshot (including the image roots and
-        // the wod URL path the generated rules embed, #665/#684) so that
-        // drift can be detected later (#659). This is the single place it
-        // is written - the environment comparison and the regeneration
-        // recovery both rely on it reflecting when the generated files were
-        // written.
-        $environment = EnvironmentCheck::getEnvironmentSnapshot();
-
-        if (is_array($htaccessResults)) {
-            $environment[EnvironmentCheck::HTACCESS_RESULTS_KEY] = $htaccessResults;
-        } else {
-            $storedEnvironment = EnvironmentCheck::getStoredEnvironmentSnapshot();
-            if ($storedEnvironment !== false &&
-                isset($storedEnvironment[EnvironmentCheck::HTACCESS_RESULTS_KEY]) &&
-                is_array($storedEnvironment[EnvironmentCheck::HTACCESS_RESULTS_KEY])) {
-                $environment[EnvironmentCheck::HTACCESS_RESULTS_KEY] =
-                    $storedEnvironment[EnvironmentCheck::HTACCESS_RESULTS_KEY];
-            } elseif ($legacyHtaccessResults !== null) {
-                $environment[EnvironmentCheck::HTACCESS_RESULTS_KEY] = $legacyHtaccessResults;
+        if (count($legacyFoundation) > 0) {
+            $existingFoundation = GeneratedFilesFoundation::getFoundation();
+            $foundation = ($existingFoundation === false) ? [] : $existingFoundation;
+            $changed = false;
+            foreach ($legacyFoundation as $key => $value) {
+                if (!array_key_exists($key, $foundation)) {
+                    $foundation[$key] = $value;
+                    $changed = true;
+                }
+            }
+            if ($changed && !GeneratedFilesFoundation::saveFoundation($foundation)) {
+                return false;
             }
         }
 
@@ -596,20 +597,7 @@ class Config
         // no longer written: the migration copies it into the database
         // once (see ConfigToDatabaseMigrator), and a later migration
         // removes the dormant file.
-        $previousConfig = self::loadConfigFromDatabase();
         $success = self::saveConfigToDatabase($config);
-        if ($success && !EnvironmentCheck::saveEnvironmentSnapshot($environment)) {
-            // Do not leave the new config active without the matching
-            // environment snapshot (the rules are only regenerated after
-            // this returns true): roll the config back so config and
-            // snapshot stay consistent, and report the failure (#683).
-            if ($previousConfig !== false) {
-                self::saveConfigToDatabase($previousConfig);
-            } elseif (function_exists('delete_site_option')) {
-                delete_site_option('webp-express-config');
-            }
-            $success = false;
-        }
         if ($success) {
             State::setState('configured', true);
             // No alter-html mirrors to update anymore (#668): the front-end
@@ -625,9 +613,9 @@ class Config
      *
      * @deprecated Use saveConfiguration()
      */
-    public static function saveConfigurationFile($config, $htaccessResults = null)
+    public static function saveConfigurationFile($config)
     {
-        return self::saveConfiguration($config, $htaccessResults);
+        return self::saveConfiguration($config);
     }
 
     public static function getCacheControlHeader($config) {
@@ -655,7 +643,14 @@ class Config
 
     }
 
-    public static function generateWodOptionsFromConfigObj($config)
+    /**
+     * @param  array       $config
+     * @param  array|null  $capabilityTests  Optional override with the exact
+     *                                       capability results being used
+     *                                       for this generation (not yet
+     *                                       stamped into the foundation)
+     */
+    public static function generateWodOptionsFromConfigObj($config, $capabilityTests = null)
     {
 
         // WebP convert options
@@ -780,7 +775,9 @@ class Config
 
         // WOD options
         // -------------
-        $capTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        $capTests = is_array($capabilityTests)
+            ? $capabilityTests
+            : GeneratedFilesFoundation::getCapabilityTests($config);
         $wod = [
             'enable-logging' => $config['enable-logging'],
             'enable-redirection-to-converter' => $config['enable-redirection-to-converter'],
@@ -794,7 +791,7 @@ class Config
         ];
         if ($capTests !== false) {
             // The standalone scripts read the results under this historical
-            // key from the generated wod-options file (#684).
+            // key from the generated wod-options file.
             $wod['base-htaccess-on-these-capability-tests'] = $capTests;
         }
 
@@ -853,10 +850,12 @@ class Config
      * @param  array       $config
      * @param  string|null $serverSoftware   Injectable for tests; null
      *                                       reads $_SERVER['SERVER_SOFTWARE']
+     * @param  array|null  $capabilityTests  Optional override with the exact
+     *                                       capability results being used
      *
      * @return boolean
      */
-    public static function isWodOptionsFileNeeded($config, $serverSoftware = null)
+    public static function isWodOptionsFileNeeded($config, $serverSoftware = null, $capabilityTests = null)
     {
         if (!empty($config['enable-redirection-to-converter']) || !empty($config['enable-redirection-to-webp-realizer'])) {
             return true;
@@ -869,7 +868,9 @@ class Config
         if (!$isHtaccessServer) {
             return true;
         }
-        $capTests = EnvironmentCheck::getStoredHtaccessResults($config);
+        $capTests = is_array($capabilityTests)
+            ? $capabilityTests
+            : GeneratedFilesFoundation::getCapabilityTests($config);
         if (!is_array($capTests)) {
             $capTests = [];
         }
@@ -890,9 +891,9 @@ class Config
      * @return boolean   True when the wod side is in its intended state
      *                   (written, or removed/not needed)
      */
-    public static function saveWodOptionsFileIfNeeded($config)
+    public static function saveWodOptionsFileIfNeeded($config, $capabilityTests = null)
     {
-        if (!self::isWodOptionsFileNeeded($config)) {
+        if (!self::isWodOptionsFileNeeded($config, null, $capabilityTests)) {
             $files = @glob(Paths::getConfigDirAbs() . '/wod-options*.json');
             if (is_array($files)) {
                 foreach ($files as $file) {
@@ -901,36 +902,89 @@ class Config
             }
             return true;
         }
-        $options = self::generateWodOptionsFromConfigObj($config);
+        $options = self::generateWodOptionsFromConfigObj($config, $capabilityTests);
         return self::saveWodOptionsFile($options);
     }
 
 
     /**
-     *  Save both configuration files, but do not update htaccess
+     *  Save config and wod-options, but do not update htaccess, only when
+     *  capability results are already stored.
+     *
+     *  The foundation is intentionally not stamped here: only a full
+     *  generation of both generated artefacts may advance it (#694).
+     *  No probes are run for a wod-only write. If none are stored, this
+     *  refuses the save without writing an incomplete wod-options file -
+     *  use saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded() when
+     *  running probes is safe and a full generation may be performed.
+     *
      *  Returns success (boolean)
+     */
+    public static function saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config)
+    {
+        $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
+        if (!GeneratedFilesFoundation::isCompleteCapabilityTests($capabilityTests)) {
+            return false;
+        }
+        if (!(self::saveConfiguration($config))) {
+            return false;
+        }
+        return self::saveWodOptionsFileIfNeeded($config, $capabilityTests);
+    }
+
+    /**
+     *  Save config and wod-options, running capability tests if none are
+     *  stored.
+     *
+     *  WARNING: Running capability tests makes HTTP loopback requests (with
+     * 10s timeouts each), which can hang or fail on some hosts and can break
+     *  things. It must never be run while the plugin is being updated or in
+     *  maintenance mode.
+     *
+     *  Contract note: this is a wod-only save when capability results are
+     *  already stored, but when they are missing it escalates to a full
+     *  generation via saveConfigurationAndHTAccess() (which also rewrites
+     *  .htaccess and stamps the foundation). Escalation is required so the
+     *  probes are persisted together with the rules and foundation; callers
+     *  that must never update .htaccess should use
+     *  saveConfigurationAndWodOptionsFailIfNoCapabilityTests() instead.
+     *
+     *  Returns success (boolean)
+     */
+    public static function saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config)
+    {
+        $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
+        if (!GeneratedFilesFoundation::isCompleteCapabilityTests($capabilityTests)) {
+            $result = self::saveConfigurationAndHTAccess($config);
+            return self::didFullGenerationSucceed($result);
+        }
+        if (!(self::saveConfiguration($config))) {
+            return false;
+        }
+        return self::saveWodOptionsFileIfNeeded($config, $capabilityTests);
+    }
+
+    /**
+     * Legacy generic name. Keeps the historic no-htaccess contract by
+     * delegating to the fail-if-missing variant.
+     *
+     * @deprecated Use saveConfigurationAndWodOptionsFailIfNoCapabilityTests()
+     *             or saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded()
      */
     public static function saveConfigurationAndWodOptions($config)
     {
-        $storedCapabilityTests = EnvironmentCheck::getStoredHtaccessResults($config);
-        $capabilityTests = null;
-        if ($storedCapabilityTests === false) {
-            $capabilityTests = self::runCapabilityTests();
-        }
-        if (!(self::saveConfiguration($config, $capabilityTests))) {
-            return false;
-        }
-        return self::saveWodOptionsFileIfNeeded($config);
+        return self::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config);
     }
 
     /**
      * Legacy name for saveConfigurationAndWodOptions().
      *
-     * @deprecated Use saveConfigurationAndWodOptions()
+     * @deprecated Use saveConfigurationAndWodOptionsFailIfNoCapabilityTests()
+     *             or saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded()
      */
     public static function saveConfigurationFileAndWodOptions($config)
     {
-        return self::saveConfigurationAndWodOptions($config);
+        return self::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config);
     }
 
     /**
@@ -950,7 +1004,7 @@ class Config
         // A completed regeneration fulfils any pending post-migration
         // regeneration request, whichever path (next admin request or
         // the cron backstop) performed it (#683).
-        $failed = (is_array($result) && empty($result['saved-both-config']));
+        $failed = (is_array($result) && !self::didFullGenerationSucceed($result));
         if (!$failed) {
             require_once dirname(__DIR__) . '/migrate/MigrationRegenerator.php';
             MigrationRegenerator::clearPendingRegeneration();
@@ -967,9 +1021,9 @@ class Config
      * - autoloaded options (such as alter html options)
      * - .htaccess files - but only if needed due to configuration changes
      *
-     * The environment snapshot gets a fresh stamp (by the save funnel,
-     * into its own site option since #684), so a regeneration also
-     * resolves drift (#659).
+     * The generated-files foundation gets a fresh stamp after both generated
+     * artefacts are written, so a regeneration also resolves drift (#659,
+     * #694).
      *
      * @return  array|void   The result of Config::saveConfigurationAndHTAccess(), or nothing
      *                       when there was no stored configuration to regenerate from.
@@ -987,8 +1041,19 @@ class Config
     }
 
     /**
+     * Save config + wod-options + .htaccess in one full generation, then
+     * stamp the generated-files foundation if the generated artefacts are
+     * in their intended state and the stamp succeeded (#694).
      *
-     *  $rewriteRulesNeedsUpdate:
+     * $rewriteRulesNeedsUpdate decides whether the capability probes are
+     * re-run; the rules are always regenerated on this path.
+     *
+     * Return keys (until the result contract is redesigned):
+     * - saved-main-config / saved-both-config: database config and wod side
+     * - rules-needed-update / htaccess-result: rule update outcome
+     * - foundation-stamped: whether the generation foundation was persisted
+     *
+     * Use didFullGenerationSucceed() when the caller needs all of the above.
      */
     public static function saveConfigurationAndHTAccess($config, $forceRuleUpdating = false)
     {
@@ -1001,44 +1066,69 @@ class Config
             $rewriteRulesNeedsUpdate = HTAccessRules::doesRewriteRulesNeedUpdate($config);
         }
 
-        $storedCapabilityTests = EnvironmentCheck::getStoredHtaccessResults($config);
-        $capabilityTests = null;
-        if ($storedCapabilityTests === false || $rewriteRulesNeedsUpdate) {
+        $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
+        if ($capabilityTests === false || $rewriteRulesNeedsUpdate) {
             $capabilityTests = self::runCapabilityTests();
         }
+        $capabilityTests = self::completeCapabilityTests($capabilityTests);
 
-        if (self::saveConfiguration($config, $capabilityTests)) {
-            if (self::saveWodOptionsFileIfNeeded($config)) {
-                if ($rewriteRulesNeedsUpdate) {
-                    $rulesResult = HTAccess::saveRules($config, false);
-                    return [
-                        'saved-both-config' => true,
-                        'saved-main-config' => true,
-                        'rules-needed-update' => true,
-                        'htaccess-result' => $rulesResult
-                    ];
-                }
-                else {
-                    $rulesResult = HTAccess::saveRules($config, false);
-                    return [
-                        'saved-both-config' => true,
-                        'saved-main-config' => true,
-                        'rules-needed-update' => false,
-                        'htaccess-result' => $rulesResult
-                    ];
-                }
-            } else {
-                return [
-                    'saved-both-config' => false,
-                    'saved-main-config' => true,
-                ];
-            }
-        } else {
+        if (!self::saveConfiguration($config)) {
             return [
                 'saved-both-config' => false,
                 'saved-main-config' => false,
+                'foundation-stamped' => false,
             ];
         }
+        if (!self::saveWodOptionsFileIfNeeded($config, $capabilityTests)) {
+            return [
+                'saved-both-config' => false,
+                'saved-main-config' => true,
+                'foundation-stamped' => false,
+            ];
+        }
+
+        $rulesResult = HTAccess::saveRules($config, false, $capabilityTests);
+
+        // Only advance the foundation after both generated artefacts are in
+        // their intended state. On failure the previous foundation stays,
+        // so drift/outdated detection keeps seeing that the files were not
+        // rebuilt (#694).
+        $foundationStamped = false;
+        if (!empty($rulesResult[0])) {
+            $foundationStamped = (bool) GeneratedFilesFoundation::stamp($capabilityTests);
+        }
+
+        return [
+            'saved-both-config' => true,
+            'saved-main-config' => true,
+            'rules-needed-update' => $rewriteRulesNeedsUpdate,
+            'htaccess-result' => $rulesResult,
+            'foundation-stamped' => $foundationStamped,
+        ];
+    }
+
+    /**
+     * Did a saveConfigurationAndHTAccess() call complete the full
+     * generation: config/wod writes, rule write and foundation stamp?
+     *
+     * Centralizes the condition while the legacy result keys exist; the
+     * result contract itself is tracked for redesign in #698.
+     *
+     * @param  array|mixed  $result
+     *
+     * @return boolean
+     */
+    public static function didFullGenerationSucceed($result)
+    {
+        return (
+            is_array($result) &&
+            !empty($result['saved-main-config']) &&
+            !empty($result['saved-both-config']) &&
+            !empty($result['foundation-stamped']) &&
+            isset($result['htaccess-result']) &&
+            is_array($result['htaccess-result']) &&
+            !empty($result['htaccess-result'][0])
+        );
     }
 
     public static function getConverterByName($config, $converterName)

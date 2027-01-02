@@ -85,11 +85,10 @@ usable and `abs-path` otherwise; `ImageRoot::getAbsPath()` re-joins
 
 ## Fresh vs stored image roots
 
-The image roots in the stored configuration (the `webp-express-config`
-database option since 0.26.0 - previously the `config.json` file, #283) /
-`wod-options.json` are a snapshot from the
-last settings save - but not everything in that snapshot is equally fragile,
-and the storage form is chosen for resilience:
+The image roots in the generated-files foundation
+(`webp-express-generated-files-foundation` since #694) / `wod-options.json`
+are a snapshot from the last generation - but not everything in that
+snapshot is equally fragile, and the storage form is chosen for resilience:
 
 - The def is stored as a **rel-path whenever a rel-path can be computed**.
   `ImageRoot::getAbsPath()` joins it with the *current* `DOCUMENT_ROOT` at
@@ -99,8 +98,8 @@ and the storage form is chosen for resilience:
   abs-paths.
 - The def is stored as an **abs-path only when no rel-path can be
   computed** (e.g. the #335 shape: symlinked `wp-content` with a physical
-  `WP_CONTENT_DIR`, outside the document root). Such defs freeze at save
-  time and do drift on a move.
+  `WP_CONTENT_DIR`, outside the document root). Such defs freeze at
+  generation time and do drift on a move.
 - Everything that bootstraps WordPress recomputes the image roots at call
   time via `Paths::getImageRootsDef()` (Convert, Bulk Convert, the File
   Manager, the log viewers) and self-heals regardless of the stored form.
@@ -126,21 +125,22 @@ and the storage form is chosen for resilience:
   without the token arm: delivery falls back to PHP serving until the
   rules are regenerated (phase 3), never to wrong files.
 
-So a platform change spells trouble only for the pieces frozen at save
-time: abs-path-only defs, the save-time `wod-url-path` and `image-roots`
-in the environment snapshot (moved from `paths-used-in-htaccess`, #665,
-and into the dedicated `webp-express-environment-snapshot` site option
-since #684), and - on setups where
-no doc-root rel-path could be calculated at save time, so no token arm
-was emitted - the image-roots redirect-to-existing and bigger-than-source
-checks. Discovering that
+So a platform change spells trouble only for the pieces frozen at
+generation time: abs-path-only defs, the generation-time `wod-url-path`
+and `image-roots` in the generated-files foundation (moved from
+`paths-used-in-htaccess`, #665, and into the single
+`webp-express-generated-files-foundation` site option since #694; see
+[generated-files-foundation.md](generated-files-foundation.md)), and - on
+setups where no doc-root rel-path could be calculated at generation time,
+so no token arm was emitted - the image-roots redirect-to-existing and
+bigger-than-source checks. Discovering that
 automatically and regenerating is Phase 3 of
 [triage/path-issues.md](triage/path-issues.md) (#659, done): the
 conversion scripts plant a recovery flag on delivery failures, the next
 page visit runs the check directly, and a daily cron baseline covers hosts
 with a working spawn - the comparison is location-based and reports
 human-readable root causes. The check also runs on multisite (#666):
-since #612 the snapshot does not vary with the blog context, and the
+since #612 the foundation does not vary with the blog context, and the
 event it records is stored in the `webp-express-platform-change-event`
 site option, because the recovered config and rules are network-wide.
 

@@ -704,22 +704,24 @@ if ($sanitized['operation-mode'] != $sanitized['change-operation-mode']) {
     }
 }
 
-// PS: The environment snapshot - including the .htaccess capability test
-// results since #684 - is its own site option, stamped by
-// Config::saveConfiguration() (on every save, including the ones made
-// by migrations and the platform-change recovery - #659). The capability
-// tests are run and stored by Config::saveConfigurationAndHTAccess() when
-// the rewrite rules need updating.
+// PS: The generated-files foundation (environment baseline, paths and
+// .htaccess capability results) is its own site option since #694. It is
+// stamped only by a successful full generation in
+// Config::saveConfigurationAndHTAccess(), when both generated artefacts
+// are in their intended state.
 
 // SAVE!
 // -----
 $result = Config::saveConfigurationAndHTAccess($config, $sanitized['force']);
+$fullGenerationSucceeded = Config::didFullGenerationSucceed($result);
 
 if ($result['saved-both-config']) {
-    // A successful manual save regenerates everything, so it also
-    // heals a pending/failed post-migration regeneration (#683)
-    require_once __DIR__ . '/../migrate/MigrationRegenerator.php';
-    \WebPExpress\MigrationRegenerator::clearPendingRegeneration();
+    if ($fullGenerationSucceeded) {
+        // A successful manual save regenerates everything, so it also
+        // heals a pending/failed post-migration regeneration (#683)
+        require_once __DIR__ . '/../migrate/MigrationRegenerator.php';
+        \WebPExpress\MigrationRegenerator::clearPendingRegeneration();
+    }
 
     // Keep the standalone pause marker in sync with the saved config:
     // enabling a paused converter clears it; saving other settings while
@@ -803,7 +805,29 @@ if (!$result['saved-both-config']) {
         }
     }
 
-    if (!$result['rules-needed-update']) {
+    $rulesSucceeded = (
+        isset($result['htaccess-result']) &&
+        is_array($result['htaccess-result']) &&
+        !empty($result['htaccess-result'][0])
+    );
+
+    if (!$rulesSucceeded) {
+        Messenger::addMessage(
+            'error',
+            'Configuration was saved, but the rewrite rules could not be updated.<br>' .
+                'Check file permissions and try saving the settings again.'
+        );
+        if (isset($result['htaccess-result'])) {
+            HTAccess::showSaveRulesMessages($result['htaccess-result']);
+        }
+    } elseif (empty($result['foundation-stamped'])) {
+        Messenger::addMessage(
+            'warning',
+            'Configuration and rewrite rules were saved, but the generated-files foundation could not be stored in the database.<br>' .
+                'Drift detection may retry the regeneration - try saving the settings again if the problem persists.'
+        );
+        HTAccess::showSaveRulesMessages($result['htaccess-result']);
+    } elseif (!$result['rules-needed-update']) {
         Messenger::addMessage(
             'success',
             'Configuration saved. Rewrite rules did not need to be updated. ' . HTAccess::testLinks($config)

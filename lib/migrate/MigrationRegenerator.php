@@ -164,7 +164,7 @@ class MigrationRegenerator
         $failed = false;
         try {
             $result = Config::regenerateConfigAndHtaccessFiles();
-            $failed = (is_array($result) && empty($result['saved-both-config']));
+            $failed = (is_array($result) && !Config::didFullGenerationSucceed($result));
         } catch (\Exception $e) {
             $failed = true;
         } catch (\Throwable $e) {

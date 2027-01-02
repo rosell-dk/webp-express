@@ -456,10 +456,14 @@ namespace WebPExpressTests {
 
             $GLOBALS['we_test_site_options'] = [
                 'webp-express-config-hash' => '0123456789abcdef0123456789abcdef',
-                'webp-express-environment-snapshot' => [
-                    'htaccess-results' => [
-                        'modRewriteWorking' => true,
+                'webp-express-generated-files-foundation' => [
+                    'capability-tests' => [
+                        'passThroughHeaderWorking' => true,
                         'passThroughEnvWorking' => true,
+                        'modRewriteWorking' => true,
+                        'modHeaderWorking' => true,
+                        'canRunTestScriptInWOD' => true,
+                        'canRunTestScriptInWOD2' => true,
                     ],
                 ],
             ];

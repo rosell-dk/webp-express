@@ -37,9 +37,14 @@ class PluginActivate
                     '<a href="' . Paths::getSettingsUrl() . '">(here)</a>.'
             );
         } else {
-            $rulesResult = HTAccess::saveRules($config, false);
-
-            $rulesSaveSuccess = $rulesResult[0];
+            // Route through the full generation funnel so the generated-files
+            // foundation is stamped together with both generated artefacts
+            // (#694).
+            $saveResult = Config::saveConfigurationAndHTAccess($config);
+            $rulesResult = (is_array($saveResult) && isset($saveResult['htaccess-result']))
+                ? $saveResult['htaccess-result']
+                : [false, [], [], [], []];
+            $rulesSaveSuccess = Config::didFullGenerationSucceed($saveResult);
             if ($rulesSaveSuccess) {
                 Messenger::addMessage(
                     'success',
@@ -53,8 +58,8 @@ class PluginActivate
             } else {
                 Messenger::addMessage(
                     'warning',
-                    'WebP Express could not regenerate the rewrite rules<br>' .
-                        'You need to change some permissions. Head to the ' .
+                    'WebP Express could not complete the regeneration of its configuration and rewrite rules<br>' .
+                        'Check file permissions and head to the ' .
                         '<a href="' . Paths::getSettingsUrl() . '">settings page</a> ' .
                         'and try to save the settings there (it will provide more information about the problem)'
                 );

@@ -35,6 +35,7 @@ class PluginUninstall
             delete_site_option('webp-express-config');
             delete_site_option('webp-express-config-hash');
             delete_site_option('webp-express-environment-snapshot');
+            delete_site_option('webp-express-generated-files-foundation');
             delete_site_option('webp-express-platform-change-event');
         }
         Option::deleteOption('webp-express-config-hash');

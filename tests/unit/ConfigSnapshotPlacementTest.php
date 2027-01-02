@@ -113,7 +113,7 @@ class ConfigSnapshotPlacementTest extends TestCase
 
     public function testMoveFillsANullDocumentRootFromTheLegacyPlacement()
     {
-        // Mirrors EnvironmentCheck::getStoredSnapshot(): a null group entry
+        // Mirrors EnvironmentSnapshot::getStoredSnapshot(): a null group entry
         // (document root unavailable at save time in the group shape) does
         // not shadow a real legacy top-level value.
         $config = [

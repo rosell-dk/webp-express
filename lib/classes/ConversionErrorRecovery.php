@@ -467,9 +467,9 @@ class ConversionErrorRecovery
                 $saved = Config::saveConfiguration($config);
             } elseif (self::redirectionChanged($originalConfig, $config)) {
                 $saveResult = Config::saveConfigurationAndHTAccess($config);
-                $saved = (is_array($saveResult) && !empty($saveResult['saved-both-config']));
+                $saved = Config::didFullGenerationSucceed($saveResult);
             } else {
-                $saved = Config::saveConfigurationAndWodOptions($config);
+                $saved = Config::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config);
             }
         }
 

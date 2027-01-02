@@ -92,7 +92,7 @@ if ($msActivate === 'persite') {
         $config = weMsBuildConfig($structure);
         $result = Config::saveConfigurationAndHTAccess($config, true);
         restore_current_blog();
-        WP_CLI::log('site ' . $blogId . ': ' . (empty($result['saved-both-config']) ? 'FAILED saving config' : 'config + rules saved'));
+        WP_CLI::log('site ' . $blogId . ': ' . (Config::didFullGenerationSucceed($result) ? 'config + rules saved' : 'FAILED saving config'));
     }
 } else {
     // network mode: one config, saved from the main site's context (like the network admin)
@@ -100,7 +100,7 @@ if ($msActivate === 'persite') {
     $config = weMsBuildConfig($structure);
     $result = Config::saveConfigurationAndHTAccess($config, true);
     restore_current_blog();
-    WP_CLI::log(empty($result['saved-both-config']) ? 'FAILED saving config' : 'config + rules saved (network)');
+    WP_CLI::log(Config::didFullGenerationSucceed($result) ? 'config + rules saved (network)' : 'FAILED saving config');
 }
 
 // test images: the same-named file in every blog (the collision probe),

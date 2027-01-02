@@ -49,6 +49,7 @@ namespace WebPExpressTests {
 
     use PHPUnit\Framework\TestCase;
     use WebPExpress\EnvironmentCheck;
+    use WebPExpress\GeneratedFilesFoundation;
 
     class EnvironmentCheckMultisiteTest extends TestCase
     {
@@ -65,7 +66,7 @@ namespace WebPExpressTests {
          * blog-dependent snapshot it guarded against no longer exists
          * since the #612 destination convention. Source guard, because
          * runCheckAndRecover() is a thin WordPress wrapper - the pure
-         * comparison logic is covered by EnvironmentCheckTest, and the
+         * comparison logic is covered by EnvironmentSnapshotTest, and the
          * live multisite behaviour is covered by the docker scenarios.
          */
         public function testRunCheckAndRecoverHasNoMultisiteGate()
@@ -111,6 +112,30 @@ namespace WebPExpressTests {
         {
             $GLOBALS['we_test_site_options'] = [];
             $this->assertFalse(EnvironmentCheck::getPlatformChangeEvent());
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
+        public function testFoundationIsStoredAsSiteOption()
+        {
+            $GLOBALS['we_test_site_options'] = [];
+            $GLOBALS['we_test_options'] = [];
+            $foundation = [
+                'document-root' => '/var/www/site',
+                'capability-tests' => ['modRewriteWorking' => true],
+            ];
+
+            $this->assertTrue(GeneratedFilesFoundation::saveFoundation($foundation));
+            $this->assertSame(
+                $foundation,
+                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+            );
+            $this->assertArrayNotHasKey(
+                'webp-express-generated-files-foundation',
+                $GLOBALS['we_test_options']
+            );
         }
 
         /**

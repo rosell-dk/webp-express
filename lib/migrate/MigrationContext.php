@@ -155,12 +155,12 @@ class MigrationContext
     /**
      * Persist the config as currently mutated. Lightweight by
      * design: database write only - no .htaccess, no wod-options,
-     * no capability tests are run, and the environment snapshot is not
-     * re-stamped (it describes when the generated files were last
+     * no capability tests are run, and the generated-files foundation is
+     * not re-stamped (it describes when the generated files were last
      * written, which a config-only save must not claim). Any legacy
      * snapshot/capability payload still carried by the config is
-     * moved into the environment option first, so the config stored
-     * here never contains machine state (#684).
+     * moved into the foundation option first, so the config stored
+     * here never contains machine state (#694).
      *
      * @return boolean
      */
