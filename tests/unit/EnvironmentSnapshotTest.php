@@ -171,6 +171,18 @@ class EnvironmentSnapshotTest extends TestCase
         $this->assertContains('the location of the themes images folder has changed', $result['changes']);
     }
 
+    public function testDetectsRootMissingInCurrentDef()
+    {
+        $current = $this->currentSnapshot();
+        unset($current['image-roots'][1]);
+        $current['image-roots'] = array_values($current['image-roots']);
+
+        $result = EnvironmentSnapshot::compareSnapshots($this->currentSnapshot(), $current);
+
+        $this->assertTrue($result['drift']);
+        $this->assertContains('the location of the themes images folder has changed', $result['changes']);
+    }
+
     /**
      * New-format definitions carry both abs-path and rel-path (#696). On a
      * uniform site move the abs-paths change too, but the rel-paths stay the

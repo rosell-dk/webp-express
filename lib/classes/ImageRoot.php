@@ -149,7 +149,7 @@ class ImageRoot
         $currentAbs = isset($currentDef[self::ABS_PATH_KEY]) ? $currentDef[self::ABS_PATH_KEY] : null;
 
         if (($storedRel !== null) && ($currentRel !== null)) {
-            return ($storedRel !== $currentRel);
+            return (self::normalizePathForComparison($storedRel) !== self::normalizePathForComparison($currentRel));
         }
         if (($storedAbs !== null) && ($currentAbs !== null)) {
             return (self::normalizePathForComparison($storedAbs) !== self::normalizePathForComparison($currentAbs));
@@ -174,7 +174,8 @@ class ImageRoot
     /**
      * Do two sets of image-root definitions describe different locations?
      * Uses locationChanged() per root id, so both consumers (drift detection
-     * and the outdated-rules check) share the same semantics (#696).
+     * and the outdated-rules check) share the same semantics (#696). Root ids
+     * missing on either side count as a difference.
      *
      * @param  array         $storedDefs
      * @param  array         $currentDefs
@@ -198,6 +199,7 @@ class ImageRoot
                 $storedById[$def['id']] = $def;
             }
         }
+        $currentIds = [];
         foreach ($currentDefs as $def) {
             if (!is_array($def)) {
                 return true;
@@ -205,10 +207,16 @@ class ImageRoot
             if (!isset($def['id'])) {
                 continue;
             }
+            $currentIds[$def['id']] = true;
             if (!isset($storedById[$def['id']])) {
                 return true;
             }
             if (self::locationChanged($storedById[$def['id']], $def, $storedDocumentRoot, $currentDocumentRoot)) {
+                return true;
+            }
+        }
+        foreach ($storedById as $storedId => $storedDef) {
+            if (!isset($currentIds[$storedId])) {
                 return true;
             }
         }
@@ -225,6 +233,10 @@ class ImageRoot
         $normalized = PathHelper::backslashesToForwardSlashes($path);
         $normalized = PathHelper::fixDoubleSlash($normalized);
         $normalized = PathHelper::canonicalize($normalized);
-        return PathHelper::untrailSlash($normalized);
+        $normalized = PathHelper::untrailSlash($normalized);
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $normalized = strtolower($normalized);
+        }
+        return $normalized;
     }
 }

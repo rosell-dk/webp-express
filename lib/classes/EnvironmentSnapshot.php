@@ -170,11 +170,13 @@ class EnvironmentSnapshot
         }
 
         $changes = [];
+        $currentIds = [];
         foreach ($currentDefs as $def) {
             if (!is_array($def) || !isset($def['id'])) {
                 continue;
             }
             $id = $def['id'];
+            $currentIds[$id] = true;
             if (!isset($storedById[$id])) {
                 $changes[] = 'the location of the ' . $id . ' images folder has changed';
                 continue;
@@ -182,6 +184,11 @@ class EnvironmentSnapshot
             $storedDef = $storedById[$id];
             if (ImageRoot::locationChanged($storedDef, $def, $storedDocumentRoot, $currentDocumentRoot)) {
                 $changes[] = 'the location of the ' . $id . ' images folder has changed';
+            }
+        }
+        foreach ($storedById as $storedId => $storedDef) {
+            if (!isset($currentIds[$storedId])) {
+                $changes[] = 'the location of the ' . $storedId . ' images folder has changed';
             }
         }
         return $changes;

@@ -268,6 +268,43 @@ class ImageRootSchemaTest extends TestCase
         ));
     }
 
+    public function testDefinitionSetsTreatRootRemovedFromCurrentAsChanged()
+    {
+        $stored = [
+            $this->newFormatDef('uploads', '/var/www/site/wp-content/uploads', 'wp-content/uploads'),
+            $this->newFormatDef('themes', '/var/www/site/wp-content/themes', 'wp-content/themes'),
+        ];
+        $current = [
+            $this->newFormatDef('uploads', '/var/www/site/wp-content/uploads', 'wp-content/uploads'),
+        ];
+
+        $this->assertTrue(ImageRoot::definitionSetsHaveDifferentLocations(
+            $stored,
+            $current,
+            '/var/www/site',
+            '/var/www/site'
+        ));
+    }
+
+    public function testRelPathComparisonIsNormalized()
+    {
+        $stored = $this->newFormatDef('uploads', '/var/www/site/wp-content/uploads', 'wp-content\\uploads/');
+        $current = $this->newFormatDef('uploads', '/var/www/site/wp-content/uploads', 'wp-content/uploads');
+
+        $this->assertFalse(ImageRoot::locationChanged($stored, $current, '/var/www/site', '/var/www/site'));
+    }
+
+    public function testWindowsPathsCompareCaseInsensitively()
+    {
+        if (DIRECTORY_SEPARATOR !== '\\') {
+            $this->markTestSkipped('Windows path case-insensitivity.');
+        }
+        $stored = ['id' => 'uploads', 'abs-path' => 'C:/Sites/Site/wp-content/uploads', 'url' => 'x'];
+        $current = ['id' => 'uploads', 'abs-path' => 'c:/sites/site/wp-content/uploads', 'url' => 'x'];
+
+        $this->assertFalse(ImageRoot::locationChanged($stored, $current));
+    }
+
     // ------------------------------------------------------------------
     //  Rel-path retrieval for CacheMover
     // ------------------------------------------------------------------

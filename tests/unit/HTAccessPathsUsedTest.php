@@ -140,6 +140,23 @@ class HTAccessPathsUsedTest extends TestCase
     }
 
     /**
+     * A root present in the stored set but absent from the fresh set is a
+     * change too (both directions are compared, #696 review).
+     */
+    public function testOutdatedWhenRootPresentInStoredButMissingInFresh()
+    {
+        $old = $this->oldConfig();
+        $old['environment-when-config-was-saved']['paths-used-in-htaccess']['image-roots'][] =
+            ['id' => 'themes', 'rel-path' => 'wp-content/themes', 'url' => 'http://example.com/wp-content/themes'];
+
+        $this->assertTrue(HTAccessRules::arePathsUsedInHTAccessOutdated2($old, $this->freshSet()));
+        $this->assertSame(
+            ['image-roots'],
+            HTAccessRules::getChangedPathsUsedInHtaccess($old, $this->freshSet())
+        );
+    }
+
+    /**
      * #696: an old rel-path-only stored set upgraded to the new schema
      * (abs-path added, same rel-path) is not a paths change.
      */
