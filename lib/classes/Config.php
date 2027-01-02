@@ -562,6 +562,8 @@ class Config
      * they are not lost when stripped from the config.
      *
      * @param  array  $config  The configuration to store
+     *
+     * @return boolean  Whether the configuration was persisted
      */
     public static function saveConfiguration($config)
     {
@@ -918,7 +920,11 @@ class Config
      *  use saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded() when
      *  running probes is safe and a full generation may be performed.
      *
-     *  Returns success (boolean)
+     *  Returns true only when the config was saved and the wod-options step
+     *  completed. A false does not guarantee the config was left unchanged:
+     *  the save can fail before writing it or after the config was saved.
+     *
+     *  @return boolean
      */
     public static function saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config)
     {
@@ -949,7 +955,11 @@ class Config
      *  that must never update .htaccess should use
      *  saveConfigurationAndWodOptionsFailIfNoCapabilityTests() instead.
      *
-     *  Returns success (boolean)
+     *  Returns true only when the config was saved and the wod-options step
+     *  completed. A false does not guarantee the config was left unchanged:
+     *  the save can fail before writing it or after the config was saved.
+     *
+     *  @return boolean
      */
     public static function saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config)
     {
@@ -998,7 +1008,7 @@ class Config
      *
      * @return  GenerationResult|null   The full generation outcome, or null
      *                                  when there was no stored configuration
-     *                                  to regenerate from.
+     *                                  to regenerate from or it could not be fixed.
      */
     public static function regenerateConfigAndHtaccessFiles() {
         $result = self::regenerateConfig(true);
@@ -1028,7 +1038,7 @@ class Config
      *
      * @return  GenerationResult|null   The full generation outcome, or null
      *                                  when there was no stored configuration
-     *                                  to regenerate from.
+     *                                  to regenerate from or it could not be fixed.
      */
     public static function regenerateConfig($forceRuleUpdating = false) {
         if (!self::hasStoredConfig()) {
