@@ -259,7 +259,7 @@ files** - a warning alone is not enough. The work:
 placement, and the readers keep tolerating the legacy one.)
 2. Recover by regenerating, not by nagging: on a mismatch, run the same
    code path as a settings save with forced rules
-   (`Config::saveConfigurationAndHTAccess()`), so that `config.json`,
+   (`RuntimeConfigGenerator::saveConfigurationAndHTAccess()`), so that `config.json`,
    `wod-options` and the `.htaccess` files are regenerated together and
    stay internally consistent. When the recovery changes the structure
    choice (the document root stopped cooperating, so the destination

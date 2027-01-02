@@ -124,7 +124,7 @@ class EnvironmentCheck
         // Recover by regenerating. Note that a failed regeneration leaves the
         // old config and rules untouched (they are simply not overwritten),
         // which is recorded and reported rather than retried blindly.        
-        $recovery = Config::saveConfigurationAndHTAccess($config, true);
+        $recovery = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config, true);
         $recovered = $recovery->isFullSuccess();
 
         $numMoved = 0;

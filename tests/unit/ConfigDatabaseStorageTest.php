@@ -147,6 +147,7 @@ namespace WebPExpressTests {
     use WebPExpress\Config;
     use WebPExpress\EnvironmentSnapshot;
     use WebPExpress\RuntimeConfigFoundation;
+    use WebPExpress\RuntimeConfigGenerator;
     use WebPExpress\WodOptions;
     use WebPExpress\Migrations\ConfigToDatabaseMigrator;
     use WebPExpress\PathHelper;
@@ -933,7 +934,7 @@ namespace WebPExpressTests {
             $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
             $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $seeded;
 
-            $result = Config::saveConfigurationAndHTAccess($config);
+            $result = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config);
 
             $this->assertTrue($result->configSaved);
             $this->assertTrue($result->wodOptionsSaved);
@@ -999,7 +1000,7 @@ namespace WebPExpressTests {
             $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $staleFoundation;
             $GLOBALS['we_test_insert_with_markers_result'] = false;
 
-            $result = Config::saveConfigurationAndHTAccess($config);
+            $result = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config);
 
             $this->assertTrue($result->configSaved);
             $this->assertTrue($result->wodOptionsSaved);
@@ -1029,7 +1030,7 @@ namespace WebPExpressTests {
             $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $staleFoundation;
             $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-runtime-config-foundation';
 
-            $result = Config::saveConfigurationAndHTAccess($config);
+            $result = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config);
 
             // File/config writes succeeded; the stamp failure is reported
             // separately instead of being conflated with them.
@@ -1066,7 +1067,7 @@ namespace WebPExpressTests {
             \WebPExpress\FileHelper::rrmdir($configDir);
             file_put_contents($configDir, 'blocker');
 
-            $result = Config::saveConfigurationAndHTAccess($config);
+            $result = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config);
 
             $this->assertTrue($result->configSaved);
             $this->assertFalse($result->wodOptionsSaved);
@@ -1103,7 +1104,7 @@ namespace WebPExpressTests {
                 $this->currentFoundation($capabilityTests);
             $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-config';
 
-            $result = Config::saveConfigurationAndHTAccess($config);
+            $result = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config);
 
             $this->assertFalse($result->configSaved);
             $this->assertFalse($result->wodOptionsSaved);
@@ -1139,8 +1140,8 @@ namespace WebPExpressTests {
             $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] =
                 $this->currentFoundation($capabilityTests);
 
-            $unchanged = Config::saveConfigurationAndHTAccess($config);
-            $forced = Config::saveConfigurationAndHTAccess($config, true);
+            $unchanged = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config);
+            $forced = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config, true);
 
             $this->assertFalse($unchanged->rewriteRulesNeededUpdate);
             $this->assertTrue($unchanged->rulesSaved);
@@ -1165,7 +1166,7 @@ namespace WebPExpressTests {
             $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
             $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $staleFoundation;
 
-            $this->assertTrue(Config::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config));
+            $this->assertTrue(RuntimeConfigGenerator::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config));
             $this->assertSame(
                 $staleFoundation,
                 $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']
@@ -1194,7 +1195,7 @@ namespace WebPExpressTests {
                     $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $foundation;
                 }
                 $this->assertFalse(
-                    Config::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config),
+                    RuntimeConfigGenerator::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config),
                     'case ' . $i
                 );
                 $this->assertFileDoesNotExist(Paths::getWodOptionsFileName(), 'case ' . $i);
@@ -1273,10 +1274,10 @@ namespace WebPExpressTests {
          */
         public function testWodOnlySaveRunCapabilityTestsVariantRoutesToFullGenerationWhenMissing()
         {
-            $source = file_get_contents(dirname(dirname(__DIR__)) . '/lib/classes/Config.php');
+            $source = file_get_contents(dirname(dirname(__DIR__)) . '/lib/classes/RuntimeConfigGenerator.php');
             $start = strpos($source, 'function saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded');
             $this->assertNotFalse($start);
-            $end = strpos($source, 'function saveConfigurationAndWodOptions(', $start);
+            $end = strpos($source, 'function regenerateConfigAndHtaccessFiles', $start);
             $this->assertNotFalse($end);
             $method = substr($source, $start, $end - $start);
             $this->assertStringContainsString('saveConfigurationAndHTAccess($config)', $method);
@@ -1291,7 +1292,7 @@ namespace WebPExpressTests {
         {
             $source = file_get_contents(dirname(dirname(__DIR__)) . '/lib/classes/PluginActivate.php');
             $this->assertStringContainsString(
-                'Config::saveConfigurationAndHTAccess($config)',
+                'RuntimeConfigGenerator::saveConfigurationAndHTAccess($config)',
                 $source
             );
             $this->assertStringContainsString(
