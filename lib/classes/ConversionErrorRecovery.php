@@ -469,7 +469,7 @@ class ConversionErrorRecovery
                 $saveResult = Config::saveConfigurationAndHTAccess($config);
                 $saved = Config::didFullGenerationSucceed($saveResult);
             } else {
-                $saved = Config::saveConfigurationAndWodOptions($config);
+                $saved = Config::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config);
             }
         }
 

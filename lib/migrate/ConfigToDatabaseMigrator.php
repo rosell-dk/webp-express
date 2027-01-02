@@ -152,6 +152,7 @@ class ConfigToDatabaseMigrator
                 'document-root',
                 GeneratedFilesFoundation::IMAGE_ROOTS_KEY,
                 GeneratedFilesFoundation::WOD_URL_PATH_KEY,
+                'paths-used-in-htaccess',
             ];
             $group = $config['environment-when-config-was-saved'];
             $unknown = [];

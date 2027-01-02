@@ -1083,7 +1083,7 @@ namespace WebPExpressTests {
             $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
             $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = $staleFoundation;
 
-            $this->assertTrue(Config::saveConfigurationAndWodOptions($config));
+            $this->assertTrue(Config::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config));
             $this->assertSame(
                 $staleFoundation,
                 $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
@@ -1094,26 +1094,21 @@ namespace WebPExpressTests {
          * @runInSeparateProcess
          * @preserveGlobalState disabled
          */
-        public function testWodOnlySaveWithoutCapabilityResultsDoesNotRunOrEmbedProbes()
+        public function testWodOnlySaveWithoutCapabilityResultsFailsWithoutWriting()
         {
             $this->prepareGenerationFixtures();
             $config = Config::fix(['operation-mode' => 'varied-image-responses'], false, true);
             $config['enable-redirection-to-converter'] = true;
 
-            $this->assertTrue(Config::saveConfigurationAndWodOptions($config));
+            $this->assertFalse(Config::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config));
 
-            // No foundation/capability results were fabricated for a
-            // wod-only save.
+            // No foundation/capability results were fabricated and no
+            // incomplete wod-options file was written.
             $this->assertArrayNotHasKey(
                 'webp-express-generated-files-foundation',
                 $GLOBALS['we_test_site_options']
             );
-            $wodOptions = json_decode(file_get_contents(Paths::getWodOptionsFileName()), true);
-            $this->assertIsArray($wodOptions);
-            $this->assertArrayNotHasKey(
-                'base-htaccess-on-these-capability-tests',
-                $wodOptions['wod']
-            );
+            $this->assertFileDoesNotExist(Paths::getWodOptionsFileName());
         }
 
         /**
@@ -1155,11 +1150,31 @@ namespace WebPExpressTests {
          * @runInSeparateProcess
          * @preserveGlobalState disabled
          */
+        public function testWodOnlySaveRunCapabilityTestsVariantRoutesToFullGenerationWhenMissing()
+        {
+            $source = file_get_contents(dirname(dirname(__DIR__)) . '/lib/classes/Config.php');
+            $start = strpos($source, 'function saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded');
+            $this->assertNotFalse($start);
+            $end = strpos($source, 'function saveConfigurationAndWodOptions(', $start);
+            $this->assertNotFalse($end);
+            $method = substr($source, $start, $end - $start);
+            $this->assertStringContainsString('saveConfigurationAndHTAccess($config)', $method);
+            $this->assertStringContainsString('didFullGenerationSucceed($result)', $method);
+        }
+
+        /**
+         * @runInSeparateProcess
+         * @preserveGlobalState disabled
+         */
         public function testPluginReactivationRoutesThroughFullGenerationFunnel()
         {
             $source = file_get_contents(dirname(dirname(__DIR__)) . '/lib/classes/PluginActivate.php');
             $this->assertStringContainsString(
                 'Config::saveConfigurationAndHTAccess($config)',
+                $source
+            );
+            $this->assertStringContainsString(
+                'Config::didFullGenerationSucceed($saveResult)',
                 $source
             );
             $this->assertStringNotContainsString('HTAccess::saveRules(', $source);

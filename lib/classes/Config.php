@@ -900,30 +900,83 @@ class Config
 
 
     /**
-     *  Save config and wod-options, but do not update htaccess.
+     *  Save config and wod-options, but do not update htaccess, only when
+     *  capability results are already stored.
+     *
      *  The foundation is intentionally not stamped here: only a full
      *  generation of both generated artefacts may advance it (#694).
-     *  Capability results are reused from the foundation only; no probes
-     *  are run for a wod-only write, so the wod file cannot embed transient
-     *  results that nothing records.
+     *  No probes are run for a wod-only write. If none are stored, this
+     *  refuses the save without writing an incomplete wod-options file -
+     *  use saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded() when
+     *  running probes is safe and a full generation may be performed.
+     *
      *  Returns success (boolean)
      */
-    public static function saveConfigurationAndWodOptions($config)
+    public static function saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config)
     {
+        $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
+        if ($capabilityTests === false) {
+            return false;
+        }
         if (!(self::saveConfiguration($config))) {
             return false;
         }
-        return self::saveWodOptionsFileIfNeeded($config);
+        return self::saveWodOptionsFileIfNeeded($config, $capabilityTests);
+    }
+
+    /**
+     *  Save config and wod-options, running capability tests if none are
+     *  stored.
+     *
+     *  WARNING: Running capability tests makes HTTP loopback requests (with
+     * 10s timeouts each), which can hang or fail on some hosts and can break
+     *  things. It must never be run while the plugin is being updated or in
+     *  maintenance mode.
+     *
+     *  Contract note: this is a wod-only save when capability results are
+     *  already stored, but when they are missing it escalates to a full
+     *  generation via saveConfigurationAndHTAccess() (which also rewrites
+     *  .htaccess and stamps the foundation). Escalation is required so the
+     *  probes are persisted together with the rules and foundation; callers
+     *  that must never update .htaccess should use
+     *  saveConfigurationAndWodOptionsFailIfNoCapabilityTests() instead.
+     *
+     *  Returns success (boolean)
+     */
+    public static function saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config)
+    {
+        $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
+        if ($capabilityTests === false) {
+            $result = self::saveConfigurationAndHTAccess($config);
+            return self::didFullGenerationSucceed($result);
+        }
+        if (!(self::saveConfiguration($config))) {
+            return false;
+        }
+        return self::saveWodOptionsFileIfNeeded($config, $capabilityTests);
+    }
+
+    /**
+     * Legacy generic name. Keeps the historic no-htaccess contract by
+     * delegating to the fail-if-missing variant.
+     *
+     * @deprecated Use saveConfigurationAndWodOptionsFailIfNoCapabilityTests()
+     *             or saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded()
+     */
+    public static function saveConfigurationAndWodOptions($config)
+    {
+        return self::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config);
     }
 
     /**
      * Legacy name for saveConfigurationAndWodOptions().
      *
-     * @deprecated Use saveConfigurationAndWodOptions()
+     * @deprecated Use saveConfigurationAndWodOptionsFailIfNoCapabilityTests()
+     *             or saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded()
      */
     public static function saveConfigurationFileAndWodOptions($config)
     {
-        return self::saveConfigurationAndWodOptions($config);
+        return self::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config);
     }
 
     /**
