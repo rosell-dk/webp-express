@@ -37,8 +37,8 @@ class PluginActivate
                     '<a href="' . Paths::getSettingsUrl() . '">(here)</a>.'
             );
         } else {
-            // Route through the full generation funnel so the generated-files
-            // foundation is stamped together with both generated artefacts
+            // Route through the full generation funnel so the runtime-config
+            // foundation is stamped together with both runtime config files
             // (#694).
             $saveResult = Config::saveConfigurationAndHTAccess($config);
             $rulesSaveSuccess = $saveResult->isFullSuccess();

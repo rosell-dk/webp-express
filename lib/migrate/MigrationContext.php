@@ -22,7 +22,7 @@ use \WebPExpress\State;
  * - needsWodOptionsRegeneration: wod-options.json must be rewritten
  *
  * Steps never load or save the config themselves, and never touch
- * generated files directly. The runner persists the config after
+ * runtime config files directly. The runner persists the config after
  * every step (see saveConfig()), so a crashed chain resumes from
  * the last completed step with its changes intact.
  */
@@ -155,8 +155,8 @@ class MigrationContext
     /**
      * Persist the config as currently mutated. Lightweight by
      * design: database write only - no .htaccess, no wod-options,
-     * no capability tests are run, and the generated-files foundation is
-     * not re-stamped (it describes when the generated files were last
+     * no capability tests are run, and the runtime-config foundation is
+     * not re-stamped (it describes when the runtime config files were last
      * written, which a config-only save must not claim). Any legacy
      * snapshot/capability payload still carried by the config is
      * moved into the foundation option first, so the config stored

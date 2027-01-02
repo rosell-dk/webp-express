@@ -36,8 +36,8 @@ class MigrationRegenerator
     private static $regenerationRequested = false;
 
     /**
-     * Flag that the generated files (config, wod-options, .htaccess
-     * rules) need regeneration once the upgrade has settled.
+     * Flag that the stored config and the runtime config files (wod-options,
+     * .htaccess rules) need regeneration once the upgrade has settled.
      * Persists the request and schedules the cron backstop; performs
      * no regeneration work itself.
      */

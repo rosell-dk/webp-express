@@ -8,7 +8,7 @@ use \WebPExpress\DismissableGlobalMessages;
 use \WebPExpress\Paths;
 
 /**
- * Detects changes in the platform configuration since the generated files
+ * Detects changes in the platform configuration since the runtime config files
  * were last written - "image-root drift" - and recovers by regenerating
  * (#659).
  *
@@ -72,7 +72,7 @@ class EnvironmentCheck
      * Cron callback (hooked as "webp_express_task_platform_change_check",
      * scheduled daily). Detects drift and recovers by regenerating config,
      * wod options and .htaccess rules - the same code path the migrations
-     * use. The save funnel stamps a fresh generated-files foundation, so the
+     * use. The save funnel stamps a fresh runtime-config foundation, so the
      * next check will not fire again.
      *
      * When the document root stopped cooperating, the recovery also persists

@@ -6,7 +6,7 @@ use PHPUnit\Framework\TestCase;
 use WebPExpress\GenerationResult;
 
 /**
- * The explicit outcome contract of a full generated-files generation
+ * The explicit outcome contract of a full runtime-config generation
  * (#698). Later stages are false when an earlier stage failed; the
  * result reports the first stage that did not succeed and only counts
  * the whole generation as successful when every stage succeeded.

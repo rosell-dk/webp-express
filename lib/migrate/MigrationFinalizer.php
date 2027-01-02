@@ -3,7 +3,7 @@
 namespace WebPExpress\Migrations;
 
 use \WebPExpress\Config;
-use \WebPExpress\GeneratedFilesFoundation;
+use \WebPExpress\RuntimeConfigFoundation;
 use \WebPExpress\MigrationRegenerator;
 
 require_once __DIR__ . '/MigrationRegenerator.php';
@@ -36,7 +36,7 @@ class MigrationFinalizer
             return true;
         }
 
-        $capabilityTestsKnown = (GeneratedFilesFoundation::getCapabilityTests($ctx->config) !== false);
+        $capabilityTestsKnown = (RuntimeConfigFoundation::getCapabilityTests($ctx->config) !== false);
 
         $wodOptionsWritten = false;
         if ($ctx->needsWodOptionsRegeneration && $capabilityTestsKnown) {

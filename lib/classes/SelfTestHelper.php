@@ -574,7 +574,7 @@ class SelfTestHelper
 
     public static function capabilityTests($config)
     {
-        $capTests = GeneratedFilesFoundation::getCapabilityTests($config);
+        $capTests = RuntimeConfigFoundation::getCapabilityTests($config);
         if ($capTests === false) {
             $capTests = [];
         }

@@ -146,7 +146,7 @@ namespace WebPExpressTests {
     use PHPUnit\Framework\TestCase;
     use WebPExpress\Config;
     use WebPExpress\EnvironmentSnapshot;
-    use WebPExpress\GeneratedFilesFoundation;
+    use WebPExpress\RuntimeConfigFoundation;
     use WebPExpress\Migrations\ConfigToDatabaseMigrator;
     use WebPExpress\PathHelper;
     use WebPExpress\Paths;
@@ -365,10 +365,10 @@ namespace WebPExpressTests {
             $this->assertSame('cdn-friendly', $stored['operation-mode']);
             $this->assertArrayNotHasKey('document-root', $stored);
             $this->assertArrayNotHasKey('paths-used-in-htaccess', $stored);
-            // #694: machine state lives in the generated-files foundation,
+            // #694: machine state lives in the runtime-config foundation,
             // values preserved verbatim (not re-stamped)
             $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
-            $foundation = $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'];
+            $foundation = $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'];
             $this->assertSame('/var/www/site', $foundation['document-root']);
             $this->assertSame('wod.php', $foundation['wod-url-path']);
             $this->assertArrayNotHasKey('paths-used-in-htaccess', $foundation);
@@ -393,7 +393,7 @@ namespace WebPExpressTests {
                     ],
                 ],
             ];
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = [
                 'capability-tests' => ['modRewriteWorking' => true],
             ];
 
@@ -401,7 +401,7 @@ namespace WebPExpressTests {
 
             $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
             $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
-            $foundation = $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'];
+            $foundation = $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'];
             $this->assertSame(['modRewriteWorking' => true], $foundation['capability-tests']);
             $this->assertSame('/var/www/site', $foundation['document-root']);
             $this->assertSame('wod.php', $foundation['wod-url-path']);
@@ -429,7 +429,7 @@ namespace WebPExpressTests {
                     ],
                 ],
             ];
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = [
                 'document-root' => '/newer/root',
                 'capability-tests' => ['modRewriteWorking' => true],
             ];
@@ -438,7 +438,7 @@ namespace WebPExpressTests {
 
             $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
             $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
-            $foundation = $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'];
+            $foundation = $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'];
             // Existing foundation values win over overlapping legacy keys.
             $this->assertSame('/newer/root', $foundation['document-root']);
             $this->assertSame(['modRewriteWorking' => true], $foundation['capability-tests']);
@@ -474,7 +474,7 @@ namespace WebPExpressTests {
             );
             $this->assertSame(
                 '/var/www/site',
-                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']['document-root']
+                $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']['document-root']
             );
         }
 
@@ -503,7 +503,7 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
             $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
             $this->assertArrayNotHasKey('webp-express-environment-snapshot', $GLOBALS['we_test_site_options']);
-            $foundation = $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'];
+            $foundation = $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'];
             $this->assertSame('/var/www/site', $foundation['document-root']);
             $this->assertSame($capabilityTests, $foundation['capability-tests']);
         }
@@ -527,7 +527,7 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
             $this->assertSame(
                 $capabilityTests,
-                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']['capability-tests']
+                $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']['capability-tests']
             );
 
             // Idempotent: a second run changes nothing
@@ -548,12 +548,12 @@ namespace WebPExpressTests {
                 'operation-mode' => 'cdn-friendly',
                 'base-htaccess-on-these-capability-tests' => $capabilityTests,
             ]);
-            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-generated-files-foundation';
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-runtime-config-foundation';
 
             $this->assertFalse(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
             $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
             $this->assertSame($capabilityTests, $stored['base-htaccess-on-these-capability-tests']);
-            $this->assertArrayNotHasKey('webp-express-generated-files-foundation', $GLOBALS['we_test_site_options']);
+            $this->assertArrayNotHasKey('webp-express-runtime-config-foundation', $GLOBALS['we_test_site_options']);
 
             $GLOBALS['we_test_fail_site_option_update'] = null;
             $this->assertTrue(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
@@ -561,7 +561,7 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
             $this->assertSame(
                 $capabilityTests,
-                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']['capability-tests']
+                $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']['capability-tests']
             );
         }
 
@@ -575,20 +575,20 @@ namespace WebPExpressTests {
             $legacy = ['modRewriteWorking' => true];
             $ownOptionResults = ['modRewriteWorking' => true, 'passThroughEnvWorking' => true];
 
-            $this->assertSame($legacy, GeneratedFilesFoundation::getCapabilityTests([
+            $this->assertSame($legacy, RuntimeConfigFoundation::getCapabilityTests([
                 'base-htaccess-on-these-capability-tests' => $legacy,
             ]));
 
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = [
                 'capability-tests' => $ownOptionResults,
             ];
-            $this->assertSame($ownOptionResults, GeneratedFilesFoundation::getCapabilityTests([
+            $this->assertSame($ownOptionResults, RuntimeConfigFoundation::getCapabilityTests([
                 'base-htaccess-on-these-capability-tests' => $legacy,
             ]));
-            $this->assertSame($ownOptionResults, GeneratedFilesFoundation::getCapabilityTests());
+            $this->assertSame($ownOptionResults, RuntimeConfigFoundation::getCapabilityTests());
 
-            unset($GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']);
-            $this->assertFalse(GeneratedFilesFoundation::getCapabilityTests(['operation-mode' => 'cdn-friendly']));
+            unset($GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']);
+            $this->assertFalse(RuntimeConfigFoundation::getCapabilityTests(['operation-mode' => 'cdn-friendly']));
         }
 
         /**
@@ -612,7 +612,7 @@ namespace WebPExpressTests {
             $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
             $this->assertArrayNotHasKey('base-htaccess-on-these-capability-tests', $stored);
             $this->assertArrayNotHasKey('webp-express-environment-snapshot', $GLOBALS['we_test_site_options']);
-            $foundation = $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'];
+            $foundation = $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'];
             $this->assertSame($capabilityTests, $foundation['capability-tests']);
             // A config-only save must not stamp the environment baseline (#694).
             $this->assertArrayNotHasKey('wod-url-path', $foundation);
@@ -635,17 +635,17 @@ namespace WebPExpressTests {
                 'image-roots' => [['id' => 'uploads', 'rel-path' => 'old-uploads']],
                 'capability-tests' => ['modRewriteWorking' => true],
             ];
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = $initialFoundation;
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $initialFoundation;
             $GLOBALS['we_test_site_options']['webp-express-config'] = ['operation-mode' => 'cdn-friendly'];
             $config = Config::fix(['operation-mode' => 'cdn-friendly'], false, true);
 
             // Even a failure to write the foundation must not affect a
             // config-only save: it does not touch the foundation at all.
-            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-generated-files-foundation';
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-runtime-config-foundation';
             $this->assertTrue(Config::saveConfiguration($config));
             $this->assertSame(
                 $initialFoundation,
-                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+                $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']
             );
         }
 
@@ -657,7 +657,7 @@ namespace WebPExpressTests {
         {
             $this->setUpFixtures();
             $imageRoots = [['id' => 'uploads', 'rel-path' => 'wp-content/uploads']];
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = [
                 'wod-url-path' => 'wod.php',
                 'image-roots' => $imageRoots,
             ];
@@ -668,7 +668,7 @@ namespace WebPExpressTests {
             );
 
             // Legacy nested shape in the config group still works
-            unset($GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']);
+            unset($GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']);
             $this->assertSame(
                 ['wod-url-path' => 'legacy-wod.php', 'image-roots' => $imageRoots],
                 Config::getStoredPathsUsedInHtaccess([
@@ -694,7 +694,7 @@ namespace WebPExpressTests {
                 'modRewriteWorking' => true,
                 'passThroughEnvWorking' => true,
             ];
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = [
                 'capability-tests' => $proven,
             ];
             $config = Config::fix(['operation-mode' => 'cdn-friendly'], false, true);
@@ -820,13 +820,13 @@ namespace WebPExpressTests {
                     'document-root' => '/var/www/site',
                 ],
             ]);
-            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-generated-files-foundation';
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-runtime-config-foundation';
 
             $this->assertFalse(ConfigToDatabaseMigrator::ensureConfigMigratedToDatabase());
             // Main config is preserved including its snapshot; nothing lost.
             $stored = $GLOBALS['we_test_site_options']['webp-express-config'];
             $this->assertSame('/var/www/site', $stored['environment-when-config-was-saved']['document-root']);
-            $this->assertArrayNotHasKey('webp-express-generated-files-foundation', $GLOBALS['we_test_site_options']);
+            $this->assertArrayNotHasKey('webp-express-runtime-config-foundation', $GLOBALS['we_test_site_options']);
 
             // On the next run, extraction succeeds and strips it from the config.
             $GLOBALS['we_test_fail_site_option_update'] = null;
@@ -835,7 +835,7 @@ namespace WebPExpressTests {
             $this->assertArrayNotHasKey('environment-when-config-was-saved', $stored);
             $this->assertSame(
                 ['document-root' => '/var/www/site'],
-                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+                $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']
             );
         }
 
@@ -885,11 +885,11 @@ namespace WebPExpressTests {
             $config = Config::fix(false, false, true);
             $config['marker'] = 'new';
             $config['base-htaccess-on-these-capability-tests'] = ['modRewriteWorking' => true];
-            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-generated-files-foundation';
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-runtime-config-foundation';
 
             $this->assertFalse(Config::saveConfiguration($config));
             $this->assertSame($previous, $GLOBALS['we_test_site_options']['webp-express-config']);
-            $this->assertArrayNotHasKey('webp-express-generated-files-foundation', $GLOBALS['we_test_site_options']);
+            $this->assertArrayNotHasKey('webp-express-runtime-config-foundation', $GLOBALS['we_test_site_options']);
         }
 
         /**
@@ -911,7 +911,7 @@ namespace WebPExpressTests {
 
             $config = Config::fix(false, false, true);
             $config['base-htaccess-on-these-capability-tests'] = ['modRewriteWorking' => true];
-            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-generated-files-foundation';
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-runtime-config-foundation';
 
             $this->assertFalse(Config::saveConfiguration($config));
             $this->assertArrayNotHasKey('webp-express-config', $GLOBALS['we_test_site_options']);
@@ -930,7 +930,7 @@ namespace WebPExpressTests {
             $seeded['document-root'] = '/old/root';
             $seeded['doc-root-available'] = false;
             $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = $seeded;
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $seeded;
 
             $result = Config::saveConfigurationAndHTAccess($config);
 
@@ -942,7 +942,7 @@ namespace WebPExpressTests {
             $this->assertTrue($result->isFullSuccess());
             $this->assertNull($result->failedStage());
             $this->assertArrayNotHasKey('webp-express-environment-snapshot', $GLOBALS['we_test_site_options']);
-            $foundation = $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'];
+            $foundation = $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'];
             foreach ([
                 'capability-tests',
                 'wod-url-path',
@@ -969,7 +969,7 @@ namespace WebPExpressTests {
         {
             $this->prepareGenerationFixtures();
             $capabilityTests = $this->completeCapabilityTests();
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = [
                 'capability-tests' => ['modRewriteWorking' => false],
                 'wod-url-path' => 'old-wod.php',
                 'image-roots' => [['id' => 'uploads', 'rel-path' => 'old-uploads']],
@@ -977,10 +977,10 @@ namespace WebPExpressTests {
                 'document-root' => '/old/root',
             ];
 
-            $this->assertTrue(GeneratedFilesFoundation::stamp($capabilityTests));
+            $this->assertTrue(RuntimeConfigFoundation::stamp($capabilityTests));
 
             $expected = $this->currentFoundation($capabilityTests);
-            $this->assertEquals($expected, $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']);
+            $this->assertEquals($expected, $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']);
         }
 
         /**
@@ -995,7 +995,7 @@ namespace WebPExpressTests {
             $staleFoundation = $this->currentFoundation($capabilityTests);
             $staleFoundation['document-root'] = '/old/root';
             $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = $staleFoundation;
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $staleFoundation;
             $GLOBALS['we_test_insert_with_markers_result'] = false;
 
             $result = Config::saveConfigurationAndHTAccess($config);
@@ -1009,7 +1009,7 @@ namespace WebPExpressTests {
             $this->assertSame('rules', $result->failedStage());
             $this->assertSame(
                 $staleFoundation,
-                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+                $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']
             );
         }
 
@@ -1025,8 +1025,8 @@ namespace WebPExpressTests {
             $staleFoundation = $this->currentFoundation($capabilityTests);
             $staleFoundation['document-root'] = '/old/root';
             $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = $staleFoundation;
-            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-generated-files-foundation';
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $staleFoundation;
+            $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-runtime-config-foundation';
 
             $result = Config::saveConfigurationAndHTAccess($config);
 
@@ -1041,7 +1041,7 @@ namespace WebPExpressTests {
             $this->assertSame('foundation', $result->failedStage());
             $this->assertSame(
                 $staleFoundation,
-                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+                $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']
             );
         }
 
@@ -1058,7 +1058,7 @@ namespace WebPExpressTests {
             $staleFoundation = $this->currentFoundation($capabilityTests);
             $staleFoundation['document-root'] = '/old/root';
             $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = $staleFoundation;
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $staleFoundation;
 
             // Make the config directory uncreatable: replace it with a file.
             $configDir = Paths::getConfigDirAbs();
@@ -1076,7 +1076,7 @@ namespace WebPExpressTests {
             $this->assertSame('wod-options', $result->failedStage());
             $this->assertSame(
                 $staleFoundation,
-                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+                $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']
             );
         }
 
@@ -1098,7 +1098,7 @@ namespace WebPExpressTests {
             $previous = $config;
             $previous['marker'] = 'old';
             $GLOBALS['we_test_site_options']['webp-express-config'] = $previous;
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] =
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] =
                 $this->currentFoundation($capabilityTests);
             $GLOBALS['we_test_fail_site_option_update'] = 'webp-express-config';
 
@@ -1135,7 +1135,7 @@ namespace WebPExpressTests {
             \WebPExpress\HTAccessCapabilityTestRunner::$cachedResults = $capabilityTests;
             $config = Config::fix(['operation-mode' => 'cdn-friendly'], false, true);
             $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] =
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] =
                 $this->currentFoundation($capabilityTests);
 
             $unchanged = Config::saveConfigurationAndHTAccess($config);
@@ -1162,12 +1162,12 @@ namespace WebPExpressTests {
             $staleFoundation['document-root'] = '/old/root';
             $staleFoundation['wod-url-path'] = 'old-wod.php';
             $GLOBALS['we_test_site_options']['webp-express-config'] = $config;
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = $staleFoundation;
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $staleFoundation;
 
             $this->assertTrue(Config::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config));
             $this->assertSame(
                 $staleFoundation,
-                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+                $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']
             );
         }
 
@@ -1188,9 +1188,9 @@ namespace WebPExpressTests {
                 ['capability-tests' => ['modRewriteWorking' => true]],
             ];
             foreach ($cases as $i => $foundation) {
-                unset($GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']);
+                unset($GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']);
                 if ($foundation !== null) {
-                    $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = $foundation;
+                    $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = $foundation;
                 }
                 $this->assertFalse(
                     Config::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config),
@@ -1200,9 +1200,9 @@ namespace WebPExpressTests {
             }
 
             // No foundation/capability results were fabricated.
-            unset($GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']);
+            unset($GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']);
             $this->assertArrayNotHasKey(
-                'webp-express-generated-files-foundation',
+                'webp-express-runtime-config-foundation',
                 $GLOBALS['we_test_site_options']
             );
         }
@@ -1210,8 +1210,8 @@ namespace WebPExpressTests {
         public function testCompleteCapabilityTestsHelperValidatesAllKeys()
         {
             $complete = $this->completeCapabilityTests();
-            $this->assertTrue(GeneratedFilesFoundation::isCompleteCapabilityTests($complete));
-            $this->assertTrue(GeneratedFilesFoundation::isCompleteCapabilityTests([
+            $this->assertTrue(RuntimeConfigFoundation::isCompleteCapabilityTests($complete));
+            $this->assertTrue(RuntimeConfigFoundation::isCompleteCapabilityTests([
                 'passThroughHeaderWorking' => null,
                 'passThroughEnvWorking' => null,
                 'modRewriteWorking' => null,
@@ -1219,16 +1219,16 @@ namespace WebPExpressTests {
                 'canRunTestScriptInWOD' => null,
                 'canRunTestScriptInWOD2' => null,
             ]));
-            $this->assertFalse(GeneratedFilesFoundation::isCompleteCapabilityTests([]));
+            $this->assertFalse(RuntimeConfigFoundation::isCompleteCapabilityTests([]));
             foreach (array_keys($complete) as $key) {
                 $partial = $complete;
                 unset($partial[$key]);
                 $this->assertFalse(
-                    GeneratedFilesFoundation::isCompleteCapabilityTests($partial),
+                    RuntimeConfigFoundation::isCompleteCapabilityTests($partial),
                     'missing ' . $key
                 );
             }
-            $this->assertFalse(GeneratedFilesFoundation::isCompleteCapabilityTests(false));
+            $this->assertFalse(RuntimeConfigFoundation::isCompleteCapabilityTests(false));
         }
 
         /**
@@ -1238,7 +1238,7 @@ namespace WebPExpressTests {
         public function testStoredFoundationPrefersOptionAndFillsMissingKeysFromLegacyConfig()
         {
             $this->setUpFixtures();
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = [
                 'document-root' => '/from/option',
                 'capability-tests' => ['modRewriteWorking' => true],
             ];
@@ -1254,7 +1254,7 @@ namespace WebPExpressTests {
                 'base-htaccess-on-these-capability-tests' => ['modRewriteWorking' => false],
             ];
 
-            $foundation = GeneratedFilesFoundation::getStoredFoundation($config);
+            $foundation = RuntimeConfigFoundation::getStoredFoundation($config);
 
             $this->assertSame('/from/option', $foundation['document-root']);
             $this->assertSame(['modRewriteWorking' => true], $foundation['capability-tests']);
@@ -1307,7 +1307,7 @@ namespace WebPExpressTests {
         public function testEnvironmentSnapshotReadsStoredSnapshotFromFoundationOption()
         {
             $this->setUpFixtures();
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = [
                 'doc-root-available' => true,
                 'document-root' => '/var/www/site',
                 'image-roots' => [['id' => 'uploads', 'rel-path' => 'wp-content/uploads']],
@@ -1324,7 +1324,7 @@ namespace WebPExpressTests {
             );
 
             // A foundation carrying only capability results is not a baseline.
-            $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = [
+            $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation'] = [
                 'capability-tests' => ['modRewriteWorking' => true],
             ];
             $this->assertFalse(EnvironmentSnapshot::getStoredSnapshot());

@@ -49,7 +49,7 @@ namespace WebPExpressTests {
 
     use PHPUnit\Framework\TestCase;
     use WebPExpress\EnvironmentCheck;
-    use WebPExpress\GeneratedFilesFoundation;
+    use WebPExpress\RuntimeConfigFoundation;
 
     class EnvironmentCheckMultisiteTest extends TestCase
     {
@@ -127,13 +127,13 @@ namespace WebPExpressTests {
                 'capability-tests' => ['modRewriteWorking' => true],
             ];
 
-            $this->assertTrue(GeneratedFilesFoundation::saveFoundation($foundation));
+            $this->assertTrue(RuntimeConfigFoundation::saveFoundation($foundation));
             $this->assertSame(
                 $foundation,
-                $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']
+                $GLOBALS['we_test_site_options']['webp-express-runtime-config-foundation']
             );
             $this->assertArrayNotHasKey(
-                'webp-express-generated-files-foundation',
+                'webp-express-runtime-config-foundation',
                 $GLOBALS['we_test_options']
             );
         }
