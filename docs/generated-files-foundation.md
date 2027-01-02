@@ -53,13 +53,13 @@ Saves that do not regenerate the files do **not** advance the foundation:
 - a wod-only save via
   `Config::saveConfigurationAndWodOptionsFailIfNoCapabilityTests()` does not
   touch the foundation and refuses to write an incomplete wod-options file
-  when no capability results are stored;
+  unless the stored capability set is complete (`GeneratedFilesFoundation::isCompleteCapabilityTests()`);
 - `Config::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded()` does
-  not touch it when stored results exist; when they are missing it routes
-  through the full generation funnel (which runs the probes and stamps the
-  foundation together with rules and wod-options). Note that those probes
-  are HTTP loopback requests and must not run during a plugin update or
-  maintenance;
+  not touch it when a complete stored set exists; when results are missing
+  or incomplete it routes through the full generation funnel (which fills
+  the missing probes and stamps the foundation together with rules and
+  wod-options). Note that those probes are HTTP loopback requests and must
+  not run during a plugin update or maintenance;
 - if the environment changed, the old baseline remains so drift is still
   detected and recovery regenerates both artefacts together;
 - the migration finalizer may write `wod-options.json` early, but leaves the

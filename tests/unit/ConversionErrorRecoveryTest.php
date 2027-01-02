@@ -458,8 +458,12 @@ namespace WebPExpressTests {
                 'webp-express-config-hash' => '0123456789abcdef0123456789abcdef',
                 'webp-express-generated-files-foundation' => [
                     'capability-tests' => [
-                        'modRewriteWorking' => true,
+                        'passThroughHeaderWorking' => true,
                         'passThroughEnvWorking' => true,
+                        'modRewriteWorking' => true,
+                        'modHeaderWorking' => true,
+                        'canRunTestScriptInWOD' => true,
+                        'canRunTestScriptInWOD2' => true,
                     ],
                 ],
             ];

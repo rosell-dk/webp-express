@@ -201,6 +201,37 @@ class GeneratedFilesFoundation
     }
 
     /**
+     * Are all capability test keys present? Values may be null (could not be
+     * determined); the keys produced by Config::runCapabilityTests() are what
+     * makes a stored set complete enough for consumers to branch on without
+     * undefined-key fallbacks.
+     *
+     * @param  array|mixed  $capabilityTests
+     *
+     * @return boolean
+     */
+    public static function isCompleteCapabilityTests($capabilityTests)
+    {
+        if (!is_array($capabilityTests)) {
+            return false;
+        }
+        $keys = [
+            'passThroughHeaderWorking',
+            'passThroughEnvWorking',
+            'modRewriteWorking',
+            'modHeaderWorking',
+            'canRunTestScriptInWOD',
+            'canRunTestScriptInWOD2',
+        ];
+        foreach ($keys as $key) {
+            if (!array_key_exists($key, $capabilityTests)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * The capability test results the current generated files were built
      * with (#694).
      *

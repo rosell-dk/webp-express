@@ -1094,21 +1094,60 @@ namespace WebPExpressTests {
          * @runInSeparateProcess
          * @preserveGlobalState disabled
          */
-        public function testWodOnlySaveWithoutCapabilityResultsFailsWithoutWriting()
+        public function testWodOnlySaveWithoutCompleteCapabilityResultsFailsWithoutWriting()
         {
             $this->prepareGenerationFixtures();
             $config = Config::fix(['operation-mode' => 'varied-image-responses'], false, true);
             $config['enable-redirection-to-converter'] = true;
 
-            $this->assertFalse(Config::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config));
+            // Absent, empty and partial capability sets must all be refused.
+            $cases = [
+                null,
+                ['capability-tests' => []],
+                ['capability-tests' => ['modRewriteWorking' => true]],
+            ];
+            foreach ($cases as $i => $foundation) {
+                unset($GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']);
+                if ($foundation !== null) {
+                    $GLOBALS['we_test_site_options']['webp-express-generated-files-foundation'] = $foundation;
+                }
+                $this->assertFalse(
+                    Config::saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config),
+                    'case ' . $i
+                );
+                $this->assertFileDoesNotExist(Paths::getWodOptionsFileName(), 'case ' . $i);
+            }
 
-            // No foundation/capability results were fabricated and no
-            // incomplete wod-options file was written.
+            // No foundation/capability results were fabricated.
+            unset($GLOBALS['we_test_site_options']['webp-express-generated-files-foundation']);
             $this->assertArrayNotHasKey(
                 'webp-express-generated-files-foundation',
                 $GLOBALS['we_test_site_options']
             );
-            $this->assertFileDoesNotExist(Paths::getWodOptionsFileName());
+        }
+
+        public function testCompleteCapabilityTestsHelperValidatesAllKeys()
+        {
+            $complete = $this->completeCapabilityTests();
+            $this->assertTrue(GeneratedFilesFoundation::isCompleteCapabilityTests($complete));
+            $this->assertTrue(GeneratedFilesFoundation::isCompleteCapabilityTests([
+                'passThroughHeaderWorking' => null,
+                'passThroughEnvWorking' => null,
+                'modRewriteWorking' => null,
+                'modHeaderWorking' => null,
+                'canRunTestScriptInWOD' => null,
+                'canRunTestScriptInWOD2' => null,
+            ]));
+            $this->assertFalse(GeneratedFilesFoundation::isCompleteCapabilityTests([]));
+            foreach (array_keys($complete) as $key) {
+                $partial = $complete;
+                unset($partial[$key]);
+                $this->assertFalse(
+                    GeneratedFilesFoundation::isCompleteCapabilityTests($partial),
+                    'missing ' . $key
+                );
+            }
+            $this->assertFalse(GeneratedFilesFoundation::isCompleteCapabilityTests(false));
         }
 
         /**

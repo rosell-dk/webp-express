@@ -361,10 +361,9 @@ class Config
     /**
      * Fill capability tests that older stored sets may not have run.
      *
-     * We accept that these three may be missing from historical results (we
-     * did not want to force recreation of .htaccess because of them), but
-     * when they are resolved for a generation they become part of the exact
-     * set stamped into the foundation (#694).
+     * The three historical keys (modHeaderWorking, canRunTestScriptInWOD,
+     * canRunTestScriptInWOD2) plus any missing core probe key are resolved
+     * here so the exact set stamped into the foundation is complete (#694).
      *
      * @param  array  $capTests
      *
@@ -375,13 +374,22 @@ class Config
         if (!is_array($capTests)) {
             $capTests = [];
         }
-        if (!isset($capTests['modHeaderWorking'])) {
+        if (!array_key_exists('passThroughHeaderWorking', $capTests)) {
+            $capTests['passThroughHeaderWorking'] = HTAccessCapabilityTestRunner::passThroughHeaderWorking();
+        }
+        if (!array_key_exists('passThroughEnvWorking', $capTests)) {
+            $capTests['passThroughEnvWorking'] = HTAccessCapabilityTestRunner::passThroughEnvWorking();
+        }
+        if (!array_key_exists('modRewriteWorking', $capTests)) {
+            $capTests['modRewriteWorking'] = HTAccessCapabilityTestRunner::modRewriteWorking();
+        }
+        if (!array_key_exists('modHeaderWorking', $capTests)) {
             $capTests['modHeaderWorking'] = HTAccessCapabilityTestRunner::modHeaderWorking();
         }
-        if (!isset($capTests['canRunTestScriptInWOD'])) {
+        if (!array_key_exists('canRunTestScriptInWOD', $capTests)) {
             $capTests['canRunTestScriptInWOD'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD();
         }
-        if (!isset($capTests['canRunTestScriptInWOD2'])) {
+        if (!array_key_exists('canRunTestScriptInWOD2', $capTests)) {
             $capTests['canRunTestScriptInWOD2'] = HTAccessCapabilityTestRunner::canRunTestScriptInWOD2();
         }
         return $capTests;
@@ -915,7 +923,7 @@ class Config
     public static function saveConfigurationAndWodOptionsFailIfNoCapabilityTests($config)
     {
         $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
-        if ($capabilityTests === false) {
+        if (!GeneratedFilesFoundation::isCompleteCapabilityTests($capabilityTests)) {
             return false;
         }
         if (!(self::saveConfiguration($config))) {
@@ -946,7 +954,7 @@ class Config
     public static function saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config)
     {
         $capabilityTests = GeneratedFilesFoundation::getCapabilityTests($config);
-        if ($capabilityTests === false) {
+        if (!GeneratedFilesFoundation::isCompleteCapabilityTests($capabilityTests)) {
             $result = self::saveConfigurationAndHTAccess($config);
             return self::didFullGenerationSucceed($result);
         }
