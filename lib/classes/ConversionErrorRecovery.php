@@ -466,10 +466,10 @@ class ConversionErrorRecovery
                 // needed for a pure pause change.
                 $saved = Config::saveConfiguration($config);
             } elseif (self::redirectionChanged($originalConfig, $config)) {
-                $saveResult = Config::saveConfigurationAndHTAccess($config);
+                $saveResult = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config);
                 $saved = $saveResult->isFullSuccess();
             } else {
-                $saved = Config::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config);
+                $saved = RuntimeConfigGenerator::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded($config);
             }
         }
 

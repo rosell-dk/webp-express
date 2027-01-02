@@ -40,7 +40,7 @@ class PluginActivate
             // Route through the full generation funnel so the runtime-config
             // foundation is stamped together with both runtime config files
             // (#694).
-            $saveResult = Config::saveConfigurationAndHTAccess($config);
+            $saveResult = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config);
             $rulesSaveSuccess = $saveResult->isFullSuccess();
             if ($rulesSaveSuccess) {
                 Messenger::addMessage(

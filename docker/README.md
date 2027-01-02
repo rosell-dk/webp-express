@@ -124,7 +124,7 @@ docker compose run --rm cli sh /var/www/html/wp-content/plugins/webp-express/doc
 The setup is idempotent: it installs WordPress multisite, creates the
 sub-sites (site2, site3), activates the plugin (network-wide or per-site,
 as the scenario dictates), saves the plugin settings through the plugin's
-own save path (`Config::saveConfigurationAndHTAccess` with forced rules -
+own save path (`RuntimeConfigGenerator::saveConfigurationAndHTAccess` with forced rules -
 exactly like a real settings save, in the right blog context), places test
 images (the same-named file in every site - the collision probe) and
 converts them in each site's own context, like the upload hook does.

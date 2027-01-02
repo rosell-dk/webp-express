@@ -19,7 +19,7 @@ namespace WebPExpress;
  * backstop, and the actual regeneration runs on a later, ordinary
  * admin request - after the upgrade has fully finished - via
  * AdminInit::runPendingRegenerationIfDue(). Whichever path runs it
- * first clears the flag (see Config::regenerateConfigAndHtaccessFiles).
+ * first clears the flag (see RuntimeConfigGenerator::regenerateConfigAndHtaccessFiles).
  * Failures are contained (preflight checks, try/catch, bounded
  * attempts); uncatchable fatals remain possible in any execution
  * model, but they no longer surface as update errors. If the
@@ -163,7 +163,7 @@ class MigrationRegenerator
         $attempts = isset($pending['attempts']) ? intval($pending['attempts']) : 0;
         $failed = false;
         try {
-            $result = Config::regenerateConfigAndHtaccessFiles();
+            $result = RuntimeConfigGenerator::regenerateConfigAndHtaccessFiles();
             // null = nothing to regenerate (no stored config or unfixable config)
             $failed = ($result !== null && !$result->isFullSuccess());
         } catch (\Exception $e) {

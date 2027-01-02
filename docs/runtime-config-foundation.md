@@ -39,16 +39,17 @@ actual last generation.
 ## Stamping rule
 
 The foundation is stamped **only after a successful full generation**:
-`Config::saveConfigurationAndHTAccess()` stamps it after both `.htaccess`
-and `wod-options.json` are in their intended state (the wod-options file is
-written or removed when not needed) and the `update_site_option()` write
-succeeds. On a failed write the previous foundation stays in place, so
-drift/outdated detection still sees that the files were not rebuilt.
+`RuntimeConfigGenerator::saveConfigurationAndHTAccess()` stamps it after
+both `.htaccess` and `wod-options.json` are in their intended state (the
+wod-options file is written or removed when not needed) and the
+`update_site_option()` write succeeds. On a failed write the previous
+foundation stays in place, so drift/outdated detection still sees that the
+files were not rebuilt.
 
-`Config::saveConfigurationAndHTAccess()` returns a `GenerationResult`
-(#698) with explicit fields for each stage (config saved, wod-options in
-its intended state, rules saved, foundation stamped) and a
-`rulesResult` detail for messages. Callers check
+`RuntimeConfigGenerator::saveConfigurationAndHTAccess()` returns a
+`GenerationResult` (#698) with explicit fields for each stage (config
+saved, wod-options in its intended state, rules saved, foundation stamped)
+and a `rulesResult` detail for messages. Callers check
 `$result->isFullSuccess()` for the complete outcome (config + wod side,
 rules and foundation stamp); `$result->failedStage()` identifies the
 first stage that did not succeed. A rules or foundation-stamp failure
@@ -58,11 +59,12 @@ Saves that do not regenerate the files do **not** advance the foundation:
 
 - a config-only/pause-only `Config::saveConfiguration()` does not touch it;
 - a wod-only save via
-  `Config::saveConfigurationAndWodOptionsFailIfNoCapabilityTests()` does not
-  touch the foundation and refuses to write an incomplete wod-options file
-  unless the stored capability set is complete (`RuntimeConfigFoundation::isCompleteCapabilityTests()`);
-- `Config::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded()` does
-  not touch it when a complete stored set exists; when results are missing
+  `RuntimeConfigGenerator::saveConfigurationAndWodOptionsFailIfNoCapabilityTests()`
+  does not touch the foundation and refuses to write an incomplete
+  wod-options file unless the stored capability set is complete
+  (`RuntimeConfigFoundation::isCompleteCapabilityTests()`);
+- `RuntimeConfigGenerator::saveConfigurationAndWodOptionsRunCapabilityTestsIfNeeded()`
+  does not touch it when a complete stored set exists; when results are missing
   or incomplete it routes through the full generation funnel (which fills
   the missing probes and stamps the foundation together with rules and
   wod-options). Note that those probes are HTTP loopback requests and must

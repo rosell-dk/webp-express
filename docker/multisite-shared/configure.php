@@ -9,7 +9,7 @@
  *   MS_TYPE (subdir|subdomain), MS_ACTIVATE (network|persite), MS_STRUCTURE (imageroots|docroot)
  *
  * The settings are saved through the plugin's own save path
- * (Config::saveConfigurationAndHTAccess with forced rules), so the config
+ * (RuntimeConfigGenerator::saveConfigurationAndHTAccess with forced rules), so the config
  * files, the wod options and the .htaccess files are generated exactly like
  * a real settings save - in network mode from the main site's context
  * (the network admin), in per-site mode from each site's own context
@@ -19,6 +19,7 @@
 
 use WebPExpress\Config;
 use WebPExpress\Paths;
+use WebPExpress\RuntimeConfigGenerator;
 
 $msActivate = getenv('MS_ACTIVATE');
 $msStructure = getenv('MS_STRUCTURE');
@@ -90,7 +91,7 @@ if ($msActivate === 'persite') {
     foreach ([1, 2, 3] as $blogId) {
         switch_to_blog($blogId);
         $config = weMsBuildConfig($structure);
-        $result = Config::saveConfigurationAndHTAccess($config, true);
+        $result = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config, true);
         restore_current_blog();
         WP_CLI::log('site ' . $blogId . ': ' . ($result->isFullSuccess() ? 'config + rules saved' : 'FAILED saving config'));
     }
@@ -98,7 +99,7 @@ if ($msActivate === 'persite') {
     // network mode: one config, saved from the main site's context (like the network admin)
     switch_to_blog(1);
     $config = weMsBuildConfig($structure);
-    $result = Config::saveConfigurationAndHTAccess($config, true);
+    $result = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config, true);
     restore_current_blog();
     WP_CLI::log($result->isFullSuccess() ? 'config + rules saved (network)' : 'FAILED saving config');
 }

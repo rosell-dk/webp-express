@@ -168,7 +168,7 @@ namespace WebPExpressTests {
 
             // No stored config: regeneration completes without doing work
             // and must still clear the fulfilled pending request.
-            \WebPExpress\Config::regenerateConfigAndHtaccessFiles();
+            \WebPExpress\RuntimeConfigGenerator::regenerateConfigAndHtaccessFiles();
 
             $this->assertFalse(MigrationRegenerator::getPendingRegeneration());
             $this->assertSame([], State::getState('dismissableGlobalMessageIds', []));

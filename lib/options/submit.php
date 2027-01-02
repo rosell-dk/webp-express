@@ -11,6 +11,7 @@ use \WebPExpress\HTAccessRules;
 use \WebPExpress\Messenger;
 use \WebPExpress\PathHelper;
 use \WebPExpress\Paths;
+use \WebPExpress\RuntimeConfigGenerator;
 
 // TODO: Move this code to a class
 
@@ -707,12 +708,12 @@ if ($sanitized['operation-mode'] != $sanitized['change-operation-mode']) {
 // PS: The runtime-config foundation (environment baseline, paths and
 // .htaccess capability results) is its own site option since #694. It is
 // stamped only by a successful full generation in
-// Config::saveConfigurationAndHTAccess(), when both runtime config files
+// RuntimeConfigGenerator::saveConfigurationAndHTAccess(), when both runtime config files
 // are in their intended state.
 
 // SAVE!
 // -----
-$result = Config::saveConfigurationAndHTAccess($config, $sanitized['force']);
+$result = RuntimeConfigGenerator::saveConfigurationAndHTAccess($config, $sanitized['force']);
 $fullGenerationSucceeded = $result->isFullSuccess();
 
 if ($result->configSaved && $result->wodOptionsSaved) {
